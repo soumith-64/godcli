@@ -86,6 +86,8 @@ interface AppState {
 
 let noticeId = 0
 let layoutTimer: ReturnType<typeof setTimeout> | undefined
+/** The project asked for last, which can take a while to open. */
+let opening: string | null = null
 const HOME: Tab = { id: 'page:home', type: 'page', page: 'home' }
 
 const chatKey = (projectId: string): string => `chat:${projectId}`
@@ -137,7 +139,8 @@ export const useApp = create<AppState>()((set, get) => ({
     ])
     set({ info, settings, projects, agents, approvals, logs })
     const last = projects.find((p) => p.exists)
-    if (last) await get().openProject(last.id)
+    // The system may be asking whether the folder can be opened. The window does not wait for the answer.
+    if (last) await Promise.race([get().openProject(last.id), new Promise((r) => setTimeout(r, 1200))])
     set({ ready: true })
   },
   async setSettings(patch) {
@@ -161,9 +164,12 @@ export const useApp = create<AppState>()((set, get) => ({
       get().notify('warn', 'Save or close your unsaved files before switching projects.')
       return
     }
+    opening = id
     try {
       const project = await api('projects:open', id)
       const conversations = await api('conversations:list', id)
+      // Another project was chosen while this one waited.
+      if (opening !== id) return
       useDocs.getState().reset()
       const chatId = [localStorage.getItem(chatKey(id)), ...conversations.filter((c) => !c.groupId).map((c) => c.id)].find((c) => conversations.some((x) => x.id === c)) ?? null
       const { tabs } = restoreTabs(id, conversations)

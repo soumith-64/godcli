@@ -8,7 +8,7 @@ import { MIGRATIONS } from '../../src/main/db/migrations'
 import { Store } from '../../src/main/db/store'
 import { Checkpoints } from '../../src/main/services/checkpoints'
 import { Credentials } from '../../src/main/services/credentials'
-import { createEntry, duplicateEntry, indexFiles, readProjectFile, renameEntry, resolveInside, saveProjectFile, searchFiles } from '../../src/main/services/files'
+import { askForFolder, createEntry, duplicateEntry, indexFiles, readProjectFile, renameEntry, resolveInside, saveProjectFile, searchFiles } from '../../src/main/services/files'
 import { gitCommit, gitDiff, gitStage, gitStatus } from '../../src/main/services/git'
 import { selectMemories } from '../../src/main/services/memory'
 import { evaluate, isRoutineCommand, unwrapShell } from '../../src/main/services/policy'
@@ -260,5 +260,21 @@ describe('git', () => {
     const sub = join(root, 'sub')
     expect(await gitStatus(sub)).toMatchObject({ branch: 'main', files: [{ path: 'a file.txt', code: 'M', staged: false }] })
     expect(await gitDiff(sub, 'a file.txt', false)).toMatchObject({ before: 'one\n', after: 'two\n' })
+  })
+})
+
+describe('asking for a protected folder', () => {
+  const folder = { close: async () => {} }
+  it('says that the system is asking only when the answer takes a while', async () => {
+    let told = 0
+    await askForFolder('/p/quick', () => told++, async () => folder, 20)
+    expect(told).toBe(0)
+    await askForFolder('/p/slow', () => told++, () => new Promise((r) => setTimeout(() => r(folder), 60)), 20)
+    expect(told).toBe(1)
+  })
+  it('explains a refusal, and passes other problems on', async () => {
+    const refuse = (code: string) => async (): Promise<never> => { throw Object.assign(new Error('raw'), { code }) }
+    await expect(askForFolder('/p/Downloads', () => {}, refuse('EPERM'))).rejects.toThrow(/“Downloads”/)
+    await expect(askForFolder('/p/x', () => {}, refuse('EIO'))).rejects.toThrow('raw')
   })
 })

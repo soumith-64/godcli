@@ -173,8 +173,12 @@ const one = z.tuple([id])
     await mkdir(dir)
     return addProject(dir)
   })
-  handle('projects:open', one, (projectId) => {
+  handle('projects:open', one, async (projectId) => {
     const dir = root(projectId)
+    await files.askForFolder(dir, () => {
+      log.info('files', 'Waiting for the system to open the project folder')
+      push('notice', { level: 'warn', text: process.platform === 'darwin' ? `macOS is asking whether Linkit AI may open “${basename(dir)}”. Look for its window and answer it, and the project opens.` : `“${basename(dir)}” is taking a while to open.` })
+    })
     store.touchProject(projectId)
     try {
       s.watcher.start(projectId, dir)

@@ -18,6 +18,12 @@ Newest first. Update after every milestone.
 - New animated pictures from `diagrams.py`: shared memory, architecture and security. Each line in the security one is what `policy.ts` decides on Automatic.
 - README and the scrolling page start with shared memory.
 
+## 2026-12-24: macOS asking about a folder no longer stops the app (0.7.4)
+
+This is the real cause of the stuck first starts on the owner's Mac; the entry below about 0.7.3 blamed the wrong thing. The project was in Downloads. After each update macOS asks again whether the app may open that folder, and the file watcher waited for the answer on the main thread, so nothing else ran for 85 seconds. `askForFolder` now asks first without blocking, the window opens meanwhile and says what macOS is asking, and a refusal is explained.
+
+Reading saved keys still blocks while macOS asks for the keychain password. A Developer ID signature would end both questions after updates.
+
 ## 2026-12-24: agents connect even when the window is covered (0.7.3)
 
 On the owner's Mac no agent connected for 98 seconds after the first start of 0.7.2. The window had been drawn after 2.4 s, but the app waited for its `show` event, which macOS sends only once the window is not covered by others. That this was the case is a deduction from the log and Electron's behaviour. The app now goes on when the window is ready, and after five seconds at the latest.

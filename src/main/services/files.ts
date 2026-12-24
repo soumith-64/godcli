@@ -1,5 +1,5 @@
 import { constants, existsSync, realpathSync, watch, type FSWatcher } from 'node:fs'
-import { copyFile, cp, mkdir, open, readdir, readFile, rename, stat, writeFile } from 'node:fs/promises'
+import { copyFile, cp, mkdir, open, opendir, readdir, readFile, rename, stat, writeFile } from 'node:fs/promises'
 import { basename, dirname, extname, join, relative, resolve, sep } from 'node:path'
 import type { FileContent, FileEntry, SaveResult, SearchHit } from '@shared/types'
 import { isInside } from './policy'
@@ -160,6 +160,24 @@ export async function searchFiles(root: string, query: string, limit = 300, fold
   }
   await readGroup()
   return hits.slice(0, limit)
+}
+
+/**
+ * macOS asks the person before an app may open Downloads, Documents or the Desktop, and the call waits for the answer.
+ * Asked for here first, without blocking, because everything else about a project would stop the whole app until then.
+ */
+export async function askForFolder(root: string, waiting: () => void, open: (path: string) => Promise<{ close(): Promise<void> }> = opendir, patience = 1500): Promise<void> {
+  const timer = setTimeout(waiting, patience)
+  try {
+    await (await open(root)).close()
+  } catch (error) {
+    if (!['EPERM', 'EACCES'].includes((error as NodeJS.ErrnoException).code ?? '')) throw error
+    throw new Error(process.platform === 'darwin'
+      ? `macOS does not let Linkit AI open “${basename(root)}”. Allow it in System Settings, under Privacy & Security, Files and Folders, then open the project again.`
+      : `This account may not open the folder “${basename(root)}”.`, { cause: error })
+  } finally {
+    clearTimeout(timer)
+  }
 }
 
 /** Watches one project at a time and reports changes in debounced batches. */
