@@ -45,7 +45,9 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 24, cache: npm }
       - run: npm ci
+      # Without a signature Apple chips refuse the app. This one uses no certificate, so a pull request can make it too.
       - run: npm run dist:mac -- --${{ matrix.arch }}
+        env: { CSC_FOR_PULL_REQUEST: 'true' }
       - name: Install and open it
         run: |
           hdiutil attach release/Linkit-AI-*-mac-${{ matrix.arch }}.dmg -nobrowse -mountpoint /tmp/linkit
