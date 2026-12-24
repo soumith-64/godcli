@@ -2,6 +2,18 @@
 
 Newest first. Update after every milestone.
 
+## 2026-12-24: a film, and a README led by shared memory
+
+**Asked for by the owner.** Shared memory as the main highlight, a highly animated video on GitHub, and a full README with diagrams, architecture, structure and security.
+
+**Changed**
+- `docs/media/film.mp4`: 94 seconds, made by `docs/media/src/trailer.html` and `trailer.mjs` from the frames of `record.mjs`. `film.webp` is its short loop for the top of the README.
+- `record.mjs` tells Claude Code a rule, then asks Codex and Gemini. It stops if the app did not really give them the note.
+- New animated pictures from `diagrams.py`: shared memory, architecture and security. Each line in the security one is what `policy.ts` decides on Automatic.
+- README and the scrolling page start with shared memory.
+
+**To do.** Add orchestra mode to the film and README once it is built.
+
 ## 2026-12-24: README and tour match the project memory files
 
 The README explains `.neurodesk`, and the clips and video were filmed again with it, the names beside the icons and the snow. `encode.mjs` crops the clips for the wider bar on the left.
