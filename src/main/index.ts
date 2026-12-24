@@ -36,7 +36,7 @@ const push = <E extends PushEvent>(event: E, payload: PushEvents[E]): void => {
   if (window && !window.isDestroyed()) window.webContents.send(event, payload)
 }
 
-function createWindow(): void {
+function createWindow(zoom: () => number): void {
   const isMac = process.platform === 'darwin'
   window = new BrowserWindow({
     width: 1440, height: 900, minWidth: 880, minHeight: 560, show: false, backgroundColor: '#0c0c11', title: 'NeuroDesk AI',
@@ -45,6 +45,7 @@ function createWindow(): void {
     webPreferences: { preload: join(here, '../preload/index.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false, webviewTag: false, spellcheck: true }
   })
   window.once('ready-to-show', () => window?.show())
+  window.webContents.on('did-finish-load', () => window?.webContents.setZoomFactor(zoom()))
   window.on('closed', () => (window = null))
   window.webContents.setWindowOpenHandler(({ url }) => {
     if (/^https:\/\//i.test(url)) void shell.openExternal(url)
@@ -94,13 +95,14 @@ async function main(): Promise<void> {
 
   registerIpc({ store, agents, checkpoints, credentials, terminals, watcher, push, window: () => window, dataDir, isTrustedUrl })
   Menu.setApplicationMenu(buildMenu((command) => push('menu', { command })))
-  createWindow()
+  const zoom = (): number => store.settings().uiScale
+  createWindow(zoom)
   void agents.refresh()
   if (recoveredFrom) {
     window!.webContents.once('did-finish-load', () => push('notice', { level: 'error', text: `Your history could not be read, so a new one was started. The old file was kept at ${recoveredFrom}` }))
   }
 
-  app.on('activate', () => { if (!window) createWindow() })
+  app.on('activate', () => { if (!window) createWindow(zoom) })
   app.on('before-quit', () => {
     watcher.stop()
     agents.closeAll()

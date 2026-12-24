@@ -104,6 +104,7 @@ export function registerIpc(s: Services): void {
   handle('settings:get', none, () => store.settings())
   handle('settings:set', z.tuple([settings]), (patch) => {
     const next = store.setSettings(patch as Partial<Settings>)
+    if (patch.uiScale) s.window()?.webContents.setZoomFactor(next.uiScale)
     if (patch.customAgents || patch.executableOverrides) void agents.refresh()
     return next
   })
@@ -186,7 +187,7 @@ export function registerIpc(s: Services): void {
   handle('agents:disconnect', one, (a) => agents.disconnect(a))
   handle('agents:login', one, async (a) => {
     const result = await agents.login(a)
-    if (result.url && /^https:\/\//.test(result.url)) await shell.openExternal(result.url)
+    if (result.url && result.url.startsWith('https://')) await shell.openExternal(result.url)
     return result
   })
   handle('agents:setApiKey', z.tuple([id, z.string().trim().min(8).max(1000).nullable()]), (a, key) => agents.setApiKey(a, key))
