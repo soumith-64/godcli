@@ -17,6 +17,9 @@ const toConversation = (r: Row): Conversation => ({
   effort: r.effort as string | null,
   permission: r.permission as Conversation['permission'],
   draft: r.draft as string,
+  role: r.role as string | null,
+  workspace: r.workspace as string | null,
+  groupId: r.group_id as string | null,
   createdAt: r.created_at as number,
   updatedAt: r.updated_at as number
 })
@@ -83,6 +86,7 @@ const toChange = (r: Row): FileChange => ({
   additions: r.additions as number,
   deletions: r.deletions as number,
   reverted: bool(r.reverted),
+  inCopy: r.root !== null,
   createdAt: r.created_at as number
 })
 
@@ -99,6 +103,8 @@ export interface CheckpointRow {
   projectId: string
   beforeTree: string
   afterTree: string | null
+  /** Null means the project folder. */
+  root: string | null
 }
 
 export class Store {
@@ -121,7 +127,7 @@ export class Store {
     return this.settings()
   }
   resetSettings(): Settings {
-    this.db.run("DELETE FROM settings WHERE key NOT IN ('onboarded', 'customAgents', 'customProviders')")
+    this.db.run("DELETE FROM settings WHERE key NOT IN ('onboarded', 'customAgents', 'customProviders', 'roles', 'mcpServers', 'permissionRules', 'bookmarks')")
     return this.settings()
   }
 
@@ -154,6 +160,9 @@ export class Store {
   conversations(projectId: string): Conversation[] {
     return this.db.all('SELECT * FROM conversations WHERE project_id = ? ORDER BY updated_at DESC', projectId).map(toConversation)
   }
+  conversationIds(): string[] {
+    return this.db.all('SELECT id FROM conversations').map((r) => r.id as string)
+  }
   conversation(id: string): Conversation {
     const row = this.db.get('SELECT * FROM conversations WHERE id = ?', id)
     if (!row) throw new Error('Conversation not found')
@@ -168,10 +177,17 @@ export class Store {
     )
     return this.conversation(id)
   }
-  updateConversation(id: string, patch: Partial<Pick<Conversation, 'title' | 'model' | 'effort' | 'permission' | 'draft' | 'agentId'>>, touch = false): Conversation {
-    const columns: Record<string, string> = { title: 'title', model: 'model', effort: 'effort', permission: 'permission', draft: 'draft', agentId: 'agent_id' }
+  updateConversation(id: string, patch: Partial<Pick<Conversation, 'title' | 'model' | 'effort' | 'permission' | 'draft' | 'agentId' | 'role'>>, touch = false): Conversation {
+    const columns: Record<string, string> = { title: 'title', model: 'model', effort: 'effort', permission: 'permission', draft: 'draft', agentId: 'agent_id', role: 'role' }
     this.update('conversations', id, patch, columns, touch ? 'updated_at' : null)
     return this.conversation(id)
+  }
+  /** Moves a conversation into its own copy of the project, or records what that copy was last compared with. */
+  setWorkspace(id: string, workspace: string, baseTree: string, groupId: string | null): void {
+    this.db.run('UPDATE conversations SET workspace = ?, base_tree = ?, group_id = ? WHERE id = ?', workspace, baseTree, groupId, id)
+  }
+  baseTree(id: string): string | null {
+    return (this.db.get('SELECT base_tree AS t FROM conversations WHERE id = ?', id)?.t as string | null) ?? null
   }
   deleteConversation(id: string): void {
     this.db.run('DELETE FROM conversations WHERE id = ?', id)
@@ -261,8 +277,8 @@ export class Store {
   }
 
   // Checkpoints and changes ----------------------------------------------
-  saveCheckpoint(turnId: string, projectId: string, conversationId: string, agentId: string, beforeTree: string): void {
-    this.db.run('INSERT INTO checkpoints VALUES (?, ?, ?, ?, ?, NULL, ?)', turnId, projectId, conversationId, agentId, beforeTree, Date.now())
+  saveCheckpoint(turnId: string, projectId: string, conversationId: string, agentId: string, beforeTree: string, root: string | null = null): void {
+    this.db.run('INSERT INTO checkpoints(turn_id, project_id, conversation_id, agent_id, before_tree, created_at, root) VALUES (?, ?, ?, ?, ?, ?, ?)', turnId, projectId, conversationId, agentId, beforeTree, Date.now(), root)
   }
   completeCheckpoint(turnId: string, afterTree: string, changes: { path: string; kind: FileChange['kind']; additions: number; deletions: number }[]): void {
     this.db.transaction(() => {
@@ -272,7 +288,7 @@ export class Store {
       }
     })
   }
-  private static readonly CHANGE_SQL = `SELECT f.*, c.project_id, c.conversation_id, c.agent_id, c.created_at FROM file_changes f JOIN checkpoints c ON c.turn_id = f.turn_id`
+  private static readonly CHANGE_SQL = `SELECT f.*, c.project_id, c.conversation_id, c.agent_id, c.created_at, c.root FROM file_changes f JOIN checkpoints c ON c.turn_id = f.turn_id`
   changes(conversationId: string): FileChange[] {
     return this.db.all(`${Store.CHANGE_SQL} WHERE c.conversation_id = ? ORDER BY c.created_at DESC, f.path`, conversationId).map(toChange)
   }
@@ -281,7 +297,7 @@ export class Store {
     if (!row) throw new Error('Change not found')
     const change = toChange(row)
     const cp = this.db.get('SELECT * FROM checkpoints WHERE turn_id = ?', change.turnId)!
-    return { change, checkpoint: { turnId: change.turnId, projectId: change.projectId, beforeTree: cp.before_tree as string, afterTree: cp.after_tree as string | null } }
+    return { change, checkpoint: { turnId: change.turnId, projectId: change.projectId, beforeTree: cp.before_tree as string, afterTree: cp.after_tree as string | null, root: cp.root as string | null } }
   }
   setReverted(id: string): void {
     this.db.run('UPDATE file_changes SET reverted = 1 WHERE id = ?', id)
@@ -311,6 +327,17 @@ export class Store {
         ).map(toMemory)
       : []
     return [...pinned, ...ranked]
+  }
+  /** Embeddings that still match the memory they were made from. */
+  memoryVectors(projectId: string, model: string): Map<string, Float32Array> {
+    const rows = this.db.all('SELECT v.memory_id, v.vector FROM memory_vectors v JOIN memories m ON m.id = v.memory_id WHERE m.project_id = ? AND v.model = ? AND v.memory_updated_at = m.updated_at', projectId, model)
+    return new Map(rows.map((r) => [r.memory_id as string, new Float32Array(new Uint8Array(r.vector as Uint8Array).buffer)]))
+  }
+  saveMemoryVector(memory: Memory, model: string, vector: Float32Array): void {
+    this.db.run('INSERT OR REPLACE INTO memory_vectors VALUES (?, ?, ?, ?)', memory.id, model, memory.updatedAt, new Uint8Array(vector.buffer))
+  }
+  shareableMemories(projectId: string): Memory[] {
+    return this.memories(projectId).filter((m) => !m.outdated && m.shared)
   }
   memory(id: string): Memory {
     const row = this.db.get('SELECT * FROM memories WHERE id = ?', id)

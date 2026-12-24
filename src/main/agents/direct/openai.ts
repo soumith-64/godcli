@@ -1,6 +1,6 @@
 import type { AgentModel } from '@shared/types'
 import type { PromptInput } from '../types'
-import { TOOLS, type ToolCall, type ToolResult } from './tools'
+import type { ToolCall, ToolResult } from './tools'
 import { request, serverEvents, trimmed, type Provider, type Reply, type Wire, type WireOptions } from './wire'
 
 type Item = { type?: string; role?: string; [key: string]: unknown }
@@ -36,7 +36,7 @@ class OpenAiWire implements Wire {
         model: this.options.model, instructions: this.options.system, input: trimmed(this.history, 1_000_000, (m) => m.role === 'user'), stream: true, store: false,
         // Reasoning comes back encrypted, only so that it can be returned with the next request.
         ...(/^(o\d|gpt-[5-9])/.test(this.options.model) ? { include: ['reasoning.encrypted_content'] } : {}),
-        tools: TOOLS.map((t) => ({ type: 'function', name: t.name, description: t.description, parameters: t.schema, strict: false }))
+        tools: this.options.tools.map((t) => ({ type: 'function', name: t.name, description: t.description, parameters: t.schema, strict: false }))
       })
     }, 'OpenAI')
     const items: Item[] = []

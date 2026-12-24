@@ -3,14 +3,15 @@ import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import Anthropic from '@anthropic-ai/sdk'
 import type { CustomProvider, ThemeId, Usage } from '@shared/types'
-import { run } from '../../services/exec'
+import { run, shellEnv } from '../../services/exec'
 import { isLimitError, type AdapterContext, type AgentAdapter, type AgentSession, type PromptInput, type SessionHost, type SessionOptions, type TurnOutcome } from '../types'
 import { anthropicProvider } from './anthropic'
 import { compatibleProvider } from './compatible'
 import { geminiProvider } from './gemini'
 import { ollamaBase, ollamaProvider } from './ollama'
 import { openaiProvider } from './openai'
-import { runTool, type ToolCall, type ToolResult } from './tools'
+import { McpTools } from './mcp'
+import { runTool, TOOLS, type ToolCall, type ToolResult } from './tools'
 import { ApiError, type Provider, type Wire } from './wire'
 
 const MAX_STEPS = 150
@@ -42,12 +43,12 @@ class DirectSession implements AgentSession {
   private readonly wire: Wire
   private abort: AbortController | null = null
 
-  constructor(private readonly name: string, provider: Provider, model: string, private readonly options: SessionOptions, private readonly host: SessionHost, kept: Kept) {
+  constructor(private readonly name: string, provider: Provider, model: string, private readonly options: SessionOptions, private readonly host: SessionHost, kept: Kept, private readonly extensions: McpTools | null) {
     const before = options.resumeId ? kept.get(options.resumeId) : undefined
     this.resumed = before !== undefined
     this.providerSessionId = before ? options.resumeId! : randomUUID()
     const system = before?.system ?? systemPrompt(options.cwd)
-    this.wire = provider.wire({ model, effort: options.effort, system }, before?.wire ?? null)
+    this.wire = provider.wire({ model, effort: options.effort, system, tools: [...TOOLS, ...(extensions?.specs ?? [])] }, before?.wire ?? null)
     kept.set(this.providerSessionId, { wire: this.wire, system })
   }
 
@@ -87,7 +88,7 @@ class DirectSession implements AgentSession {
   /** One at a time: approvals stay in order and two edits to one file cannot collide. */
   private async runAll(calls: ToolCall[], signal: AbortSignal): Promise<ToolResult[]> {
     const results: ToolResult[] = []
-    for (const call of calls) results.push(await runTool(this.options.cwd, call, this.host, signal))
+    for (const call of calls) results.push(await runTool(this.options.cwd, call, this.host, signal, this.extensions))
     return results
   }
   async interrupt(): Promise<void> {
@@ -95,6 +96,7 @@ class DirectSession implements AgentSession {
   }
   close(): void {
     this.abort?.abort()
+    this.extensions?.close()
   }
 }
 
@@ -183,7 +185,8 @@ export function directAdapters(ctx: AdapterContext, kept: Map<string, Kept>, cus
           if (spec.keyEnv && !spec.keyOptional) key()
           const model = options.model ?? provider.pickDefault(await provider.models())
           if (!model) throw new Error(`Choose a model for ${spec.name} below the message box first`)
-          return new DirectSession(spec.name, provider, model, options, host, sessions)
+          const extensions = options.mcp.length ? await McpTools.connect(options.mcp, options.cwd, shellEnv(), (line) => host.emit({ type: 'notice', level: 'warn', text: line })) : null
+          return new DirectSession(spec.name, provider, model, options, host, sessions, extensions)
         } catch (error) {
           if (isKeyError(error)) throw new Error(failure(spec.name, error).error, { cause: error })
           throw error

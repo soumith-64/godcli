@@ -143,6 +143,19 @@ describe('policy', () => {
     for (const p of ['../x', '/etc/hosts', '.env', '.git/hooks/pre-commit']) expect(evaluate('automatic', { kind: 'edit', paths: [p] }, root)).toMatchObject({ action: 'ask', risk: 'high' })
     expect(evaluate('read-only', { kind: 'read', paths: ['.env'] }, root).action).toBe('ask')
   })
+  it('lets the person\'s rules widen or narrow a profile, but never past the risky commands', () => {
+    const other = join(root, '..', 'other')
+    const rules = { allow: ['make build', 'git push'], block: ['docker', 'npm install'], folders: [other] }
+    const command = (c: string, profile: 'manual' | 'read-only' = 'manual') => evaluate(profile, { kind: 'command', command: c }, root, rules)
+    expect(command('make build -j4').action).toBe('allow')
+    expect(command('make build && make build').action).toBe('allow')
+    for (const c of ['make builds', 'make', 'make build; rm x', 'make build && curl x', 'make build $(id)', 'git push']) expect(command(c).action).toBe('ask')
+    expect(command('make build', 'read-only').action).toBe('deny')
+    for (const c of ['docker ps', 'cd a && docker ps', 'bash -c "npm  install x"']) expect(command(c).action).toBe('deny')
+    expect(evaluate('automatic', { kind: 'edit', paths: [join(other, 'a.txt')] }, root, rules).action).toBe('allow')
+    expect(evaluate('automatic', { kind: 'edit', paths: [join(other, '..', 'a.txt')] }, root, rules).action).toBe('ask')
+    expect(evaluate('automatic', { kind: 'read', paths: [join(other, '.env')] }, root, rules).action).toBe('ask')
+  })
 })
 
 describe('secrets', () => {
@@ -192,7 +205,7 @@ describe('checkpoints', () => {
     const after = await cp.snapshot('p', root)
     const changes = await cp.compare('p', root, before, after)
     expect(changes.map((c) => [c.path, c.kind]).toSorted()).toEqual([['a.txt', 'modified'], ['gone.txt', 'deleted'], ['new ü.txt', 'added']])
-    const row = { turnId: 't', projectId: 'p', beforeTree: before, afterTree: after }
+    const row = { turnId: 't', projectId: 'p', beforeTree: before, afterTree: after, root: null }
     expect(await cp.diff(row, 'a.txt')).toMatchObject({ before: 'one\r\n', after: 'one\r\ntwo\r\n' })
     expect(await cp.revert(row, root, 'gone.txt', 'deleted', false)).toEqual({ ok: true })
     expect(readFileSync(join(root, 'gone.txt'), 'utf8')).toBe('bye')

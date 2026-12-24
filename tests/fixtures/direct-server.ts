@@ -34,6 +34,12 @@ export async function directServer(steps: DirectStep[]): Promise<ModelServer & {
     if (url === '/api/tags') return json({ models: [{ name: 'talker:1b' }, { name: 'worker:8b', details: { parameter_size: '8B' } }] })
     if (url === '/api/show') return json({ capabilities: data.model === 'worker:8b' ? ['completion', 'tools'] : ['completion'], model_info: { 'x.context_length': 32_768 } })
 
+    if (url === '/api/embed') {
+      // Texts about the same subject point the same way, even when they share no word.
+      const about = [/colou?r|theme|palette/i, /database|sql|schema/i]
+      return json({ embeddings: (data.input as string[]).map((t) => about.map((p) => (p.test(t) ? 1 : 0.01))) })
+    }
+
     requests.push(data)
     const step = steps[turn++] ?? { text: 'Done.' }
     if ('status' in step) return json(step.body, step.status)

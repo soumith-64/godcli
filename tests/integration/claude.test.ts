@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { which } from '../../src/main/services/exec'
 import { harness, type Harness } from '../fixtures/harness'
-import { anthropicServer, type ModelServer, type Step } from '../fixtures/model-servers'
+import { anthropicServer, FIXTURE_EXTENSION, type ModelServer, type Step } from '../fixtures/model-servers'
 
 /** Runs the installed Claude Code program for real; only the model behind it is scripted. */
 describe.skipIf(!which('claude'))('Claude Code', () => {
@@ -110,5 +110,16 @@ describe.skipIf(!which('claude'))('Claude Code', () => {
     await h.manager.send(c.id, 'Hello', [])
     expect(h.store.messages(c.id).at(-1)!.status).toBe('error')
     expect(h.store.conversationEvents(c.id).some((e) => e.kind === 'error' && e.detail.output)).toBe(true)
+  }, 60_000)
+
+  it('uses an extension after asking', async () => {
+    await setup([{ tool: 'mcp__fixture__greet', input: { name: 'Ana' } }, { text: 'Greeted.' }])
+    h.store.setSettings({ mcpServers: [FIXTURE_EXTENSION] })
+    h.manager.setMcpSecret('one', 'FIXTURE_TOKEN', 'abcde')
+    const c = h.conversation('claude', 'automatic')
+    await h.manager.send(c.id, 'Greet Ana', [])
+    expect(h.store.messages(c.id).at(-1)).toMatchObject({ status: 'complete', content: 'Greeted.' })
+    expect(h.approvals).toMatchObject([{ kind: 'tool' }])
+    expect(JSON.stringify(server.requests.at(-1))).toContain('Hello Ana, secret has 5 letters')
   }, 60_000)
 })

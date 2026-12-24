@@ -1,25 +1,30 @@
 import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { homedir } from 'node:os'
 import { extname, join, relative, sep } from 'node:path'
 import type {
-  ActivityEvent, AgentInfo, ApprovalDecision, ApprovalRequest, Attachment, Conversation, FileChange, Handover, Message, PendingAttachment,
-  PushEvent, PushEvents, Settings
+  ActivityEvent, AgentInfo, ApplyResult, ApprovalDecision, ApprovalRequest, Attachment, Conversation, CopyChange, DiffContent, FileChange, Handover, McpServer,
+  Message, PendingAttachment, PushEvent, PushEvents, Role, RunningProcess, Settings
 } from '@shared/types'
 import { CONTINUE_PROMPT } from '@shared/types'
 import type { Store } from '../db/store'
 import type { Checkpoints } from '../services/checkpoints'
 import type { Credentials } from '../services/credentials'
 import { shellEnv, which } from '../services/exec'
+import { rankMemories } from '../services/embeddings'
+import { similarMemories } from '../services/instructions'
 import { log } from '../services/logger'
 import { buildHandover, memoryBlock, selectMemories, turnMemory } from '../services/memory'
 import { evaluate, isInside } from '../services/policy'
 import { redact } from '../services/redact'
+import type { Workspaces } from '../services/workspaces'
 import { acpAdapter, ANTIGRAVITY, COPILOT, GEMINI } from './acp'
 import { claudeAdapter } from './claude'
 import { codexAdapter } from './codex'
 import { directAdapters, type Kept } from './direct'
-import type { AdapterContext, AgentAdapter, AgentEvent, AgentSession, ApprovalAsk, SessionHost, TurnOutcome } from './types'
+import { McpTools } from './direct/mcp'
+import type { AdapterContext, AgentAdapter, AgentEvent, AgentSession, ApprovalAsk, McpLaunch, SessionHost, TurnOutcome } from './types'
 
 export type Push = <E extends PushEvent>(event: E, payload: PushEvents[E]) => void
 
@@ -28,6 +33,9 @@ interface Live {
   agentId: string
   /** Settings the provider session was opened with; a change reopens it. */
   signature: string
+  /** The role text this session was last given. */
+  role: string
+  startedAt: number
 }
 interface Turn {
   id: string
@@ -50,11 +58,14 @@ export class AgentManager {
   private readonly approvals = new Map<string, { request: ApprovalRequest; resolve: (d: ApprovalDecision) => void }>()
   private readonly keptWires = new Map<string, Kept>()
   private readonly sessionGrants = new Map<string, Set<string>>()
+  /** Conversations whose separate copy is being made or applied. */
+  private readonly copying = new Set<string>()
 
   constructor(
     private readonly store: Store,
     private readonly checkpoints: Checkpoints,
     private readonly credentials: Credentials,
+    private readonly workspaces: Workspaces,
     private readonly attachmentDir: string,
     private readonly version: string,
     private readonly push: Push
@@ -159,7 +170,10 @@ export class AgentManager {
   /** A provider the person removed must not leave its key behind. */
   forgetRemovedKeys(): void {
     const kept = new Set(this.store.settings().customProviders.map((p) => p.id))
-    for (const name of this.credentials.names()) if (name.startsWith('key:') && !kept.has(name)) this.credentials.set(name, null)
+    const secrets = new Set(this.store.settings().mcpServers.flatMap((s) => s.secrets.map((name) => secretName(s.id, name))))
+    for (const name of this.credentials.names()) {
+      if ((name.startsWith('key:') && !kept.has(name)) || (name.startsWith('mcp:') && !secrets.has(name))) this.credentials.set(name, null)
+    }
   }
   async setApiKey(id: string, key: string | null): Promise<AgentInfo[]> {
     const adapter = this.adapter(id)
@@ -174,6 +188,47 @@ export class AgentManager {
     return this.list()
   }
 
+  // Extensions -----------------------------------------------------------
+  /** Which secret values are saved, by name only. */
+  mcpSecrets(): string[] {
+    return this.credentials.names().filter((n) => n.startsWith('mcp:'))
+  }
+  setMcpSecret(serverId: string, name: string, value: string | null): string[] {
+    const server = this.store.settings().mcpServers.find((s) => s.id === serverId)
+    if (!server?.secrets.includes(name)) throw new Error('Save the extension first')
+    this.credentials.set(secretName(serverId, name), value)
+    return this.mcpSecrets()
+  }
+  private launch(server: McpServer): McpLaunch {
+    const values = Object.fromEntries(server.secrets.map((name) => [name, this.credentials.get(secretName(server.id, name))]).filter((e): e is [string, string] => e[1] !== null))
+    return { name: server.name, command: server.url ? '' : (which(server.command) ?? server.command), args: server.args, url: server.url, env: server.url ? {} : values, headers: server.url ? values : {} }
+  }
+  /** Starts the extension for a moment and asks what tools it has. */
+  async testMcp(serverId: string): Promise<string[]> {
+    const server = this.store.settings().mcpServers.find((s) => s.id === serverId)
+    if (!server) throw new Error('Save the extension first')
+    let problem = ''
+    const tools = await McpTools.connect([this.launch(server)], homedir(), shellEnv(), (line) => (problem = redact(line)))
+    tools.close()
+    if (problem) throw new Error(problem)
+    return tools.specs.map((t) => t.name.replace(/^mcp__(.+?)__/, ''))
+  }
+
+  // Processes ------------------------------------------------------------
+  processes(): RunningProcess[] {
+    return [...this.live].map(([conversationId, live]) => ({
+      id: conversationId, kind: 'agent', title: this.store.conversation(conversationId).title, agentId: live.agentId, conversationId,
+      busy: this.turns.has(conversationId), startedAt: live.startedAt
+    }))
+  }
+  /** Ends an agent's session. The conversation stays, and the next message starts a new session. */
+  async endSession(conversationId: string): Promise<void> {
+    await this.interrupt(conversationId)
+    this.live.get(conversationId)?.session.close()
+    this.live.delete(conversationId)
+    this.push('agents:updated', this.list())
+  }
+
   // Turns ----------------------------------------------------------------
   running(): string[] {
     return [...this.turns.keys()]
@@ -181,16 +236,20 @@ export class AgentManager {
 
   async send(conversationId: string, text: string, pending: PendingAttachment[], takingOver = false): Promise<void> {
     if (this.turns.has(conversationId)) throw new Error('The agent is still working on the previous message')
+    if (this.copying.has(conversationId)) throw new Error('The separate copy is still being prepared')
     let conversation = this.store.conversation(conversationId)
     const project = this.store.projects().find((p) => p.id === conversation.projectId)
     if (!project || !existsSync(project.path)) throw new Error('The project folder is missing')
     const adapter = this.adapter(conversation.agentId)
     const settings = this.store.settings()
+    const root = conversation.workspace ?? project.path
+    if (!existsSync(root)) throw new Error('The separate copy this conversation works in is missing. Start a new conversation.')
+    const role = settings.roles.find((r) => r.id === conversation.role) ?? null
 
     const turnId = randomUUID()
     const now = Date.now()
     const turn: Turn = {
-      id: turnId, conversation, root: project.path, events: new Map(), startedAt: now, saveTimer: null, answerFrom: 0, cancelled: false,
+      id: turnId, conversation: underRole(conversation, role), root, events: new Map(), startedAt: now, saveTimer: null, answerFrom: 0, cancelled: false,
       message: { id: randomUUID(), conversationId, turnId, role: 'assistant', agentId: adapter.id, content: '', status: 'streaming', createdAt: now + 1, attachments: [] }
     }
     // Reserved before the first await so a second click cannot start a second turn.
@@ -200,31 +259,35 @@ export class AgentManager {
     let memoryIds: string[] = []
     let before: string | null = null
     try {
-      const { attachments, images } = await this.storeAttachments(pending)
+      const { attachments, images, documents } = await this.storeAttachments(pending)
       const user: Message = { id: randomUUID(), conversationId, turnId, role: 'user', agentId: adapter.id, content: text, status: 'complete', createdAt: now, attachments }
       this.store.saveMessage(user)
       this.push('message:upsert', user)
       conversation = this.store.updateConversation(conversationId, { draft: '', ...(conversation.title === 'New conversation' ? { title: titleFrom(text) } : {}) }, true)
-      turn.conversation = conversation
+      turn.conversation = underRole(conversation, role)
       this.push('conversation:upsert', conversation)
       this.event(turn, { kind: 'prompt', title: titleFrom(text), status: 'done', endedAt: now, detail: { text: text.slice(0, 4000) } })
       this.store.saveMessage(turn.message)
       this.push('message:upsert', turn.message)
 
       before = settings.checkpoints ? await this.snapshot(turn) : null
-      const session = await this.ensureSession(conversation, project.path, adapter)
+      const session = await this.ensureSession(turn.conversation, root, adapter, settings)
       if (turn.cancelled) outcome = { status: 'cancelled' }
       else {
         const known = this.store.session(conversationId, adapter.id)
         const memories = settings.memoryBlockedAgents.includes(adapter.id)
           ? []
-          : selectMemories(this.store.relevantMemories(project.id, text), known?.sentMemories ?? [], settings.memoryBudget)
+          : selectMemories(await rankMemories(this.store, project.id, text, settings.embeddingModel), known?.sentMemories ?? [], settings.memoryBudget)
         memoryIds = memories.map((m) => m.id)
         if (memories.length > 0) {
           this.event(turn, { kind: 'memory', title: `Shared ${memories.length} ${memories.length === 1 ? 'memory' : 'memories'} with ${adapter.name}`, status: 'done', endedAt: Date.now(), detail: { text: memories.map((m) => m.title).join('\n') } })
         }
         const handover = this.store.pendingHandover(conversationId)
-        const prompt = [handover, memoryBlock(memories), text].filter(Boolean).join('\n\n')
+        const live = this.live.get(conversationId)
+        const roleText = role ? `Your role in this conversation is ${role.name}. ${role.instructions}` : ''
+        const roleNote = !live || live.role === roleText ? '' : roleText || 'The role you were given earlier no longer applies.'
+        const prompt = [roleNote, handover, memoryBlock(memories), text, ...documents].filter(Boolean).join('\n\n')
+        if (live) live.role = roleText
         outcome = await session.send({ text: prompt, images })
         if (session.providerSessionId && outcome.status !== 'error') {
           this.store.saveSession(conversationId, adapter.id, session.providerSessionId, [...(known?.sentMemories ?? []), ...memoryIds])
@@ -274,12 +337,9 @@ export class AgentManager {
       this.push('message:upsert', turn.message)
 
       const changes = before ? await this.recordChanges(turn, before) : []
-      if (settings.automaticMemory && outcome.status === 'complete') {
-        const memory = turnMemory(prompt === CONTINUE_PROMPT ? turn.conversation.title : prompt, answer, changes, [...turn.events.values()])
-        if (memory) {
-          this.store.createMemory(turn.conversation.projectId, memory, 'automatic', adapter.id, conversationId)
-          this.event(turn, { kind: 'memory', title: `Remembered: ${memory.title}`, status: 'done', endedAt: Date.now(), detail: { text: memory.content } })
-        }
+      // Work in a separate copy is only remembered once it reaches the project.
+      if (settings.automaticMemory && outcome.status === 'complete' && !turn.conversation.workspace) {
+        this.remember(turn, prompt === CONTINUE_PROMPT ? turn.conversation.title : prompt, answer, changes)
       }
     } catch (error) {
       // The conversation may have been deleted while the agent was finishing.
@@ -289,6 +349,17 @@ export class AgentManager {
       this.push('turn:state', { conversationId, running: false, startedAt: null })
       this.push('agents:updated', this.list())
     }
+  }
+
+  private remember(turn: Turn, prompt: string, answer: string, changes: Pick<FileChange, 'path' | 'kind'>[]): void {
+    const memory = turnMemory(prompt, answer, changes, [...turn.events.values()])
+    if (!memory) return
+    const { projectId, id, agentId } = turn.conversation
+    // Doing much the same thing again refreshes the note instead of adding another.
+    const [same] = similarMemories(this.store.memories(projectId).filter((m) => m.source === 'automatic' && m.category === memory.category), memory, 0.8)
+    if (same) this.store.updateMemory(same.id, memory)
+    else this.store.createMemory(projectId, memory, 'automatic', agentId, id)
+    this.event(turn, { kind: 'memory', title: `${same ? 'Updated memory' : 'Remembered'}: ${memory.title}`, status: 'done', endedAt: Date.now(), detail: { text: memory.content } })
   }
 
   async interrupt(conversationId: string): Promise<void> {
@@ -307,8 +378,10 @@ export class AgentManager {
     }
   }
 
-  private async ensureSession(conversation: Conversation, cwd: string, adapter: AgentAdapter): Promise<AgentSession> {
-    const signature = JSON.stringify([conversation.model, conversation.effort, conversation.permission])
+  private async ensureSession(conversation: Conversation, cwd: string, adapter: AgentAdapter, settings: Settings): Promise<AgentSession> {
+    // Extensions can act on their own, so a read-only conversation gets none.
+    const mcp = conversation.permission === 'read-only' ? [] : settings.mcpServers.filter((s) => s.enabled).map((s) => this.launch(s))
+    const signature = JSON.stringify([cwd, conversation.model, conversation.effort, conversation.permission, mcp])
     const current = this.live.get(conversation.id)
     if (current && current.agentId === adapter.id && current.signature === signature) return current.session
     if (current) {
@@ -318,7 +391,7 @@ export class AgentManager {
     const saved = this.store.session(conversation.id, adapter.id)
     let opened: AgentSession | null = null
     const session = await adapter.open(
-      { cwd, model: conversation.model, effort: conversation.effort, permission: conversation.permission, resumeId: saved?.providerSessionId ?? null },
+      { cwd, model: conversation.model, effort: conversation.effort, permission: conversation.permission, resumeId: saved?.providerSessionId ?? null, mcp },
       this.host(conversation.id, adapter, () => {
         if (this.live.get(conversation.id)?.session === opened) this.live.delete(conversation.id)
         this.push('agents:updated', this.list())
@@ -330,7 +403,7 @@ export class AgentManager {
       this.store.dropSession(conversation.id, adapter.id)
       if (!this.store.pendingHandover(conversation.id)) this.store.setPendingHandover(conversation.id, this.handover(conversation.id).text)
     }
-    this.live.set(conversation.id, { session, agentId: adapter.id, signature })
+    this.live.set(conversation.id, { session, agentId: adapter.id, signature, role: '', startedAt: Date.now() })
     this.push('agents:updated', this.list())
     return session
   }
@@ -418,7 +491,7 @@ export class AgentManager {
     const turn = this.turns.get(conversationId)
     if (!turn || turn.cancelled) return Promise.resolve('cancel')
     ask = { ...ask, title: ask.title.replaceAll(turn.root + sep, '') }
-    const verdict = evaluate(turn.conversation.permission, ask, turn.root)
+    const verdict = evaluate(turn.conversation.permission, ask, turn.root, this.store.settings().permissionRules)
     if (verdict.action === 'allow') return Promise.resolve('once')
     if (verdict.action === 'deny') {
       this.event(turn, { kind: 'approval', title: `Blocked: ${ask.title}`, status: 'failed', endedAt: Date.now(), detail: { text: verdict.reason ?? '' } })
@@ -468,7 +541,7 @@ export class AgentManager {
   private async snapshot(turn: Turn): Promise<string | null> {
     try {
       const tree = await this.checkpoints.snapshot(turn.conversation.projectId, turn.root)
-      this.store.saveCheckpoint(turn.id, turn.conversation.projectId, turn.conversation.id, turn.conversation.agentId, tree)
+      this.store.saveCheckpoint(turn.id, turn.conversation.projectId, turn.conversation.id, turn.conversation.agentId, tree, turn.conversation.workspace)
       return tree
     } catch (error) {
       log.error('checkpoint', error)
@@ -486,20 +559,128 @@ export class AgentManager {
     return all.filter((c) => c.turnId === turn.id)
   }
 
+  // Separate copies ------------------------------------------------------
+  /** Gives a conversation its own copy of the project, so it cannot disturb the project or other agents. */
+  async isolate(conversationId: string, groupId: string | null = null, tree?: string): Promise<Conversation> {
+    const conversation = this.store.conversation(conversationId)
+    const project = this.store.projects().find((p) => p.id === conversation.projectId)!
+    if (conversation.workspace) return conversation
+    if (this.turns.has(conversationId) || this.copying.has(conversationId)) throw new Error('Wait until the agent has finished')
+    this.copying.add(conversationId)
+    try {
+      const base = tree ?? (await this.checkpoints.snapshot(project.id, project.path))
+      const folder = this.workspaces.folder(conversationId)
+      await this.workspaces.remove(conversationId)
+      await this.checkpoints.copyTo(project.id, project.path, base, folder)
+      this.live.get(conversationId)?.session.close()
+      this.live.delete(conversationId)
+      // The provider's session belongs to the project folder, so a new one starts with a written handover.
+      if (this.store.session(conversationId, conversation.agentId)) {
+        this.store.dropSession(conversationId, conversation.agentId)
+        this.store.setPendingHandover(conversationId, this.handover(conversationId).text)
+      }
+      this.store.setWorkspace(conversationId, folder, base, groupId)
+      const updated = this.store.conversation(conversationId)
+      this.push('conversation:upsert', updated)
+      return updated
+    } catch (error) {
+      await this.workspaces.remove(conversationId).catch(() => {})
+      throw error
+    } finally {
+      this.copying.delete(conversationId)
+    }
+  }
+  /** Sends one prompt to several agents at once, each in its own copy of the same starting point. */
+  async compare(projectId: string, prompt: string, agentIds: string[]): Promise<Conversation[]> {
+    const project = this.store.projects().find((p) => p.id === projectId)
+    if (!project || !existsSync(project.path)) throw new Error('The project folder is missing')
+    for (const id of agentIds) this.adapter(id)
+    const groupId = randomUUID()
+    const tree = await this.checkpoints.snapshot(projectId, project.path)
+    const made: Conversation[] = []
+    try {
+      for (const agentId of agentIds) {
+        // Asking for approval in several places at once would be tiring, and nothing here can touch the project.
+        const { id } = this.store.createConversation(projectId, agentId, 'automatic')
+        made.push(this.store.updateConversation(id, { title: titleFrom(prompt) }))
+        made[made.length - 1] = await this.isolate(id, groupId, tree)
+      }
+    } catch (error) {
+      for (const { id } of made) {
+        await this.forget(id)
+        this.store.deleteConversation(id)
+      }
+      throw error
+    }
+    for (const { id } of made) void this.send(id, prompt, []).catch((error: Error) => this.push('notice', { level: 'error', text: redact(error.message) }))
+    return made
+  }
+  private copyOf(conversationId: string): { conversation: Conversation; folder: string; base: string; project: { id: string; path: string } } {
+    const conversation = this.store.conversation(conversationId)
+    const base = this.store.baseTree(conversationId)
+    if (!conversation.workspace || !base) throw new Error('This conversation works in the project itself')
+    const project = this.store.projects().find((p) => p.id === conversation.projectId)!
+    return { conversation, folder: conversation.workspace, base, project }
+  }
+  async copyChanges(conversationId: string): Promise<CopyChange[]> {
+    const { folder, base, project } = this.copyOf(conversationId)
+    return this.checkpoints.compare(project.id, folder, base, await this.checkpoints.snapshot(project.id, folder))
+  }
+  async copyDiff(conversationId: string, path: string): Promise<DiffContent> {
+    const { folder, base, project } = this.copyOf(conversationId)
+    const after = await this.checkpoints.snapshot(project.id, folder)
+    return this.checkpoints.diff({ turnId: '', projectId: project.id, beforeTree: base, afterTree: after, root: folder }, path)
+  }
+  /** Brings a separate copy's changes into the project as one step that can be undone. */
+  async applyCopy(conversationId: string, skipConflicts: boolean): Promise<ApplyResult> {
+    const { conversation, folder, base, project } = this.copyOf(conversationId)
+    if (this.turns.has(conversationId) || this.copying.has(conversationId)) throw new Error('Wait until the agent has finished')
+    this.copying.add(conversationId)
+    try {
+      const after = await this.checkpoints.snapshot(project.id, folder)
+      const before = await this.checkpoints.snapshot(project.id, project.path)
+      const result = await this.checkpoints.apply(project.id, project.path, base, after, skipConflicts)
+      if (!result.written) return { ok: false, conflicts: result.conflicts, files: result.files.length }
+      const settled = [...result.files, ...result.same]
+      if (settled.length) this.store.setWorkspace(conversationId, folder, await this.checkpoints.graft(project.id, folder, base, after, settled), conversation.groupId)
+      if (result.files.length === 0) return { ok: true, files: 0 }
+
+      const now = Date.now()
+      const turnId = randomUUID()
+      this.store.saveCheckpoint(turnId, project.id, conversationId, conversation.agentId, before)
+      const current = await this.checkpoints.snapshot(project.id, project.path)
+      const applied = new Set(result.files)
+      const changes = (await this.checkpoints.compare(project.id, project.path, before, current)).filter((c) => applied.has(c.path))
+      this.store.completeCheckpoint(turnId, current, changes)
+      this.push('turn:changes', { conversationId, changes: this.store.changes(conversationId) })
+      this.push('files:changed', { projectId: project.id, paths: result.files })
+      const messages = this.store.messages(conversationId, null, 200)
+      const record: Turn = { id: turnId, conversation, root: project.path, events: new Map(), startedAt: now, saveTimer: null, answerFrom: 0, cancelled: false, message: messages.at(-1)! }
+      this.event(record, { kind: 'edit', title: `Applied ${changes.length} ${changes.length === 1 ? 'file' : 'files'} from a separate copy`, status: 'done', endedAt: Date.now(), detail: { files: result.files } })
+      const ask = messages.findLast((m) => m.role === 'user')
+      if (ask && this.store.settings().automaticMemory) this.remember(record, ask.content, messages.findLast((m) => m.role === 'assistant')?.content ?? '', changes)
+      return { ok: true, files: result.files.length }
+    } finally {
+      this.copying.delete(conversationId)
+    }
+  }
+
   // Attachments ----------------------------------------------------------
-  private async storeAttachments(pending: PendingAttachment[]): Promise<{ attachments: Attachment[]; images: { path: string; mime: string; base64: string }[] }> {
+  private async storeAttachments(pending: PendingAttachment[]): Promise<{ attachments: Attachment[]; images: { path: string; mime: string; base64: string }[]; documents: string[] }> {
     await mkdir(this.attachmentDir, { recursive: true })
     const attachments: Attachment[] = []
     const images: { path: string; mime: string; base64: string }[] = []
+    const documents: string[] = []
     for (const p of pending) {
       const id = randomUUID()
       const data = Buffer.from(p.data, 'base64')
       const path = this.attachmentPath(id, p.name)
       await writeFile(path, data, { mode: 0o600 })
       attachments.push({ id, name: p.name, mime: p.mime, size: data.length })
-      images.push({ path, mime: p.mime, base64: p.data })
+      if (p.mime === 'text/plain') documents.push(`<attached-document name=${JSON.stringify(p.name)}>\n${data.toString('utf8')}\n</attached-document>`)
+      else images.push({ path, mime: p.mime, base64: p.data })
     }
-    return { attachments, images }
+    return { attachments, images, documents }
   }
   private attachmentPath(id: string, name: string): string {
     return join(this.attachmentDir, `${id}${extname(name).replace(/[^.\w]/g, '')}`)
@@ -515,6 +696,7 @@ export class AgentManager {
     this.live.get(conversationId)?.session.close()
     this.live.delete(conversationId)
     this.sessionGrants.delete(conversationId)
+    await this.workspaces.remove(conversationId)
     for (const [agentId, kept] of this.keptWires) {
       const saved = this.store.session(conversationId, agentId)
       if (saved) kept.delete(saved.providerSessionId)
@@ -563,6 +745,9 @@ export class AgentManager {
     this.live.clear()
   }
 }
+
+const secretName = (serverId: string, name: string): string => `mcp:${serverId}:${name}`
+const underRole = (conversation: Conversation, role: Role | null): Conversation => (role?.readOnly ? { ...conversation, permission: 'read-only' } : conversation)
 
 export function titleFrom(text: string): string {
   const line = text.trim().split('\n')[0]!.replace(/^[#>*\-\s]+/, '').trim()

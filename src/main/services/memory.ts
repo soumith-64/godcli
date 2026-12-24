@@ -34,7 +34,7 @@ export function memoryBlock(memories: Memory[]): string {
 }
 
 /** A note about what a turn visibly did. Turns that only answered a question leave nothing behind. */
-export function turnMemory(prompt: string, answer: string, changes: FileChange[], events: ActivityEvent[]): MemoryInput | null {
+export function turnMemory(prompt: string, answer: string, changes: Pick<FileChange, 'path' | 'kind'>[], events: ActivityEvent[]): MemoryInput | null {
   const commands = events.filter((e) => e.kind === 'command')
   if (changes.length === 0 && commands.length === 0) return null
   const failed = commands.filter((e) => e.status === 'failed')

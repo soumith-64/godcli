@@ -100,5 +100,19 @@ export const MIGRATIONS: string[] = [
     turn_id TEXT PRIMARY KEY, conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
     agent_id TEXT NOT NULL, usage TEXT NOT NULL, created_at INTEGER NOT NULL
   ) STRICT;
+  `,
+  `
+  -- Parallel work: a conversation may run in its own copy of the project, made from \`base_tree\`.
+  ALTER TABLE conversations ADD COLUMN role TEXT;
+  ALTER TABLE conversations ADD COLUMN workspace TEXT;
+  ALTER TABLE conversations ADD COLUMN base_tree TEXT;
+  ALTER TABLE conversations ADD COLUMN group_id TEXT;
+  -- The folder a checkpoint covers. NULL means the project folder itself.
+  ALTER TABLE checkpoints ADD COLUMN root TEXT;
+
+  CREATE TABLE memory_vectors (
+    memory_id TEXT PRIMARY KEY REFERENCES memories(id) ON DELETE CASCADE,
+    model TEXT NOT NULL, memory_updated_at INTEGER NOT NULL, vector BLOB NOT NULL
+  ) STRICT;
   `
 ]

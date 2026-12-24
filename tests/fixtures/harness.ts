@@ -6,6 +6,7 @@ import { Database } from '../../src/main/db/database'
 import { Store } from '../../src/main/db/store'
 import { Checkpoints } from '../../src/main/services/checkpoints'
 import { Credentials, type Encryption } from '../../src/main/services/credentials'
+import { Workspaces } from '../../src/main/services/workspaces'
 import { log } from '../../src/main/services/logger'
 import type { ApprovalDecision, ApprovalRequest, Conversation, PermissionProfile, PushEvent } from '../../src/shared/types'
 
@@ -32,7 +33,7 @@ export function harness(options: { onApproval?: (r: ApprovalRequest) => Approval
   const store = new Store(new Database(join(dir, 'test.db')))
   const events: { event: PushEvent; payload: unknown }[] = []
   const approvals: ApprovalRequest[] = []
-  const manager: AgentManager = new AgentManager(store, new Checkpoints(join(dir, 'checkpoints')), new Credentials(join(dir, 'credentials.json'), fakeCrypto), join(dir, 'attachments'), '0.0.0-test', (event, payload) => {
+  const manager: AgentManager = new AgentManager(store, new Checkpoints(join(dir, 'checkpoints')), new Credentials(join(dir, 'credentials.json'), fakeCrypto), new Workspaces(join(dir, 'workspaces')), join(dir, 'attachments'), '0.0.0-test', (event, payload) => {
     events.push({ event, payload })
     if (event !== 'approval:request') return
     const request = payload as ApprovalRequest

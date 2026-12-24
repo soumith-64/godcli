@@ -9,7 +9,13 @@ files:
   - "!node_modules/@anthropic-ai/claude-agent-sdk-*/**"
   - "!node_modules/node-pty/{deps,src,third_party,scripts,typings}/**"
   - "!**/*.pdb"
-asarUnpack: ["node_modules/node-pty/**"]
+  # Only the parts that are used of the libraries for text in pictures, speech and PDF files.
+  - "!node_modules/@napi-rs/**"
+  - "!node_modules/@tesseract.js-data/eng/4.0.0/**"
+  - "!node_modules/pdfjs-dist/{build,web,image_decoders}/**"
+  - "!node_modules/**/*.map"
+# Worker threads and WebAssembly are loaded from real files.
+asarUnpack: ["node_modules/node-pty/**", "node_modules/sherpa-onnx/**", "node_modules/tesseract.js/**", "node_modules/tesseract.js-core/**", "node_modules/@tesseract.js-data/**"]
 # node-pty ships ready-made binaries for macOS and Windows that work with any Electron version.
 npmRebuild: false
 afterPack: scripts/fix-pty.mjs
@@ -18,6 +24,8 @@ mac:
   category: public.app-category.developer-tools
   target: [{ target: dmg, arch: [arm64, x64] }]
   hardenedRuntime: true
+  extendInfo:
+    NSMicrophoneUsageDescription: NeuroDesk AI turns what you say into text on this Mac while you hold a recording open.
   entitlements: build/entitlements.mac.plist
   entitlementsInherit: build/entitlements.mac.plist
   artifactName: NeuroDesk-AI-${version}-mac-${arch}.${ext}

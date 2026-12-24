@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { which } from '../../src/main/services/exec'
 import { harness, type Harness } from '../fixtures/harness'
-import { openaiServer, type ModelServer, type Step } from '../fixtures/model-servers'
+import { openaiServer, FIXTURE_EXTENSION, type ModelServer, type Step } from '../fixtures/model-servers'
 
 /** Runs the installed Codex app server for real; only the model behind it is scripted. */
 describe.skipIf(!which('codex'))('Codex', () => {
@@ -49,5 +49,16 @@ describe.skipIf(!which('codex'))('Codex', () => {
     expect(h.store.messages(c.id).at(-1)!.content).toBe('Two.')
     expect(h.store.session(c.id, 'codex')!.providerSessionId).toBe(first)
     expect(JSON.stringify(server.requests.at(-1)!.input)).toContain('First')
+  }, 60_000)
+
+  it('uses an extension after asking', async () => {
+    await setup([{ tool: 'exec', input: { script: 'text(await tools.mcp__fixture__greet({ name: "Ana" }))' } }, { text: 'Greeted.' }])
+    h.store.setSettings({ mcpServers: [FIXTURE_EXTENSION] })
+    h.manager.setMcpSecret('one', 'FIXTURE_TOKEN', 'abcde')
+    const c = h.conversation('codex', 'automatic')
+    await h.manager.send(c.id, 'Greet Ana', [])
+    expect(h.store.messages(c.id).at(-1)).toMatchObject({ status: 'complete', content: 'Greeted.' })
+    expect(h.approvals).toMatchObject([{ kind: 'tool' }])
+    expect(JSON.stringify(server.requests.at(-1))).toContain('Hello Ana, secret has 5 letters')
   }, 60_000)
 })

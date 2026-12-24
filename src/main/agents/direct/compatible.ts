@@ -1,6 +1,6 @@
 import type { AgentModel } from '@shared/types'
 import type { PromptInput } from '../types'
-import { TOOLS, type ToolResult } from './tools'
+import type { ToolResult } from './tools'
 import { request, serverEvents, trimmed, type Provider, type Reply, type Wire, type WireOptions } from './wire'
 
 /** A call as it streams in: the first piece names the function and later pieces extend its arguments. */
@@ -52,7 +52,7 @@ class CompatibleWire implements Wire {
       body: JSON.stringify({
         model: this.options.model, stream: true, stream_options: { include_usage: true },
         messages: [{ role: 'system', content: this.options.system }, ...trimmed(this.history, 400_000, (m) => m.role === 'user')],
-        tools: TOOLS.map((t) => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.schema } }))
+        tools: this.options.tools.map((t) => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.schema } }))
       })
     }, this.service.name)
     let content = ''

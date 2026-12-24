@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, Menu, nativeTheme, net, protocol, safeStorage, session, shell } from 'electron'
+import { app, BrowserWindow, dialog, Menu, nativeTheme, net, protocol, safeStorage, session, shell, systemPreferences } from 'electron'
 import { mkdirSync } from 'node:fs'
 import { dirname, join, normalize } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -13,8 +13,11 @@ import { Credentials } from './services/credentials'
 import { loadShellEnv } from './services/exec'
 import { ProjectWatcher } from './services/files'
 import { log } from './services/logger'
+import { MediaWorker, Speech } from './services/media'
 import { isInside } from './services/policy'
 import { Terminals } from './services/terminals'
+import { Workspaces } from './services/workspaces'
+import createMediaWorker from './media/worker?nodeWorker'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const rendererDir = join(here, '../renderer')
@@ -75,9 +78,18 @@ async function main(): Promise<void> {
     headers.set('Content-Security-Policy', CSP)
     return new Response(response.body, { status: response.status, headers })
   })
-  // Nothing in the app needs web permissions yet, so every request is refused.
-  session.defaultSession.setPermissionRequestHandler((_wc, _permission, callback) => callback(false))
-  session.defaultSession.setPermissionCheckHandler(() => false)
+  // The microphone, and only the sound, may be used in the seconds after the person presses the button. Nothing else is allowed.
+  let microphoneUntil = 0
+  const armMicrophone = async (): Promise<boolean> => {
+    if (process.platform === 'darwin' && !(await systemPreferences.askForMediaAccess('microphone'))) return false
+    microphoneUntil = Date.now() + 5000
+    return true
+  }
+  session.defaultSession.setPermissionRequestHandler((_contents, permission, callback, details) => {
+    const types = 'mediaTypes' in details ? (details.mediaTypes ?? []) : []
+    callback(permission === 'media' && types.length === 1 && types[0] === 'audio' && Date.now() < microphoneUntil && isTrustedUrl(details.requestingUrl))
+  })
+  session.defaultSession.setPermissionCheckHandler((_contents, permission, _origin, details) => permission === 'media' && details.mediaType === 'audio' && Date.now() < microphoneUntil)
 
   const { db, recoveredFrom } = openDatabase(join(dataDir, 'neurodesk.db'))
   const store = new Store(db)
@@ -91,9 +103,13 @@ async function main(): Promise<void> {
   const credentials = new Credentials(join(dataDir, 'credentials.json'), safeStorage)
   const terminals = new Terminals((id, data) => push('terminal:data', { id, data }), (id, exitCode) => push('terminal:exit', { id, exitCode }))
   const watcher = new ProjectWatcher((projectId, paths) => push('files:changed', { projectId, paths }))
-  const agents = new AgentManager(store, checkpoints, credentials, join(dataDir, 'attachments'), app.getVersion(), push)
+  const workspaces = new Workspaces(join(dataDir, 'workspaces'))
+  void workspaces.sweep(store.conversationIds())
+  const media = new MediaWorker(() => createMediaWorker({}))
+  const speech = new Speech(join(dataDir, 'speech'), media, net.fetch as typeof fetch, (status) => push('speech:status', status))
+  const agents = new AgentManager(store, checkpoints, credentials, workspaces, join(dataDir, 'attachments'), app.getVersion(), push)
 
-  registerIpc({ store, agents, checkpoints, credentials, terminals, watcher, push, window: () => window, dataDir, isTrustedUrl })
+  registerIpc({ store, agents, checkpoints, credentials, terminals, media, speech, armMicrophone, watcher, push, window: () => window, dataDir, isTrustedUrl })
   Menu.setApplicationMenu(buildMenu((command) => push('menu', { command })))
   const zoom = (): number => store.settings().uiScale
   createWindow(zoom)
@@ -107,6 +123,7 @@ async function main(): Promise<void> {
     watcher.stop()
     agents.closeAll()
     terminals.killAll()
+    media.close()
   })
   app.on('will-quit', () => {
     store.closeInterrupted()

@@ -1,6 +1,6 @@
 import type { AgentModel } from '@shared/types'
 import type { PromptInput } from '../types'
-import { TOOLS, type ToolCall, type ToolResult } from './tools'
+import type { ToolCall, ToolResult } from './tools'
 import { request, textLines, trimmed, type Provider, type Reply, type Wire, type WireOptions } from './wire'
 
 interface ChatMessage {
@@ -48,7 +48,7 @@ class OllamaWire implements Wire {
     const messages: ChatMessage[] = [{ role: 'system', content: this.options.system }, ...trimmed(this.history, this.context * 2.5, (m) => m.role === 'user')]
     const response = await request(`${ollamaBase()}/api/chat`, {
       method: 'POST', signal, headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ model: this.options.model, messages, stream: true, options: { num_ctx: this.context }, tools: TOOLS.map((t) => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.schema } })) })
+      body: JSON.stringify({ model: this.options.model, messages, stream: true, options: { num_ctx: this.context }, tools: this.options.tools.map((t) => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.schema } })) })
     }, 'Ollama')
     let content = ''
     const calls: ToolCall[] = []
