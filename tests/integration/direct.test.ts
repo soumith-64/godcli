@@ -252,21 +252,56 @@ describe('models called directly', () => {
     await h.manager.send(c.id, 'Fix another bug', [])
     expect(asked()).toEqual(['gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3.6-flash'])
   })
-  it('keeps to the model the person chose, and says so when it stays silent', async () => {
+  it('lets another model answer when the chosen one is busy, says so, and keeps the choice', async () => {
     const patience = { ...PATIENCE }
-    PATIENCE.last = 200
+    PATIENCE.full = PATIENCE.last = 200
     try {
-      await setup([{ silent: true }], {}, GOOGLE)
+      await setup([{ silent: true }, { text: 'Hello.' }, { silent: true }], {}, GOOGLE)
       const c = h.conversation('gemini-api', 'manual')
       h.store.updateConversation(c.id, { model: 'gemini-4-argon', effort: 'low' })
       await h.manager.send(c.id, 'hi', [])
-      expect(asked()).toEqual(['gemini-4-argon'])
+      expect(asked()[0]).toBe('gemini-4-argon')
+      expect(asked()).toHaveLength(2)
+      expect(asked()[1]).not.toBe('gemini-4-argon')
       expect(server.requests[0]).toMatchObject({ generationConfig: { thinkingConfig: { thinkingLevel: 'LOW' } } })
+      expect(last(c.id)).toMatchObject({ status: 'complete', content: 'Hello.' })
+      expect(h.events.some((e) => e.event === 'notice' && /cannot answer just now, so .* is answering/.test((e.payload as { text: string }).text))).toBe(true)
+      expect(h.store.conversation(c.id).model).toBe('gemini-4-argon')
+      // Without the setting, only the chosen model is asked.
+      h.store.setSettings({ switchWhenBusy: false })
+      await h.manager.send(c.id, 'hi again', [])
+      expect(asked().slice(2)).toEqual(['gemini-4-argon'])
       expect(last(c.id).status).toBe('error')
-      expect(h.store.conversationEvents(c.id).find((e) => e.kind === 'error')!.detail.output).toContain('did not answer in time')
+      expect(h.store.conversationEvents(c.id).findLast((e) => e.kind === 'error')!.detail.output).toContain('did not answer in time')
     } finally {
       Object.assign(PATIENCE, patience)
     }
+  })
+  it('runs commands without asking when allowed, and leaves a web server running for the preview', async () => {
+    const serve = `node -e "require('http').createServer((q,s)=>s.end('up')).listen(0,'127.0.0.1',function(){console.log('Ready on http://127.0.0.1:'+this.address().port+'/')})"`
+    await setup([{ tool: 'run_command', input: { command: serve, background: true } }, { text: 'It is running.' }, { tool: 'run_command', input: { command: 'rm -rf build' } }, { text: 'Done.' }])
+    const c = h.conversation('gemini-api', 'full')
+    expect(h.store.conversation(c.id).permission).toBe('full')
+    await h.manager.send(c.id, 'Start the server', [])
+    expect(h.approvals).toEqual([])
+    const { url } = h.events.find((e) => e.event === 'preview:url')!.payload as { url: string }
+    expect(await (await fetch(url)).text()).toBe('up')
+    const running = h.manager.processes().find((p) => p.kind === 'server')!
+    expect(running.url).toBe(url)
+    await h.manager.send(c.id, 'Clean up', [])
+    expect(h.approvals.map((a) => a.risk)).toEqual(['high'])
+    h.manager.servers.stop(running.id)
+    await expect.poll(() => h.manager.processes().some((p) => p.kind === 'server')).toBe(false)
+    await expect(fetch(url)).rejects.toThrow()
+    h.store.updateConversation(c.id, { permission: 'manual' })
+    expect(h.store.conversation(c.id).permission).toBe('manual')
+  })
+  it('stops asking about commands in a conversation once the person allows them all', async () => {
+    await setup([{ tool: 'run_command', input: { command: 'echo one > a.txt' } }, { tool: 'run_command', input: { command: 'echo two > b.txt' } }, { tool: 'run_command', input: { command: 'rm -rf build' } }, { text: 'Done.' }], { onApproval: () => 'commands' })
+    const c = h.conversation('gemini-api', 'manual')
+    await h.manager.send(c.id, 'Go', [])
+    expect(h.approvals.map((a) => a.risk)).toEqual(['normal', 'high'])
+    expect(last(c.id).status).toBe('complete')
   })
   it('hands over to the chosen agent when a usage limit is reached, once', async () => {
     const limit = { status: 429, body: { error: { code: 429, message: 'You exceeded your current quota.', details: [{ retryDelay: '50s' }] } } }

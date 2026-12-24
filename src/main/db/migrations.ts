@@ -128,5 +128,9 @@ export const MIGRATIONS: string[] = [
   -- The memories table stays until each project's own have been moved into its folder.
   DROP TABLE memory_vectors;
   CREATE TABLE memory_vectors (hash TEXT NOT NULL, model TEXT NOT NULL, vector BLOB NOT NULL, PRIMARY KEY (hash, model)) STRICT;
+  `,
+  `
+  -- The 'full' permission is stored as 'automatic' with this set, because the older check on that column cannot change.
+  ALTER TABLE conversations ADD COLUMN run_all INTEGER NOT NULL DEFAULT 0;
   `
 ]

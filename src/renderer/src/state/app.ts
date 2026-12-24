@@ -15,6 +15,7 @@ export type Tab =
   | { id: string; type: 'diff'; title: string; source: { change: string } | { git: string; staged: boolean } | { copy: string; path: string } }
   | { id: string; type: 'compare'; groupId: string }
   | { id: string; type: 'live'; conversationId: string }
+  | { id: string; type: 'preview'; url: string }
 export type SidebarView = 'files' | 'search' | 'conversations' | 'git'
 export type BottomView = 'terminal' | 'problems' | 'processes' | 'logs'
 export interface Notice {
@@ -324,6 +325,7 @@ export const tabTitle = (tab: Tab, conversations: Conversation[]): string => {
   if (tab.type === 'chat') return conversations.find((c) => c.id === tab.conversationId)?.title ?? 'Conversation'
   if (tab.type === 'file') return basename(tab.path)
   if (tab.type === 'diff') return tab.title
+  if (tab.type === 'preview') return 'Web preview'
   if (tab.type === 'live') return 'Files and commands'
   if (tab.type === 'compare') return `Compare: ${conversations.find((c) => c.groupId === tab.groupId)?.title ?? 'deleted'}`
   return { home: 'Home', agents: 'Agents', memory: 'Shared memory', tasks: 'Tasks', timeline: 'History', compare: 'Compare agents', extensions: 'Extensions', settings: 'Settings' }[tab.page]

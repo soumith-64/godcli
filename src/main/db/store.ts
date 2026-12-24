@@ -15,7 +15,7 @@ const toConversation = (r: Row): Conversation => ({
   agentId: r.agent_id as string,
   model: r.model as string | null,
   effort: r.effort as string | null,
-  permission: r.permission as Conversation['permission'],
+  permission: bool(r.run_all) ? 'full' : (r.permission as Conversation['permission']),
   draft: r.draft as string,
   role: r.role as string | null,
   workspace: r.workspace as string | null,
@@ -174,14 +174,16 @@ export class Store {
     const id = randomUUID()
     const now = Date.now()
     this.db.run(
-      'INSERT INTO conversations(id, project_id, title, agent_id, permission, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
-      id, projectId, 'New conversation', agentId, permission, now, now
+      'INSERT INTO conversations(id, project_id, title, agent_id, permission, run_all, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+      id, projectId, 'New conversation', agentId, permission === 'full' ? 'automatic' : permission, permission === 'full' ? 1 : 0, now, now
     )
     return this.conversation(id)
   }
   updateConversation(id: string, patch: Partial<Pick<Conversation, 'title' | 'model' | 'effort' | 'permission' | 'draft' | 'agentId' | 'role'>>, touch = false): Conversation {
     const columns: Record<string, string> = { title: 'title', model: 'model', effort: 'effort', permission: 'permission', draft: 'draft', agentId: 'agent_id', role: 'role' }
-    this.update('conversations', id, patch, columns, touch ? 'updated_at' : null)
+    const { permission } = patch
+    this.update('conversations', id, { ...patch, ...(permission === 'full' ? { permission: 'automatic' } : {}) }, columns, touch ? 'updated_at' : null)
+    if (permission) this.db.run('UPDATE conversations SET run_all = ? WHERE id = ?', permission === 'full' ? 1 : 0, id)
     return this.conversation(id)
   }
   /** Moves a conversation into its own copy of the project, or records what that copy was last compared with. */

@@ -2,7 +2,8 @@ export type ThemeId = 'claude' | 'codex' | 'gemini' | 'copilot' | 'ollama' | 'ne
 
 /** Built-in agents have fixed ids; user-defined ACP agents use `custom:<slug>`. */
 export type AgentId = string
-export type PermissionProfile = 'read-only' | 'manual' | 'automatic'
+/** `full` runs any command that is not recognised as risky. */
+export type PermissionProfile = 'read-only' | 'manual' | 'automatic' | 'full'
 
 export interface Project {
   id: string
@@ -164,7 +165,8 @@ export interface ApprovalRequest {
   risk: 'normal' | 'high'
   createdAt: number
 }
-export type ApprovalDecision = 'once' | 'session' | 'reject' | 'cancel'
+/** `commands` also allows every later command in the conversation that is not recognised as risky. */
+export type ApprovalDecision = 'once' | 'session' | 'commands' | 'reject' | 'cancel'
 
 export interface AgentModel {
   id: string
@@ -262,12 +264,14 @@ export type ApplyResult = { ok: true; files: number } | { ok: false; conflicts: 
 
 export interface RunningProcess {
   id: string
-  kind: 'agent' | 'terminal'
+  /** A `server` is a command an agent left running. */
+  kind: 'agent' | 'terminal' | 'server'
   title: string
   agentId: AgentId | null
   conversationId: string | null
   busy: boolean
   startedAt: number
+  url?: string | null
 }
 
 /** A service or local server with an OpenAI-compatible chat interface. Its key lives in the credential store. */
@@ -476,6 +480,8 @@ export interface Settings {
   executableOverrides: Record<string, string>
   /** Takes over, with a handover, when another agent reports a usage limit. Off when null. */
   limitFallback: AgentId | null
+  /** Let another model of the same company answer when the chosen one is busy. */
+  switchWhenBusy: boolean
   /** Keeps a Google AI Studio key inside the free limits. */
   freeLimit: FreeLimit
   roles: Role[]
@@ -545,6 +551,7 @@ export const DEFAULT_SETTINGS: Settings = {
   customProviders: [],
   executableOverrides: {},
   limitFallback: null,
+  switchWhenBusy: true,
   // Read in AI Studio for one free project in October 2026. Google may give another project other numbers.
   freeLimit: { on: true, flash: 20, lite: 500 },
   roles: [
@@ -623,6 +630,10 @@ export interface PushEvents {
   'agents:updated': AgentInfo[]
   'files:changed': { projectId: string; paths: string[] }
   'speech:status': SpeechStatus
+  /** An agent's server is ready. */
+  'preview:url': { conversationId: string; url: string }
+  /** A page in the preview reported an error. */
+  'preview:problem': { message: string; source: string; line: number }
   'terminal:data': { id: string; data: string }
   'terminal:exit': { id: string; exitCode: number }
   log: LogEntry

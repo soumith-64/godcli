@@ -61,7 +61,7 @@ function commandOf(rawInput: unknown, title: string): string {
 
 /** Maps a decision to one of the options the agent offered, or null when none of them means the same thing. */
 export function chooseOption(options: PermissionOption[], decision: ApprovalDecision): string | null {
-  const wanted = { once: ['allow_once'], session: ['allow_always', 'allow_once'], reject: ['reject_once', 'reject_always'], cancel: [] }[decision]
+  const wanted = { once: ['allow_once'], session: ['allow_always', 'allow_once'], commands: ['allow_once'], reject: ['reject_once', 'reject_always'], cancel: [] }[decision]
   for (const kind of wanted) {
     const found = options.find((o) => o.kind === kind)
     if (found) return found.optionId

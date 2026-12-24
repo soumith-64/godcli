@@ -1,5 +1,5 @@
 import hljs from 'highlight.js/lib/common'
-import { FilePen, SquareTerminal } from 'lucide-react'
+import { FilePen, Globe, SquareTerminal } from 'lucide-react'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { ActivityEvent } from '@shared/types'
 import { Button, Empty } from '@/components/ui'
@@ -8,6 +8,7 @@ import { basename, cn } from '@/lib/utils'
 import { useApp } from '@/state/app'
 import { useChat, useChats } from '@/state/chat'
 import { isLiveStep } from '@/state/live'
+import { isPage, previewFile } from '@/state/preview'
 
 const label = (e: ActivityEvent): string => (e.kind === 'edit' ? (e.detail.files ?? []).map(basename).join(', ') || e.title : (e.detail.command ?? e.title))
 
@@ -50,6 +51,7 @@ function Written({ event: e }: { event: ActivityEvent }) {
       <div className="flex min-h-8 shrink-0 items-center gap-2 border-b border-line px-3 text-xs">
         <span className="min-w-0 flex-1 truncate font-mono text-text-2" title={path}>{path}</span><span role="status" className={tone}>{state}</span>
         {e.status === 'done' && !inCopy && <Button size="sm" variant="ghost" onClick={() => useApp.getState().openFile(path)}>Open file</Button>}
+        {e.status === 'done' && !inCopy && isPage(path) && <Button size="sm" onClick={() => previewFile(path)}><Globe size={13} />Preview</Button>}
       </div>
       <div tabIndex={0} role="region" aria-label={`Text of ${basename(path)}`} className="min-h-0 flex-1 overflow-auto">
         <pre className="selectable flex min-w-max p-3 font-mono text-[12.5px] leading-5">

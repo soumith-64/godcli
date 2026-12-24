@@ -2,6 +2,7 @@ import { app, BrowserWindow, dialog, Menu, nativeTheme, net, protocol, safeStora
 import { mkdirSync } from 'node:fs'
 import { dirname, join, normalize } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { isLocalUrl } from '@shared/preview'
 import type { PushEvent, PushEvents } from '@shared/types'
 import { AgentManager } from './agents/manager'
 import { openDatabase } from './db/database'
@@ -15,6 +16,7 @@ import { ProjectWatcher } from './services/files'
 import { log } from './services/logger'
 import { MediaWorker, Speech } from './services/media'
 import { isInside } from './services/policy'
+import { previewSource } from './services/preview'
 import { ProjectMemory } from './services/project-memory'
 import { Terminals } from './services/terminals'
 import { Workspaces } from './services/workspaces'
@@ -28,11 +30,11 @@ const isTrustedUrl = (url: string): boolean => url.startsWith('app://neurodesk/'
 // Tests and side-by-side development copies use their own data folder.
 if (!app.isPackaged && process.env.NEURODESK_DATA_DIR) app.setPath('userData', process.env.NEURODESK_DATA_DIR)
 
-protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true, codeCache: true } }])
+protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true, codeCache: true } }, { scheme: 'preview', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } }])
 
 const CSP = [
   "default-src 'none'", "script-src 'self'", "style-src 'self' 'unsafe-inline'", "img-src 'self' data: blob:", "font-src 'self' data:",
-  "worker-src 'self' blob:", "connect-src 'self'", "base-uri 'none'", "form-action 'none'", "frame-ancestors 'none'"
+  "worker-src 'self' blob:", 'frame-src preview: http://localhost:* http://127.0.0.1:*', "connect-src 'self'", "base-uri 'none'", "form-action 'none'", "frame-ancestors 'none'"
 ].join('; ')
 
 let window: BrowserWindow | null = null
@@ -60,6 +62,10 @@ function createWindow(zoom: () => number): void {
   window.webContents.on('render-process-gone', (_e, details) => {
     log.error('window', `The window stopped (${details.reason})`)
     if (details.reason !== 'clean-exit') window?.reload()
+  })
+  // Errors on a page in the preview, so the person can hand them to an agent.
+  window.webContents.on('console-message', ({ level, message, lineNumber, sourceId, frame }) => {
+    if (level === 'error' && frame && frame !== window?.webContents.mainFrame && (frame.url.startsWith('preview:') || isLocalUrl(frame.url))) push('preview:problem', { message: message.slice(0, 2000), source: sourceId.slice(0, 500), line: lineNumber })
   })
   void window.loadURL(devUrl ? `${devUrl}/index.html` : 'app://neurodesk/index.html')
 }
@@ -102,6 +108,23 @@ async function main(): Promise<void> {
     memory.purgeHistory(settings.retentionDays)
   }
   nativeTheme.themeSource = settings.colorMode
+
+  protocol.handle('preview', async (request) => {
+    try {
+      const project = store.projects().find((p) => p.id === new URL(request.url).host)
+      if (!project) throw new Error('No such project')
+      const response = await net.fetch(previewSource(project.path, request.url))
+      const headers = new Headers(response.headers)
+      headers.set('Cache-Control', 'no-store')
+      return new Response(response.body, { status: response.status, headers })
+    } catch {
+      return new Response('This file is not in the project, or is not shown in the preview.', { status: 404, headers: { 'Content-Type': 'text/plain' } })
+    }
+  })
+  // Some local servers forbid being shown inside another page, which is all the preview does.
+  session.defaultSession.webRequest.onHeadersReceived({ urls: ['http://localhost/*', 'http://127.0.0.1/*'], types: ['subFrame'] }, ({ responseHeaders = {} }, done) => {
+    done({ responseHeaders: Object.fromEntries(Object.entries(responseHeaders).filter(([name]) => name.toLowerCase() !== 'x-frame-options').map(([name, values]) => [name, name.toLowerCase() === 'content-security-policy' ? values.map((v) => v.replace(/frame-ancestors[^;]*;?/i, '')) : values])) })
+  })
 
   // A long shell profile can take seconds, so the window does not wait for it. Finding the agents does.
   const shellReady = loadShellEnv()

@@ -107,6 +107,9 @@ export interface IpcApi {
   'git:sync': (projectId: string, action: 'fetch' | 'pull' | 'push') => string
   'git:init': (projectId: string) => void
 
+  /** Opens the previewed page in the person's own browser. */
+  'preview:external': (projectId: string, url: string) => void
+
   'terminal:create': (projectId: string | null, cols: number, rows: number) => TerminalInfo
   'terminal:write': (id: string, data: string) => void
   'terminal:resize': (id: string, cols: number, rows: number) => void
@@ -137,7 +140,7 @@ export const CHANNELS = [
   'speech:status', 'speech:install', 'speech:remove', 'speech:arm', 'speech:transcribe', 'processes:list', 'processes:stop',
   'tasks:list', 'tasks:create', 'tasks:update', 'tasks:delete', 'timeline:query',
   'git:status', 'git:stage', 'git:commit', 'git:log', 'git:branches', 'git:checkout', 'git:diff', 'git:sync', 'git:init',
-  'terminal:create', 'terminal:write', 'terminal:resize', 'terminal:kill',
+  'preview:external', 'terminal:create', 'terminal:write', 'terminal:resize', 'terminal:kill',
   'logs:list', 'privacy:stats', 'privacy:clear', 'privacy:export'
 ] as const satisfies readonly Channel[]
 
@@ -147,7 +150,7 @@ void _exhaustive
 
 export const PUSH_CHANNELS = [
   'message:upsert', 'message:delta', 'activity:upsert', 'conversation:upsert', 'turn:state', 'turn:plan', 'turn:waiting', 'turn:usage',
-  'turn:changes', 'speech:status', 'approval:request', 'approval:resolved', 'agents:updated', 'files:changed', 'terminal:data',
+  'turn:changes', 'speech:status', 'approval:request', 'approval:resolved', 'agents:updated', 'files:changed', 'preview:url', 'preview:problem', 'terminal:data',
   'terminal:exit', 'log', 'notice', 'menu'
 ] as const satisfies readonly PushEvent[]
 

@@ -1,5 +1,6 @@
 import { api, errorText } from './api'
 import { useApp, type PageId } from '@/state/app'
+import { openPreview } from '@/state/preview'
 import { useDocs } from '@/state/docs'
 
 /** Saves the file the person is typing in, which may be on either side of a split view. */
@@ -37,6 +38,7 @@ export const COMMANDS: Command[] = [
   { id: 'toggle-sidebar', title: 'Toggle side panel', keys: 'B', run: () => app().setLayout({ sidebar: !app().settings.layout.sidebar }) },
   { id: 'toggle-intel', title: 'Toggle agent panel', keys: '⌥B', run: () => app().setLayout({ intel: !app().settings.layout.intel }) },
   { id: 'toggle-bottom', title: 'Toggle terminal', keys: 'J', run: () => app().setLayout({ bottom: !app().settings.layout.bottom }) },
+  { id: 'preview', title: 'Open the web preview', run: () => openPreview() },
   { id: 'split', title: 'Split the view, or join it again', keys: '\\', run: () => app().toggleSplit() },
   { id: 'focus-mode', title: 'Toggle focus mode', keys: '⇧↩', run: () => useApp.setState({ focusMode: !app().focusMode }) },
   page('home', 'Open home'), page('agents', 'Open agents'), page('memory', 'Open shared memory'), page('tasks', 'Open tasks'), page('timeline', 'Open history'), page('compare', 'Compare agents'), page('extensions', 'Open extensions'),

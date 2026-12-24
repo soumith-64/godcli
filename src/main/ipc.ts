@@ -16,6 +16,8 @@ import { newMemory, type ProjectMemory } from './services/project-memory'
 import { textInImage, type MediaWorker, type Speech } from './services/media'
 import { captureSource, screenSources } from './services/screen'
 import { log } from './services/logger'
+import { isLocalUrl } from '@shared/preview'
+import { previewFile } from './services/preview'
 import { redact } from './services/redact'
 import type { Terminals } from './services/terminals'
 
@@ -40,7 +42,7 @@ export interface Services {
 const id = z.string().min(1).max(200)
 const path = z.string().max(4096)
 const text = z.string().max(5_000_000)
-const profile = z.enum(['read-only', 'manual', 'automatic'])
+const profile = z.enum(['read-only', 'manual', 'automatic', 'full'])
 const themeId = z.enum(['claude', 'codex', 'gemini', 'copilot', 'ollama', 'neurodesk'])
 const hex = z.string().regex(/^#[0-9a-f]{6}$/i)
 const memoryInput = z.object({ category: z.enum(MEMORY_CATEGORIES), title: z.string().trim().min(1).max(300), content: z.string().trim().min(1).max(20_000) })
@@ -79,7 +81,7 @@ const settings = z.object({
   editorWordWrap: z.boolean(), editorAutosave: z.boolean(), terminalFontSize: z.number().min(9).max(28), terminalShell: path, defaultAgent: id,
   defaultPermission: profile, automaticMemory: z.boolean(), memoryBudget: z.number().int().min(500).max(40_000), memoryBlockedAgents: z.array(id).max(100),
   checkpoints: z.boolean(), retentionDays: z.number().int().min(0).max(3650), customAgents: z.array(customAgent).max(50), customProviders: z.array(customProvider).max(50),
-  executableOverrides: z.record(id, path), limitFallback: id.nullable(), freeLimit: z.object({ on: z.boolean(), flash: z.number().int().min(1).max(100_000), lite: z.number().int().min(1).max(100_000) }), roles: z.array(role).max(50),
+  executableOverrides: z.record(id, path), limitFallback: id.nullable(), switchWhenBusy: z.boolean(), freeLimit: z.object({ on: z.boolean(), flash: z.number().int().min(1).max(100_000), lite: z.number().int().min(1).max(100_000) }), roles: z.array(role).max(50),
   mcpServers: z.array(mcpServer).max(50).refine((all) => new Set(all.map((s) => s.name)).size === all.length, 'must have different names'),
   permissionRules, bookmarks: z.array(z.object({ projectId: id, path: path.min(1) })).max(500), embeddingModel: z.string().trim().max(200),
   layout: z.object({
@@ -236,7 +238,7 @@ export function registerIpc(s: Services): void {
   handle('agents:handover', one, (c) => agents.handover(c))
   handle('agents:switch', z.tuple([id, id, z.string().max(200_000)]), (c, a, handover) => agents.switchAgent(c, a, handover))
   handle('approvals:list', none, () => agents.listApprovals())
-  handle('approvals:resolve', z.tuple([id, z.enum(['once', 'session', 'reject', 'cancel'])]), (a, decision) => agents.resolveApproval(a, decision))
+  handle('approvals:resolve', z.tuple([id, z.enum(['once', 'session', 'commands', 'reject', 'cancel'])]), (a, decision) => agents.resolveApproval(a, decision))
 
   // Changes
   handle('changes:diff', one, (c) => {
@@ -303,8 +305,14 @@ export function registerIpc(s: Services): void {
   handle('speech:transcribe', z.tuple([z.instanceof(Float32Array).refine((d) => d.length <= 9_700_000, 'is longer than ten minutes')]), (samples) => s.speech.transcribe(samples))
 
   // Processes
+  handle('preview:external', z.tuple([id, z.string().max(4000)]), async (p, url) => {
+    if (isLocalUrl(url)) return void shell.openExternal(url)
+    if (!url.startsWith(`preview://${p}/`)) throw new Error('Only pages from this project or this computer can be opened')
+    const problem = await shell.openPath(previewFile(root(p), url))
+    if (problem) throw new Error(problem)
+  })
   handle('processes:list', none, () => [...agents.processes(), ...terminals.list()])
-  handle('processes:stop', z.tuple([z.enum(['agent', 'terminal']), id]), (what, target) => (what === 'agent' ? agents.endSession(target) : terminals.kill(target)))
+  handle('processes:stop', z.tuple([z.enum(['agent', 'terminal', 'server']), id]), (what, target) => (what === 'agent' ? agents.endSession(target) : what === 'server' ? agents.servers.stop(target) : terminals.kill(target)))
 
   // Tasks and timeline
   handle('tasks:list', one, (p) => store.tasks(p))
