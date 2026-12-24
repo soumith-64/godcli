@@ -15,7 +15,7 @@ Integration and end-to-end tests run the real `claude`, `codex` and `gemini` pro
 
 ## Rules from the owner
 
-- Never push, publish, deploy or release without explicit permission.
+- Never push, publish, deploy or release without explicit permission. Pushing a `v*` tag publishes a release.
 - Never show made-up activity, progress, usage or connections. Everything on screen must come from an event an agent or the system reported.
 - Never claim to show an agent's hidden reasoning.
 - Never read or copy provider login tokens or cookies, and never store a key in plain text, logs, SQLite or a repository.

@@ -1,7 +1,7 @@
 {
   "name": "neurodesk-ai",
   "productName": "NeuroDesk AI",
-  "version": "0.1.0",
+  "version": "0.6.0",
   "private": true,
   "description": "Your agents. Your memory. Your machine.",
   "author": "NeuroDesk AI",
