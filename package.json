@@ -5,6 +5,7 @@
   "private": true,
   "description": "Your agents. Your memory. Your machine.",
   "author": "NeuroDesk AI",
+  "license": "MIT",
   "main": "out/main/index.js",
   "type": "module",
   "devDependencies": {
@@ -21,6 +22,7 @@
     "@xterm/addon-fit": "^0.11.0",
     "@xterm/addon-search": "^0.16.0",
     "@xterm/xterm": "^6.0.0",
+    "axe-core": "^4.14.1",
     "clsx": "^2.1.1",
     "cmdk": "^1.1.1",
     "electron": "^45.8.2",
@@ -47,12 +49,22 @@
   },
   "dependencies": {
     "@anthropic-ai/claude-agent-sdk": "^0.3.358",
+    "@anthropic-ai/sdk": "^1.25.0",
+    "@modelcontextprotocol/sdk": "^1.32.3",
+    "@tesseract.js-data/eng": "^1.0.0",
+    "fflate": "^0.8.4",
+    "heic-convert": "^2.1.0",
     "node-pty": "^1.1.0",
+    "pdfjs-dist": "^6.5.438",
+    "sherpa-onnx": "^2.0.4",
+    "tesseract.js": "^7.0.0",
     "zod": "^4.6.7"
   },
   "scripts": {
+    "predev": "node scripts/get-electron.mjs",
     "dev": "electron-vite dev",
     "build": "electron-vite build",
+    "prestart": "node scripts/get-electron.mjs",
     "start": "electron-vite preview",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "lint": "oxlint src tests",
@@ -66,5 +78,10 @@
   },
   "engines": {
     "node": ">=22.12"
+  },
+  "overrides": {
+    "monaco-editor": {
+      "dompurify": "^3.5.2"
+    }
   }
 }

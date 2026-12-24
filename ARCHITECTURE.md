@@ -1,8 +1,10 @@
 # Architecture
 
 ```
-Window (React)  <- typed, allowlisted IPC ->  Main process  <- stdio ->  claude / codex / gemini / agy
+Window (React)  <- typed, allowlisted IPC ->  Main process  <- stdio ->  claude / codex / gemini / copilot / agy
 src/renderer        src/preload, src/shared     src/main
+                                                 |- HTTPS -> models used with a key, Ollama
+                                                 |- worker thread: documents, text in images, speech
                                                  |- SQLite, checkpoints, files, Git, terminals
 ```
 
@@ -18,16 +20,22 @@ The window is sandboxed with no Node access. It is served from `app://neurodesk`
 
 - `ipc.ts` checks the sender and validates every argument before calling a service.
 - `agents/manager.ts` runs turns: checkpoint, open or resume the provider session, add handover and memories, stream events, compare files, save.
-- `agents/claude.ts`, `codex.ts` and `acp.ts` translate each provider into the events in `agents/types.ts`. `acp.ts` serves Gemini CLI, Antigravity and custom agents. `rpc.ts` is the JSON-RPC client that Codex and ACP share.
+- `agents/claude.ts`, `codex.ts` and `acp.ts` translate each provider into the events in `agents/types.ts`. `acp.ts` serves Gemini CLI, Copilot, Antigravity and custom agents. `rpc.ts` is the JSON-RPC client that Codex and ACP share.
+- `agents/direct/` runs models that have only an API key, or run in Ollama. It has its own tool loop (read, search, edit, run), and every tool call goes through the same policy. `direct/mcp.ts` adds extensions; the other agents are given the extension list and start them themselves.
+- `agents/direct/route.ts` decides, without asking a model, whether a message is conversation or work, and each provider lists its models for both. `agents/direct/index.ts` tries them in turn. When a quick model wants to change something, its reply is dropped and the full model decides. `agents/direct/quota.ts` counts requests on a free Google key.
 - `services/policy.ts` decides every requested action: allow, ask or block. High-risk actions always ask, whatever the permission level.
 - `services/checkpoints.ts` snapshots the project before and after a turn into a private Git store in the app data folder. The user's own repository, index and history are not touched. This is how changes are shown and undone, so they are measured, not taken from what the agent says.
-- `services/memory.ts` picks relevant memories (SQLite full-text search), writes the note after a turn and builds handovers.
+- `services/project-memory.ts` keeps shared memory as text in the project's `.neurodesk` folder: `MEMORY.md` for notes, `ARCHIVE.md` for ones that no longer apply, and `history/` with one file for each conversation. The files are the only copy and are read again when they change; a search index lives in memory while the app runs. Notes not shared with agents are kept in the app data folder instead. The folder has its own `.gitignore`.
+- `services/memory.ts` picks what to give an agent, writes the notes after a turn and builds handovers. Once in each session an agent is also told where the files are. It gets relevant notes, never the whole record, so that answers stay fast.
+- `services/workspaces.ts` makes a separate copy of the project in the app data folder, so that several agents can work at once. Applying a copy merges only its changes and can be undone.
+- `services/embeddings.ts` ranks memories by meaning when an Ollama embedding model is set.
+- `services/media.ts` and `media/` read documents, find text in images and turn speech into text in a worker thread. The speech model is downloaded on request and checked against a known hash.
 - `services/redact.ts` removes secrets from logs, stored events and memories.
 - `services/credentials.ts` encrypts API keys with Electron `safeStorage`, and refuses to save where no secure store exists.
 
 ## Data
 
-`src/main/db/migrations.ts` holds the versioned schema. The file is backed up before each migration. Tables: projects, settings, conversations, sessions, messages, attachments, events, checkpoints, file_changes, memories (with `memories_fts`), tasks, usage_records.
+`src/main/db/migrations.ts` holds the versioned schema. The file is backed up before each migration. Tables: projects, settings, conversations, sessions, messages, attachments, events, checkpoints, file_changes, memories (only until each project's are moved into its folder), memory_vectors, tasks, usage_records.
 
 ## Decisions
 

@@ -67,6 +67,12 @@ async function account(rpc: RpcProcess): Promise<Pick<Detection, 'auth' | 'authD
   return requiresOpenaiAuth ? { auth: 'signed-out', authDetail: null } : { auth: 'signed-in', authDetail: 'Custom model provider' }
 }
 
+/** Codex takes extension servers as part of its configuration, for this thread only. */
+function mcpConfig(options: SessionOptions): { config?: { mcp_servers: Record<string, unknown> } } {
+  if (options.mcp.length === 0) return {}
+  return { config: { mcp_servers: Object.fromEntries(options.mcp.map((m) => [m.name, m.url ? { url: m.url, http_headers: m.headers } : { command: m.command, args: m.args, env: m.env }])) } }
+}
+
 class CodexSession implements AgentSession {
   providerSessionId: string | null = null
   resumed = false
@@ -89,7 +95,7 @@ class CodexSession implements AgentSession {
   static async open(ctx: AdapterContext, options: SessionOptions, host: SessionHost): Promise<CodexSession> {
     const rpc = await connect(ctx, (l) => host.log(l), options.cwd)
     const session = new CodexSession(rpc, options, host)
-    const params = { cwd: options.cwd, ...POLICY[options.permission], ...(options.model ? { model: options.model } : {}) }
+    const params = { cwd: options.cwd, ...POLICY[options.permission], ...(options.model ? { model: options.model } : {}), ...mcpConfig(options) }
     type Started = { thread: { id: string } }
     try {
       if (options.resumeId) {
@@ -224,6 +230,13 @@ class CodexSession implements AgentSession {
       const id = params.itemId as string
       const paths = [...(this.files.get(id) ?? []), ...(params.grantRoot ? [params.grantRoot as string] : [])]
       ask = { kind: 'edit', paths, title: paths.length === 1 ? `Edit ${paths[0]}` : `Edit ${paths.length} files`, detail: this.diffs.get(id) ?? '', ...reason }
+    } else if (method === 'mcpServer/elicitation/request') {
+      const schema = params.requestedSchema as { properties?: object } | undefined
+      // Codex asks permission for an extension's tool this way. A server's own form needs answers there is no place to type.
+      const isApproval = params.mode !== 'url' && Object.keys(schema?.properties ?? {}).length === 0
+      if (!isApproval) return { action: 'decline', content: null, _meta: null }
+      const decision = await this.host.approve({ kind: 'tool', title: `Use ${String(params.serverName)}: ${String(params.message ?? '').slice(0, 200)}`, detail: String(params.message ?? '') })
+      return { action: decision === 'cancel' ? 'cancel' : decision === 'reject' ? 'decline' : 'accept', content: null, _meta: null }
     } else {
       // Anything newer or broader is declined rather than guessed at.
       throw new RpcError(`NeuroDesk AI does not support ${method}`, -32601)
@@ -247,6 +260,7 @@ export function codexAdapter(ctx: AdapterContext): AgentAdapter {
     name: 'Codex',
     provider: 'OpenAI',
     theme: 'codex',
+    setup: 'program',
     description: 'Runs the Codex you have installed, through the Codex app server.',
     capabilities: { models: true, resume: true, images: true, approvals: true, effort: true, usage: true },
     installHelp: { command: 'npm install -g @openai/codex', url: 'https://developers.openai.com/codex/cli' },

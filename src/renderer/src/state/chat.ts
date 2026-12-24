@@ -11,9 +11,10 @@ export interface Chat {
   changes: FileChange[]
   plan: PlanStep[]
   usage: Usage | null
+  waiting: string | null
   runningSince: number | null
 }
-const EMPTY: Chat = { loaded: false, messages: [], hasEarlier: false, events: [], changes: [], plan: [], usage: null, runningSince: null }
+const EMPTY: Chat = { loaded: false, messages: [], hasEarlier: false, events: [], changes: [], plan: [], usage: null, waiting: null, runningSince: null }
 const PAGE = 100
 
 interface ChatState {
@@ -72,7 +73,7 @@ let frame = 0
 function flush(): void {
   frame = 0
   for (const [messageId, { conversationId, text }] of deltas) {
-    update(conversationId, (c) => ({ messages: c.messages.map((m) => (m.id === messageId ? { ...m, content: m.content + text } : m)) }))
+    update(conversationId, (c) => ({ waiting: null, messages: c.messages.map((m) => (m.id === messageId ? { ...m, content: m.content + text } : m)) }))
   }
   deltas.clear()
 }
@@ -91,9 +92,10 @@ export function subscribeToChats(): void {
   })
   on('activity:upsert', (e) => { if (e.conversationId) update(e.conversationId, (c) => ({ events: upsert(c.events, e) })) })
   on('turn:state', ({ conversationId, startedAt }) => {
-    update(conversationId, { runningSince: startedAt, ...(startedAt ? { plan: [] } : {}) })
+    update(conversationId, { runningSince: startedAt, waiting: null, ...(startedAt ? { plan: [] } : {}) })
   })
   on('turn:plan', ({ conversationId, steps }) => update(conversationId, { plan: steps }))
+  on('turn:waiting', ({ conversationId, text }) => update(conversationId, { waiting: text }))
   on('turn:usage', ({ conversationId, usage }) => update(conversationId, { usage }))
   on('turn:changes', ({ conversationId, changes }) => update(conversationId, { changes }))
 }

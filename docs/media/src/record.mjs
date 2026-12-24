@@ -48,7 +48,9 @@ const claude = await slowly(await anthropicServer([
   { tool: 'TaskUpdate', input: { taskId: '2', status: 'in_progress' } },
   { tool: 'Write', input: { file_path: join(project, 'dark-mode.js'), content: "const button = document.createElement('button')\nbutton.textContent = 'Dark mode'\nbutton.onclick = () => document.body.classList.toggle('dark')\ndocument.body.prepend(button)\n" } },
   { tool: 'TaskUpdate', input: { taskId: '2', status: 'completed' } },
-  { text: 'I made the dark mode button in `dark-mode.js`.\n\nTwo small things are left:\n\n1. Load it from `index.html`.\n2. Add the dark colours to `style.css`.' }
+  { text: 'I made the dark mode button in `dark-mode.js`.\n\nTwo small things are left:\n\n1. Load it from `index.html`.\n2. Add the dark colours to `style.css`.' },
+  { tool: 'Write', input: { file_path: '{{folder}}/about.html', content: '<h1>About Grandma</h1>\n<p>She cooked for eleven people every Sunday, and never once used a measuring cup.</p>\n<a href="index.html">Back to the recipes</a>\n' } },
+  { text: 'I wrote `about.html`. It opens with **a story** about Sunday lunches, then links back to the recipes.' }
 ]))
 const patch = `*** Begin Patch
 *** Update File: index.html
@@ -66,10 +68,19 @@ const patch = `*** Begin Patch
 +  background: #161616;
 +}
 *** End Patch`
-const codex = await slowly(await openaiServer([{ tool: 'apply_patch', input: { patch } }, { text: 'Done. The page now loads the button, and dark mode has its own colours.' }]))
+const about = `*** Begin Patch
+*** Add File: about.html
++<h1>About these recipes</h1>
++<ul>
++  <li>All of them are vegetarian</li>
++  <li>Most take under an hour</li>
++</ul>
+*** End Patch`
+const codex = await slowly(await openaiServer([{ tool: 'apply_patch', input: { patch } }, { text: 'Done. The page now loads the button, and dark mode has its own colours.' },
+  { tool: 'apply_patch', input: { patch: about } }, { text: 'I wrote `about.html`. It is **a short list** of facts, so visitors can read it at a glance.' }]))
 writeFileSync(join(home, '.codex/config.toml'), `model = "gpt-6.3-astra"\nmodel_provider = "local"\n[model_providers.local]\nname = "local"\nbase_url = "${codex.url}/v1"\nwire_api = "responses"\n`)
 
-const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(CLAUDE|ANTHROPIC|OPENAI|CODEX|GEMINI|GOOGLE|ELECTRON)/.test(k)))
+const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(CLAUDE|ANTHROPIC|OPENAI|XAI|OLLAMA|COPILOT|CODEX|GEMINI|GOOGLE|ELECTRON)/.test(k)))
 Object.assign(env, { HOME: home, SHELL: '/bin/bash', NEURODESK_DATA_DIR: join(dir, 'data'), CODEX_HOME: join(home, '.codex'), ANTHROPIC_BASE_URL: claude.url, ANTHROPIC_API_KEY: 'test-key-for-local-server', NO_PROXY: '127.0.0.1', DISABLE_AUTOUPDATER: '1', CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1' })
 
 const app = await electron.launch({ args: [resolve('.'), ...(process.getuid?.() === 0 ? ['--no-sandbox'] : [])], env })
@@ -124,7 +135,18 @@ try {
   await button(/recipe-site is open/).waitFor()
   await click(button('Finish'))
   await page.getByRole('heading', { name: 'recipe-site' }).waitFor()
-  await wait(1200)
+  await wait(900)
+
+  mark('keys')
+  await click(page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Agents', exact: true }))
+  const byKey = page.getByRole('region', { name: 'With an API key' })
+  await byKey.waitFor()
+  await wait(1700)
+  await click(byKey.getByRole('button', { name: 'Add key' }).first(), 300)
+  await page.getByRole('textbox', { name: 'API key' }).waitFor()
+  await wait(2000)
+  await page.keyboard.press('Escape')
+  await wait(500)
 
   mark('ask')
   await click(button('New conversation').first())
@@ -168,6 +190,20 @@ try {
   await wait(900)
   await click(button('Undo change'), 300)
   await last.getByText('undone').waitFor()
+  await wait(1500)
+
+  mark('compare')
+  await click(page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Compare agents', exact: true }))
+  const task = page.getByRole('textbox', { name: 'Task' })
+  await click(task)
+  await task.pressSequentially('Write a short About page', { delay: 42 })
+  await click(button('Start 2 agents'), 400)
+  const [first, second] = [page.getByRole('region', { name: 'Claude Code' }), page.getByRole('region', { name: 'Codex' })]
+  await first.getByText('1 file to apply').waitFor()
+  await second.getByText('1 file to apply').waitFor()
+  await wait(2000)
+  await click(first.getByRole('button', { name: 'Apply to project' }), 400)
+  await first.getByText('the same as your project').waitFor()
   await wait(1500)
 
   mark('memory')

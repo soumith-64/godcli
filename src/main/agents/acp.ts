@@ -119,10 +119,16 @@ class AcpSession implements AgentSession {
     const session = new AcpSession(rpc, launch, host)
     try {
       let response: SessionResponse | null = null
+      const pairs = (values: Record<string, string>): { name: string; value: string }[] => Object.entries(values).map(([name, value]) => ({ name, value }))
+      const http = init.agentCapabilities?.mcpCapabilities?.http ?? false
+      for (const m of options.mcp) if (m.url && !http) host.log(`${launch.name} cannot use ${m.name}, because it only starts local extensions`)
+      const mcpServers = options.mcp.filter((m) => !m.url || http).map((m) => (m.url
+        ? { type: 'http', name: m.name, url: m.url, headers: pairs(m.headers) }
+        : { name: m.name, command: m.command, args: m.args, env: pairs(m.env) }))
       if (options.resumeId && init.agentCapabilities?.loadSession) {
         // Loading replays the whole conversation as updates; NeuroDesk already has it stored.
         session.replaying = true
-        response = await rpc.request<SessionResponse | null>('session/load', { sessionId: options.resumeId, cwd: options.cwd, mcpServers: [] }, 60_000)
+        response = await rpc.request<SessionResponse | null>('session/load', { sessionId: options.resumeId, cwd: options.cwd, mcpServers }, 60_000)
           .then((r) => r ?? {})
           .catch((error: Error) => {
             host.log(`Could not resume the ${launch.name} session: ${error.message}`)
@@ -135,7 +141,7 @@ class AcpSession implements AgentSession {
         }
       }
       if (!response) {
-        const created = await rpc.request<SessionResponse>('session/new', { cwd: options.cwd, mcpServers: [] }, 60_000)
+        const created = await rpc.request<SessionResponse>('session/new', { cwd: options.cwd, mcpServers }, 60_000)
         response = created
         session.providerSessionId = created.sessionId!
       }
@@ -256,6 +262,7 @@ class AcpSession implements AgentSession {
 export function acpAdapter(ctx: AdapterContext, launch: AcpLaunch): AgentAdapter {
   return {
     ...launch,
+    setup: 'program',
     capabilities: { models: true, resume: true, images: true, approvals: true, effort: false, usage: false },
     async detect() {
       const executable = ctx.executable(launch.id, launch.bin)
@@ -306,4 +313,17 @@ export const ANTIGRAVITY: AcpLaunch = {
   loginCommand: 'agy acp --login',
   apiKeyEnv: null,
   notice: null
+}
+export const COPILOT: AcpLaunch = {
+  id: 'copilot',
+  name: 'GitHub Copilot',
+  provider: 'GitHub',
+  theme: 'copilot',
+  description: 'Runs the Copilot CLI you have installed, through the Agent Client Protocol.',
+  bin: 'copilot',
+  args: ['--acp'],
+  installHelp: { command: 'npm install -g @github/copilot', url: 'https://docs.github.com/copilot/how-tos/copilot-cli' },
+  loginCommand: 'copilot login',
+  apiKeyEnv: null,
+  notice: 'Needs a GitHub account with Copilot. You sign in inside Copilot itself.'
 }

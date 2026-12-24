@@ -2,18 +2,26 @@ import { FitAddon } from '@xterm/addon-fit'
 import { SearchAddon } from '@xterm/addon-search'
 import { Terminal } from '@xterm/xterm'
 import '@xterm/xterm/css/xterm.css'
-import { CircleAlert, Eraser, Plus, Search, Sparkles, TriangleAlert, X } from 'lucide-react'
+import { CircleAlert, Columns2, Eraser, Plus, Search, Sparkles, SquareTerminal, TriangleAlert, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { create } from 'zustand'
 import { api, errorText, on } from '@/lib/api'
 import { useTokens } from '@/lib/theme'
-import { cn } from '@/lib/utils'
+import type { RunningProcess } from '@shared/types'
+import { cn, duration } from '@/lib/utils'
 import { useApp, type BottomView } from '@/state/app'
-import { IconButton } from './ui'
+import { AgentGlyph } from './marks'
+import { useClock } from './Steps'
+import { Button, IconButton } from './ui'
 
 interface Term { id: string; title: string; xterm: Terminal; fit: FitAddon; search: SearchAddon; element: HTMLDivElement; exited: boolean }
-interface Terms { list: Term[]; active: string | null }
-export const useTerms = create<Terms>()(() => ({ list: [], active: null }))
+interface Terms {
+  list: Term[]
+  active: string | null
+  /** Shown to the right of the active terminal. */
+  side: string | null
+}
+export const useTerms = create<Terms>()(() => ({ list: [], active: null, side: null }))
 const find = (id: string): Term | undefined => useTerms.getState().list.find((t) => t.id === id)
 
 on('terminal:data', ({ id, data }) => find(id)?.xterm.write(data))
@@ -51,18 +59,31 @@ function closeTerminal(id: string): void {
   t?.xterm.dispose()
   useTerms.setState((s) => {
     const list = s.list.filter((x) => x.id !== id)
-    return { list, active: s.active === id ? (list.at(-1)?.id ?? null) : s.active }
+    const side = s.side === id ? null : s.side
+    const active = s.active === id ? (side ?? list.at(-1)?.id ?? null) : s.active
+    return { list, active, side: side === active ? null : side }
   })
 }
+/** Choosing the terminal on the right swaps the two, so both stay in view. */
+const choose = (id: string): void => useTerms.setState((s) => ({ active: id, side: s.side === id ? s.active : s.side }))
+async function splitTerminal(): Promise<void> {
+  const { side, active } = useTerms.getState()
+  if (side) useTerms.setState({ side: null })
+  else {
+    await openTerminal()
+    if (active && useTerms.getState().active !== active) useTerms.setState({ side: active })
+  }
+}
 
-const VIEWS: [BottomView, string][] = [['terminal', 'Terminal'], ['problems', 'Problems'], ['logs', 'Logs']]
+const VIEWS: [BottomView, string][] = [['terminal', 'Terminal'], ['problems', 'Problems'], ['processes', 'Running'], ['logs', 'Logs']]
 
 export function Bottom() {
   const view = useApp((s) => s.bottomView)
   const problems = useApp((s) => s.problems)
-  const { list, active } = useTerms()
+  const { list, active, side } = useTerms()
   const [searching, setSearching] = useState(false)
   const current = list.find((t) => t.id === active)
+  const beside = list.find((t) => t.id === side)
   useEffect(() => { if (view === 'terminal' && useTerms.getState().list.length === 0) void openTerminal() }, [view])
   const ask = (): void => {
     const text = current?.xterm.getSelection().trim()
@@ -82,13 +103,14 @@ export function Bottom() {
             <span className="mx-1 h-4 w-px bg-line" />
             <div className="flex min-w-0 flex-1 gap-1 overflow-x-auto">
               {list.map((t, i) => (
-                <span key={t.id} className={cn('flex h-6 shrink-0 items-center rounded-md text-xs text-text-3', t.id === active && 'bg-primary/16 text-text')}>
-                  <button type="button" className="h-full pl-2" onClick={() => useTerms.setState({ active: t.id })}>{t.title} {i + 1}{t.exited && ' (ended)'}</button>
+                <span key={t.id} className={cn('flex h-6 shrink-0 items-center rounded-md text-xs text-text-3', (t.id === active || t.id === side) && 'bg-primary/16 text-text')}>
+                  <button type="button" className="h-full pl-2" onClick={() => choose(t.id)}>{t.title} {i + 1}{t.exited && ' (ended)'}</button>
                   <button type="button" aria-label={`Close ${t.title} ${i + 1}`} className="grid size-6 place-items-center hover:text-text" onClick={() => closeTerminal(t.id)}><X size={11} /></button>
                 </span>
               ))}
             </div>
             <IconButton label="New terminal" onClick={() => void openTerminal()}><Plus size={14} /></IconButton>
+            <IconButton label={side ? 'Show one terminal' : 'Split terminal'} active={side !== null} onClick={() => void splitTerminal()}><Columns2 size={13} /></IconButton>
             <IconButton label="Search output" active={searching} onClick={() => setSearching(!searching)}><Search size={13} /></IconButton>
             <IconButton label="Ask an agent about the selection" onClick={ask}><Sparkles size={13} /></IconButton>
             <IconButton label="Clear" onClick={() => current?.xterm.clear()}><Eraser size={13} /></IconButton>
@@ -101,12 +123,12 @@ export function Bottom() {
         <input autoFocus aria-label="Search terminal output" placeholder="Search output, Enter for next" className="bare h-8 border-b border-line bg-transparent px-3 text-xs" onChange={(e) => current?.search.findNext(e.target.value, { incremental: true })}
           onKeyDown={(e) => { if (e.key === 'Enter') current?.search[e.shiftKey ? 'findPrevious' : 'findNext'](e.currentTarget.value); if (e.key === 'Escape') setSearching(false) }} />
       )}
-      <div className="min-h-0 flex-1">{view === 'terminal' ? current && <TerminalPane key={current.id} term={current} /> : view === 'problems' ? <Problems /> : <Logs />}</div>
+      <div className="min-h-0 flex-1">{view === 'terminal' ? <div className="flex h-full divide-x divide-line">{beside && <div className="min-w-0 flex-1"><TerminalPane key={beside.id} term={beside} /></div>}{current && <div className="min-w-0 flex-1"><TerminalPane key={current.id} term={current} focus /></div>}</div> : view === 'problems' ? <Problems /> : view === 'processes' ? <Processes /> : <Logs />}</div>
     </div>
   )
 }
 
-function TerminalPane({ term }: { term: Term }) {
+function TerminalPane({ term, focus = false }: { term: Term; focus?: boolean }) {
   const host = useRef<HTMLDivElement>(null)
   const tokens = useTokens()
   const mode = useApp((s) => s.settings.colorMode)
@@ -117,7 +139,7 @@ function TerminalPane({ term }: { term: Term }) {
     if (!term.xterm.element) term.xterm.open(term.element)
     const observer = new ResizeObserver(() => { if (el.clientHeight > 20) term.fit.fit() })
     observer.observe(el)
-    term.xterm.focus()
+    if (focus) term.xterm.focus()
     return () => {
       observer.disconnect()
       term.element.remove()
@@ -132,6 +154,39 @@ function TerminalPane({ term }: { term: Term }) {
     if (host.current && host.current.clientHeight > 20) term.fit.fit()
   }, [term, tokens, mode, fontSize])
   return <div ref={host} className="size-full" />
+}
+
+/** Everything NeuroDesk has started and not yet ended. */
+function Processes() {
+  const [list, setList] = useState<RunningProcess[] | null>(null)
+  const agents = useApp((s) => s.agents)
+  const now = useClock(true)
+  const load = (): void => void api('processes:list').then(setList).catch(() => {})
+  useEffect(() => {
+    load()
+    const timer = setInterval(load, 2000)
+    return () => clearInterval(timer)
+  }, [])
+  const stop = async (p: RunningProcess): Promise<void> => {
+    if (p.kind === 'terminal') closeTerminal(p.id)
+    else await api('processes:stop', 'agent', p.id).catch((e: unknown) => useApp.getState().notify('error', errorText(e)))
+    load()
+  }
+  if (!list) return null
+  if (list.length === 0) return <p className="px-4 py-3 text-text-3">Nothing is running. Agents and terminals appear here while they are open.</p>
+  return (
+    <ul className="h-full overflow-y-auto p-1.5">
+      {list.map((p) => (
+        <li key={p.id} className="flex h-9 items-center gap-2.5 rounded-md px-2 hover:bg-text/5">
+          {p.agentId ? <AgentGlyph id={p.agentId} size={17} /> : <SquareTerminal size={15} className="w-[17px] text-text-3" />}
+          <span className="min-w-0 truncate">{p.title}</span>
+          <span className="shrink-0 text-xs text-text-3">{p.agentId ? `${agents.find((a) => a.id === p.agentId)?.name ?? p.agentId}, ${p.busy ? 'working' : 'waiting for your next message'}` : 'Terminal'}, {duration(now - p.startedAt)}</span>
+          <span className="flex-1" />
+          <Button size="sm" variant="ghost" onClick={() => void stop(p)}>End</Button>
+        </li>
+      ))}
+    </ul>
+  )
 }
 
 function Problems() {

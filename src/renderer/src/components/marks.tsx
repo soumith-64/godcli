@@ -1,5 +1,6 @@
 import { cn } from '@/lib/utils'
 import { useApp } from '@/state/app'
+import type { AgentSetup } from '@shared/types'
 import { paletteFor } from '@shared/themes'
 
 /** NeuroDesk's mark: two linked cells, one signal passing between them. */
@@ -26,14 +27,17 @@ export function AgentGlyph({ id, size = 18, className }: { id: string; size?: nu
   const light = useApp((s) => s.settings.colorMode === 'light')
   const name = agents.find((a) => a.id === id)?.name ?? id
   return (
-    <span aria-hidden="true" className={cn('grid shrink-0 place-items-center rounded-[28%] font-semibold', className)} style={{ width: size, height: size, fontSize: size * (name in LETTERS ? 0.47 : 0.56), lineHeight: 1, letterSpacing: '-0.03em', color: light ? `color-mix(in srgb, ${p.primary} 55%, black)` : p.accent, background: `color-mix(in srgb, ${p.primary} 24%, transparent)`, boxShadow: `inset 0 0 0 1px color-mix(in srgb, ${p.primary} 45%, transparent)` }}>
+    <span aria-hidden="true" data-glyph className={cn('grid shrink-0 place-items-center rounded-[28%] font-semibold', className)} style={{ width: size, height: size, fontSize: size * (name in LETTERS ? 0.47 : 0.56), lineHeight: 1, letterSpacing: '-0.03em', color: light ? `color-mix(in srgb, ${p.primary} 55%, black)` : p.accent, background: `color-mix(in srgb, ${p.primary} 24%, transparent)`, boxShadow: `inset 0 0 0 1px color-mix(in srgb, ${p.primary} 45%, transparent)` }}>
       {LETTERS[name] ?? name[0]?.toUpperCase()}
     </span>
   )
 }
 
-/** Claude Code and Codex share a first letter. */
-const LETTERS: Record<string, string> = { 'Claude Code': 'Cl', Codex: 'Cx' }
+/** Agents whose first letters clash. */
+const LETTERS: Record<string, string> = { 'Claude Code': 'Cl', Codex: 'Cx', Claude: 'Ca', 'Gemini CLI': 'Gc', 'GitHub Copilot': 'Cp', OpenAI: 'Oa', Ollama: 'Ol', OpenRouter: 'Or' }
+
+/** Why an agent cannot be used yet. */
+export const missingText = (a: { setup: AgentSetup }): string => (a.setup === 'key' ? 'Needs a key' : 'Not installed')
 
 export type AgentState = 'idle' | 'working' | 'waiting' | 'error' | 'done' | 'offline'
 const STATE: Record<AgentState, string> = {

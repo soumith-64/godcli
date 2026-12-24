@@ -77,6 +77,12 @@ describe('Agent Client Protocol', () => {
     await h.manager.send(c.id, 'again', [])
     expect(h.store.messages(c.id).at(-1)!.content).toBe('Got: again')
   })
+  it.skipIf(!which('copilot'))('completes a real handshake with the installed Copilot CLI', async () => {
+    setup()
+    const info = (await h.manager.connect('copilot')).find((a) => a.id === 'copilot')!
+    expect(info.error).toBeNull()
+    expect(info.auth).toBe('signed-out')
+  }, 60_000)
   it.skipIf(!which('gemini'))('completes a real handshake with the installed Gemini CLI', async () => {
     setup()
     const info = (await h.manager.connect('gemini')).find((a) => a.id === 'gemini')!

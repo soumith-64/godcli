@@ -6,6 +6,8 @@ import { Database } from '../../src/main/db/database'
 import { Store } from '../../src/main/db/store'
 import { Checkpoints } from '../../src/main/services/checkpoints'
 import { Credentials, type Encryption } from '../../src/main/services/credentials'
+import { Workspaces } from '../../src/main/services/workspaces'
+import { ProjectMemory } from '../../src/main/services/project-memory'
 import { log } from '../../src/main/services/logger'
 import type { ApprovalDecision, ApprovalRequest, Conversation, PermissionProfile, PushEvent } from '../../src/shared/types'
 
@@ -26,22 +28,26 @@ export function harness(options: { onApproval?: (r: ApprovalRequest) => Approval
 
   // Give the provider programs an empty home, so no real login or setting is used.
   const saved = { ...process.env }
-  for (const key of Object.keys(process.env)) if (/^(CLAUDE|ANTHROPIC|OPENAI|CODEX|GEMINI|GOOGLE)/.test(key)) delete process.env[key]
+  for (const key of Object.keys(process.env)) if (/^(CLAUDE|ANTHROPIC|OPENAI|XAI|OLLAMA|CODEX|GEMINI|GOOGLE|COPILOT|GITHUB|GH)/.test(key)) delete process.env[key]
   Object.assign(process.env, { HOME: home, CODEX_HOME: join(home, '.codex'), CLAUDE_CONFIG_DIR: join(home, '.claude'), NO_PROXY: '127.0.0.1', DISABLE_AUTOUPDATER: '1', CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1' })
 
   const store = new Store(new Database(join(dir, 'test.db')))
+  const memory = new ProjectMemory(store, join(dir, 'private-memory'))
   const events: { event: PushEvent; payload: unknown }[] = []
   const approvals: ApprovalRequest[] = []
-  const manager: AgentManager = new AgentManager(store, new Checkpoints(join(dir, 'checkpoints')), new Credentials(join(dir, 'credentials.json'), fakeCrypto), join(dir, 'attachments'), '0.0.0-test', (event, payload) => {
+  const start = (): AgentManager => new AgentManager(store, memory, new Checkpoints(join(dir, 'checkpoints')), new Credentials(join(dir, 'credentials.json'), fakeCrypto), new Workspaces(join(dir, 'workspaces')), join(dir, 'attachments'), '0.0.0-test', (event, payload) => {
     events.push({ event, payload })
     if (event !== 'approval:request') return
     const request = payload as ApprovalRequest
     approvals.push(request)
     setTimeout(() => manager.resolveApproval(request.id, options.onApproval?.(request) ?? 'once'), 5)
   })
+  const manager = start()
   const projectId = store.upsertProject('project', project)
   return {
-    dir, project, home, store, manager, events, approvals, projectId, logs: () => log.list().map((l) => `${l.scope}: ${l.message}`),
+    dir, project, home, store, memory, manager, events, approvals, projectId, logs: () => log.list().map((l) => `${l.scope}: ${l.message}`),
+    /** A second manager on the same data, as after closing and opening the app. */
+    restart: start,
     conversation: (agentId: string, permission: PermissionProfile): Conversation => store.createConversation(projectId, agentId, permission),
     cleanup() {
       manager.closeAll()
