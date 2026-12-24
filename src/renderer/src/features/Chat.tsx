@@ -80,8 +80,8 @@ function Fresh({ agentId }: { agentId: string }) {
       <AgentGlyph id={agentId} size={40} />
       <h1 className="mt-4 text-xl font-semibold tracking-[-0.01em]">Work on {project?.name} with {agent?.name ?? 'an agent'}</h1>
       {agent?.installed
-        ? <p className="mt-1.5 max-w-[56ch] text-base text-text-2">{agent.auth === 'signed-out' ? `${agent.name} is installed but not signed in yet.` : 'Describe a change, ask about the code, or paste a screenshot. You can hand this conversation to another agent at any point.'}</p>
-        : <p className="mt-1.5 max-w-[56ch] text-base text-text-2">{agent?.name ?? 'This agent'} is not installed on this computer yet.</p>}
+        ? <p className="mt-1.5 max-w-[56ch] text-base text-text-2">{agent.auth === 'signed-out' ? agent.setup === 'key' ? `${agent.name} did not accept the saved key.` : `${agent.name} is installed but not signed in yet.` : 'Describe a change, ask about the code, or paste a screenshot. You can hand this conversation to another agent at any point.'}</p>
+        : <p className="mt-1.5 max-w-[56ch] text-base text-text-2">{agent?.setup === 'key' ? `${agent.name} needs an API key before you can start.` : `${agent?.name ?? 'This agent'} is not installed on this computer yet.`}</p>}
       {(!agent?.installed || agent.auth === 'signed-out') && <Button className="mt-4" onClick={() => useApp.getState().openPage('agents')}>Set up agents<ArrowRight size={14} /></Button>}
     </div>
   )

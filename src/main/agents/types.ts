@@ -1,4 +1,4 @@
-import type { ActivityDetail, ActivityKind, AgentCapabilities, AgentModel, ApprovalDecision, AuthState, PermissionProfile, PlanStep, ThemeId, Usage } from '@shared/types'
+import type { ActivityDetail, ActivityKind, AgentCapabilities, AgentModel, AgentSetup, ApprovalDecision, AuthState, PermissionProfile, PlanStep, ThemeId, Usage } from '@shared/types'
 import type { ProposedAction } from '../services/policy'
 
 /** What every provider reports, already translated out of its own protocol. */
@@ -72,6 +72,8 @@ export interface AgentAdapter {
   readonly theme: ThemeId
   readonly description: string
   readonly capabilities: AgentCapabilities
+  /** What the person has to provide: a program on this computer, or an API key. */
+  readonly setup: AgentSetup
   readonly installHelp: { command: string; url: string }
   readonly loginCommand: string | null
   readonly apiKeyEnv: string | null
@@ -88,6 +90,8 @@ export interface AdapterContext {
   executable(id: string, name: string): string | null
   /** Environment for the child process, including a stored API key when the person saved one. */
   env(id: string, apiKeyEnv: string | null): NodeJS.ProcessEnv
+  /** A stored API key, for agents NeuroDesk calls directly. */
+  key(id: string): string | null
   version: string
 }
 

@@ -29,6 +29,9 @@ export class Credentials {
     writeFileSync(temp, JSON.stringify(data), { mode: 0o600 })
     renameSync(temp, this.file)
   }
+  names(): string[] {
+    return Object.keys(this.load())
+  }
   has(name: string): boolean {
     return Object.hasOwn(this.load(), name)
   }

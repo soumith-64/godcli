@@ -4,8 +4,11 @@ import { api, errorText } from '@/lib/api'
 import { ago } from '@/lib/utils'
 import { useApp } from '@/state/app'
 import { NewProjectDialog } from '@/components/TitleBar'
-import { AgentGlyph, Logo, StateDot } from '@/components/marks'
+import { AgentGlyph, Logo, missingText, StateDot } from '@/components/marks'
 import { Button, useConfirm } from '@/components/ui'
+
+/** Shown while nothing is set up: the shortest ways in. */
+const STARTERS = ['gemini-api', 'claude', 'codex', 'ollama']
 
 export default function Home() {
   const { project, projects, conversations, agents, git, settings } = useApp()
@@ -67,13 +70,13 @@ export default function Home() {
           </div>
           <section>
             <div className="mb-1 flex items-center"><h2 className="flex-1 font-semibold">Agents</h2><Button size="sm" variant="ghost" onClick={() => openPage('agents')}>Manage</Button></div>
-            {agents.map((a) => (
+            {(installed.length ? installed : agents.filter((a) => STARTERS.includes(a.id))).map((a) => (
               <button key={a.id} type="button" className="row -mx-2 h-8 w-[calc(100%+16px)]" onClick={() => (a.installed ? void newConversation(a.id) : openPage('agents'))}>
                 <AgentGlyph id={a.id} size={17} className={a.installed ? '' : 'opacity-40 grayscale'} /><span className="flex-1 truncate">{a.name}</span>
-                <span className="text-xs text-text-3">{a.installed ? (a.auth === 'signed-out' ? 'Signed out' : a.auth === 'signed-in' ? 'Ready' : 'Installed') : 'Not installed'}</span><StateDot state={!a.installed ? 'offline' : a.auth === 'signed-out' ? 'waiting' : 'idle'} />
+                <span className="text-xs text-text-3">{a.installed ? (a.auth === 'signed-out' ? 'Signed out' : a.auth === 'signed-in' ? 'Ready' : 'Installed') : missingText(a)}</span><StateDot state={!a.installed ? 'offline' : a.auth === 'signed-out' ? 'waiting' : 'idle'} />
               </button>
             ))}
-            {agents.length > 0 && installed.length === 0 && <p className="mt-2 text-text-2">Install at least one agent to begin. The Agents page has the steps.</p>}
+            {agents.length > 0 && installed.length === 0 && <p className="mt-2 text-text-2">The quickest start is a free key from Google AI Studio. Choose Gemini to add it.</p>}
           </section>
         </div>
       </div>

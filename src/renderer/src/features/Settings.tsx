@@ -68,7 +68,8 @@ export default function Settings() {
       { label: 'Default agent', control: <Select label="Default agent" value={s.defaultAgent} onChange={(v) => set({ defaultAgent: v })} options={agents.map((a) => ({ value: a.id, label: a.name }))} /> },
       { label: 'Permissions for new conversations', hint: PERMISSIONS[s.defaultPermission].hint, control: <Select label="Permissions" value={s.defaultPermission} onChange={(v) => set({ defaultPermission: v })} options={(Object.keys(PERMISSIONS) as PermissionProfile[]).map((p) => ({ value: p, label: PERMISSIONS[p].label }))} /> },
       toggle('checkpoints', 'Checkpoint before each message', 'Lets you review and undo what an agent changed. Kept outside your project.'),
-      ...agents.filter((a) => !a.custom).map((a) => ({ label: `${a.name} location`, hint: a.executable ?? 'Not found', control: <Override id={a.id} name={a.name} /> }))
+      { label: 'When an agent reaches its usage limit', hint: 'Another agent can take over by itself. It gets a summary of the task and your next message goes to it too.', control: <Select label="When a limit is reached" value={s.limitFallback ?? 'none'} onChange={(v) => set({ limitFallback: v === 'none' ? null : v })} options={[{ value: 'none', label: 'Stop and tell me' }, ...agents.filter((a) => a.installed).map((a) => ({ value: a.id, label: `Continue with ${a.name}` }))]} /> },
+      ...agents.filter((a) => !a.custom && a.setup === 'program' && a.id !== 'ollama').map((a) => ({ label: `${a.name} location`, hint: a.executable ?? 'Not found', control: <Override id={a.id} name={a.name} /> }))
     ],
     Memory: [
       toggle('automaticMemory', 'Remember completed work automatically'),
