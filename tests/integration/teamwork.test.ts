@@ -111,10 +111,11 @@ describe('Working together', () => {
     h.memory.create(h.projectId, { category: 'design', title: 'Palette', content: 'Everything is teal' }, 'user')
     h.memory.create(h.projectId, { category: 'database', title: 'Storage', content: 'We use SQLite with a strict schema' }, 'user')
     h.store.setSettings({ embeddingModel: 'embedder' })
-    await h.manager.send(h.conversation('ollama', 'manual').id, 'Which colour is right?', [])
-    const sent = JSON.stringify(server.requests.at(-1))
-    expect(sent).toContain('Everything is teal')
-    expect(sent).not.toContain('strict schema')
+    const c = h.conversation('ollama', 'manual')
+    await h.manager.send(c.id, 'Which colour is right?', [])
+    expect(JSON.stringify(server.requests.at(-1))).toContain('Everything is teal')
+    // The other one is only in the summary of the project.
+    expect(h.store.conversationEvents(c.id).find((e) => e.kind === 'memory')!.detail.notes!.map((n) => n.title)).toEqual(['Palette'])
   })
 
   it('imports instruction files by section and updates them the next time', async () => {

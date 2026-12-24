@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname, relative } from 'node:path'
 import { z } from 'zod'
-import type { ActivityDetail, ActivityKind, PlanStep } from '@shared/types'
+import { MEMORY_FOLDER, type ActivityDetail, type ActivityKind, type PlanStep } from '@shared/types'
 import { spawnShell } from '../../services/exec'
 import { indexFiles, listDir, resolveInside, searchFiles } from '../../services/files'
 import type { ProposedAction } from '../../services/policy'
@@ -12,6 +12,8 @@ import type { McpTools } from './mcp'
 
 /** The tools Linkit gives to a model it calls directly, because no coding agent sits in between. */
 const MAX_RESULT = 40_000
+/** Shared memory grows without end, so a model gets the start of a file and is told to search instead of reading it all. */
+const MEMORY_LINES = 80
 const path = z.string().min(1).describe('Path relative to the project folder')
 
 const SCHEMAS = {
@@ -102,9 +104,10 @@ function prepare(root: string, name: ToolName, raw: unknown, host: SessionHost):
           const text = await readText(file, input.path)
           const from = (input.offset ?? 1) - 1
           const all = text.split('\n')
-          const part = all.slice(from, from + (input.limit ?? 2000))
+          const memory = relative(root, file).replaceAll('\\', '/').startsWith(`${MEMORY_FOLDER}/`)
+          const part = all.slice(from, from + (input.limit ?? (memory ? MEMORY_LINES : 2000)))
           const rest = all.length - from - part.length
-          return `${part.map((l, i) => `${from + i + 1}\t${l}`).join('\n')}${rest > 0 ? `\n[${rest} more lines]` : ''}`
+          return `${part.map((l, i) => `${from + i + 1}\t${l}`).join('\n')}${rest > 0 ? `\n[${rest} more lines${memory ? `. Use search_text with the folder ${MEMORY_FOLDER} to find what you need` : ''}]` : ''}`
         }
       }
     }

@@ -16,7 +16,7 @@ const HEADER = `# Project memory
 
 Kept by Linkit AI and shared with every agent used on this project. You can edit this file: write a note as a third-level heading with text below it, under any of the headings here. Keep passwords and keys out of it.
 
-Earlier conversations are in the \`history\` folder beside this file, and notes that no longer apply are in \`ARCHIVE.md\`. Git ignores this folder. To share it through Git, delete the \`.gitignore\` file in it.
+Earlier conversations are in the \`history\` folder beside this file, and notes that no longer apply are in \`ARCHIVE.md\`. Agents get what they need from here by themselves, so search these files for a word instead of reading them whole. Git ignores this folder. To share it through Git, delete the \`.gitignore\` file in it.
 `
 const ARCHIVE_HEADER = `# Archived memory
 

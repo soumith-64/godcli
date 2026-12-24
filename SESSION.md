@@ -2,6 +2,16 @@
 
 Newest first. Update after every milestone.
 
+## 2026-12-24: a new agent knows the past work for few tokens (0.8.0)
+
+**Asked for by the owner.** A new agent should know what the last one did without reading the whole memory.
+
+- `memoryGuide` gives a summary once in each session. It has a fixed size. Notes the app wrote are cut to the outcome, and at most three are sent with one message.
+- Chats that changed nothing leave no note, so the summary names the latest of them.
+- Handover notes are shorter, and list the newest files first. They used to drop the newest when there were many.
+- History shows about how many tokens the memory took.
+- Measured with OpenAI's o200k tokenizer on a made-up project with 25 finished tasks, in tokens: a new conversation went from 1,696 to 658, and taking over a chat from 821 to 633. Reading the files whole would be about 11,000.
+
 ## 2026-12-24: the film and README show Linkit AI and Orchestra
 
 - Filmed again in the renamed app. New scenes: who learned and used each note, Orchestra, and local models. The film is now two minutes.
