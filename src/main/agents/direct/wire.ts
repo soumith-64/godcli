@@ -1,6 +1,6 @@
 import type { AgentModel, Usage } from '@shared/types'
 import type { PromptInput } from '../types'
-import type { ToolCall, ToolResult } from './tools'
+import type { ToolCall, ToolResult, ToolSpec } from './tools'
 
 export interface Reply {
   calls: ToolCall[]
@@ -20,6 +20,7 @@ export interface WireOptions {
   model: string
   effort: string | null
   system: string
+  tools: ToolSpec[]
 }
 
 export interface Provider {

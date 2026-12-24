@@ -1,7 +1,7 @@
 import Anthropic from '@anthropic-ai/sdk'
 import type { AgentModel } from '@shared/types'
 import type { PromptInput } from '../types'
-import { TOOLS, type ToolCall, type ToolResult } from './tools'
+import type { ToolCall, ToolResult } from './tools'
 import type { Provider, Reply, Wire, WireOptions } from './wire'
 
 type Message = Anthropic.Beta.BetaMessageParam
@@ -33,7 +33,7 @@ class ClaudeWire implements Wire {
     const stream = this.client.beta.messages.stream({
       model: this.options.model, max_tokens: Math.min(info.max_tokens ?? 16_000, 64_000), system: this.options.system, messages: this.history,
       cache_control: { type: 'ephemeral' },
-      tools: TOOLS.map((t) => ({ name: t.name, description: t.description, input_schema: t.schema, eager_input_streaming: true })),
+      tools: this.options.tools.map((t) => ({ name: t.name, description: t.description, input_schema: t.schema, eager_input_streaming: true })),
       betas: [...(modern ? ['compact-2026-01-12' as const] : []), ...(fallback ? ['server-side-fallback-2026-07-01' as const] : [])],
       ...(modern ? { thinking: { type: 'adaptive' }, context_management: { edits: [{ type: 'compact_20260112' }] } } : {}),
       ...(fallback ? { fallbacks: 'default' } : {}),

@@ -9,6 +9,7 @@ import { indexFiles, listDir, resolveInside, searchFiles } from '../../services/
 import type { ProposedAction } from '../../services/policy'
 import { isSensitivePath } from '../../services/redact'
 import type { SessionHost } from '../types'
+import type { McpTools } from './mcp'
 
 /** The tools NeuroDesk gives to a model it calls directly, because no coding agent sits in between. */
 const MAX_RESULT = 40_000
@@ -202,16 +203,23 @@ function parseInput(input: unknown): unknown {
 }
 
 /** Runs one call through the permission policy and reports it as it happens. Never throws. */
-export async function runTool(root: string, call: ToolCall, host: SessionHost, signal: AbortSignal): Promise<ToolResult> {
+export async function runTool(root: string, call: ToolCall, host: SessionHost, signal: AbortSignal, extensions: McpTools | null = null): Promise<ToolResult> {
   const result = (text: string, ok: boolean): ToolResult => ({ id: call.id, name: call.name, text: clip(text), ok })
   let tool: Prepared
   try {
-    if (!Object.hasOwn(SCHEMAS, call.name)) throw new Error(`There is no tool called ${call.name}`)
-    const input = parseInput(call.input)
-    tool = prepare(root, call.name as ToolName, input)
-    if (call.name === 'update_plan') {
-      host.emit({ type: 'plan', steps: (input as { steps: PlanStep[] }).steps })
-      return result('The plan is shown to the user.', true)
+    if (extensions?.has(call.name)) {
+      const input = parseInput(call.input)
+      const text = JSON.stringify(input ?? {}, null, 2).slice(0, 20_000)
+      const title = call.name.replace(/^mcp__(.+?)__/, '$1: ')
+      tool = { kind: 'tool', title, detail: { text }, action: { kind: 'tool' }, preview: text, run: (stop) => extensions.call(call.name, input, stop) }
+    } else {
+      if (!Object.hasOwn(SCHEMAS, call.name)) throw new Error(`There is no tool called ${call.name}`)
+      const input = parseInput(call.input)
+      tool = prepare(root, call.name as ToolName, input)
+      if (call.name === 'update_plan') {
+        host.emit({ type: 'plan', steps: (input as { steps: PlanStep[] }).steps })
+        return result('The plan is shown to the user.', true)
+      }
     }
   } catch (error) {
     const text = error instanceof z.ZodError ? `Invalid arguments: ${error.issues.map((i) => `${i.path.join('.')} ${i.message}`).join('; ')}` : (error as Error).message
@@ -226,7 +234,7 @@ export async function runTool(root: string, call: ToolCall, host: SessionHost, s
   try {
     if (tool.action) {
       const name = tool.detail.files?.[0] ?? ''
-      const title = { command: 'Run a command', edit: `${call.name === 'write_file' ? 'Write' : 'Edit'} ${name}`, read: `Read ${name}`, network: 'Use the network', tool: tool.title }[tool.action.kind]
+      const title = { command: 'Run a command', edit: `${call.name === 'write_file' ? 'Write' : 'Edit'} ${name}`, read: `Read ${name}`, network: 'Use the network', tool: `Use ${tool.title}` }[tool.action.kind]
       const decision = await host.approve({ ...tool.action, title, detail: tool.preview })
       if (decision === 'reject') return end('The user declined this action.', false)
       if (decision === 'cancel' || signal.aborted) return end('Stopped by the user before this ran.', false)

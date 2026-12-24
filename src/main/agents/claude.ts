@@ -96,6 +96,11 @@ class ClaudeSession implements AgentSession {
       canUseTool: this.canUseTool,
       stderr: (line) => host.log(line.trimEnd())
     }
+    if (options.mcp.length) {
+      settings.mcpServers = Object.fromEntries(options.mcp.map((m) => [m.name, m.url
+        ? { type: 'http' as const, url: m.url, headers: m.headers }
+        : { type: 'stdio' as const, command: m.command, args: m.args, env: m.env }]))
+    }
     if (readOnly) settings.disallowedTools = [...WRITE_TOOLS, 'Bash', 'PowerShell']
     if (options.model) settings.model = options.model
     if (options.effort) settings.effort = options.effort as NonNullable<Options['effort']>
@@ -113,7 +118,7 @@ class ClaudeSession implements AgentSession {
     const body = action.kind === 'edit' ? editPreview(input) : (detail.command ?? detail.text ?? '')
     const decision = await this.host.approve({
       ...action,
-      title: title ?? (action.kind === 'command' ? 'Run a command' : action.kind === 'edit' ? `${name === 'Write' ? 'Write' : 'Edit'} ${detail.files?.[0] ?? 'a file'}` : `Use ${name}`),
+      title: title ?? (action.kind === 'command' ? 'Run a command' : action.kind === 'edit' ? `${name === 'Write' ? 'Write' : 'Edit'} ${detail.files?.[0] ?? 'a file'}` : `Use ${name.replace(/^mcp__(.+?)__/, '$1: ')}`),
       detail: body,
       reason: decisionReason
     })

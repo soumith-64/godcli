@@ -32,6 +32,18 @@ export interface SessionOptions {
   effort: string | null
   permission: PermissionProfile
   resumeId: string | null
+  /** Extension servers the person set up, ready to start. */
+  mcp: McpLaunch[]
+}
+
+export interface McpLaunch {
+  name: string
+  /** Empty when `url` is set. */
+  command: string
+  args: string[]
+  env: Record<string, string>
+  url: string
+  headers: Record<string, string>
 }
 
 export interface PromptInput {

@@ -1,7 +1,7 @@
 import { app, dialog, ipcMain, shell, type BrowserWindow } from 'electron'
 import { existsSync, statSync } from 'node:fs'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
-import { basename, join } from 'node:path'
+import { basename, isAbsolute, join, parse } from 'node:path'
 import { z } from 'zod'
 import type { Channel, IpcApi } from '@shared/ipc'
 import { MEMORY_CATEGORIES, TASK_STATUSES, type Project, type Settings } from '@shared/types'
@@ -11,6 +11,9 @@ import { folderSize, type Checkpoints } from './services/checkpoints'
 import type { Credentials } from './services/credentials'
 import * as files from './services/files'
 import * as git from './services/git'
+import { importInstructions, similarMemories } from './services/instructions'
+import { textInImage, type MediaWorker, type Speech } from './services/media'
+import { captureSource, screenSources } from './services/screen'
 import { log } from './services/logger'
 import { redact } from './services/redact'
 import type { Terminals } from './services/terminals'
@@ -21,6 +24,10 @@ export interface Services {
   checkpoints: Checkpoints
   credentials: Credentials
   terminals: Terminals
+  media: MediaWorker
+  speech: Speech
+  /** Lets the window use the microphone for the next few seconds. False when the system refuses. */
+  armMicrophone: () => Promise<boolean>
   watcher: files.ProjectWatcher
   push: Push
   window: () => BrowserWindow | null
@@ -43,12 +50,24 @@ const customAgent = z.object({
 })
 /** Keys may only travel in the clear to this computer or the person's own network. */
 const LOCAL_HOST = /^(localhost|127\.\d+\.\d+\.\d+|\[::1\]|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+|[\w-]+\.local)$/i
+const reachable = (v: string): boolean => {
+  const url = URL.parse(v)
+  return url !== null && !url.username && (url.protocol === 'https:' || (url.protocol === 'http:' && LOCAL_HOST.test(url.hostname)))
+}
 const customProvider = z.object({
   id: z.string().regex(/^key:[\w-]{1,60}$/), name: z.string().trim().min(1).max(60),
-  baseUrl: z.string().trim().max(500).transform((v) => v.replace(/\/+$/, '').replace(/\/chat\/completions$/, '')).refine((v) => {
-    const url = URL.parse(v)
-    return url !== null && !url.username && (url.protocol === 'https:' || (url.protocol === 'http:' && LOCAL_HOST.test(url.hostname)))
-  }, 'must be an https address, or an http address on your own network')
+  baseUrl: z.string().trim().max(500).transform((v) => v.replace(/\/+$/, '').replace(/\/chat\/completions$/, '')).refine((v) => reachable(v), 'must be an https address, or an http address on your own network')
+})
+const role = z.object({ id: z.string().regex(/^[\w-]{1,60}$/), name: z.string().trim().min(1).max(60), instructions: z.string().trim().min(1).max(8000), readOnly: z.boolean() })
+const mcpServer = z.object({
+  id: z.string().regex(/^[\w-]{1,60}$/), name: z.string().regex(/^[\w-]{1,30}$/, 'may only use letters, numbers, - and _'), command: z.string().trim().max(1000), args: z.array(z.string().max(2000)).max(50),
+  url: z.string().trim().max(1000).refine((v) => v === '' || reachable(v), 'must be an https address, or an http address on your own network'),
+  secrets: z.array(z.string().regex(/^[\w-]{1,100}$/)).max(20), enabled: z.boolean()
+}).refine((s) => (s.command === '') !== (s.url === ''), 'needs either a command or an address')
+const rule = z.string().trim().min(1).max(300)
+const permissionRules = z.object({
+  allow: z.array(rule).max(200), block: z.array(rule).max(200),
+  folders: z.array(path.refine((p) => isAbsolute(p) && parse(p).root !== p, 'must be a folder, not a whole disk')).max(50)
 })
 const settings = z.object({
   onboarded: z.boolean(), colorMode: z.enum(['dark', 'light']), theme: z.union([z.literal('auto'), themeId]), environmentEffects: z.boolean(),
@@ -58,12 +77,14 @@ const settings = z.object({
   editorWordWrap: z.boolean(), editorAutosave: z.boolean(), terminalFontSize: z.number().min(9).max(28), terminalShell: path, defaultAgent: id,
   defaultPermission: profile, automaticMemory: z.boolean(), memoryBudget: z.number().int().min(500).max(40_000), memoryBlockedAgents: z.array(id).max(100),
   checkpoints: z.boolean(), retentionDays: z.number().int().min(0).max(3650), customAgents: z.array(customAgent).max(50), customProviders: z.array(customProvider).max(50),
-  executableOverrides: z.record(id, path), limitFallback: id.nullable(),
+  executableOverrides: z.record(id, path), limitFallback: id.nullable(), roles: z.array(role).max(50),
+  mcpServers: z.array(mcpServer).max(50).refine((all) => new Set(all.map((s) => s.name)).size === all.length, 'must have different names'),
+  permissionRules, bookmarks: z.array(z.object({ projectId: id, path: path.min(1) })).max(500), embeddingModel: z.string().trim().max(200),
   layout: z.object({
     sidebar: z.boolean(), sidebarWidth: z.number().min(180).max(560), intel: z.boolean(), intelWidth: z.number().min(220).max(560), bottom: z.boolean(), bottomHeight: z.number().min(120).max(900)
   })
 }).partial().strict()
-const attachment = z.object({ name: z.string().min(1).max(255), mime: z.enum(['image/png', 'image/jpeg', 'image/webp', 'image/gif']), data: z.string().max(28_000_000) })
+const attachment = z.object({ name: z.string().min(1).max(255), mime: z.enum(['image/png', 'image/jpeg', 'image/webp', 'image/gif', 'text/plain']), data: z.string().max(28_000_000) })
 const kind = z.enum(['prompt', 'read', 'edit', 'search', 'command', 'web', 'tool', 'approval', 'error', 'switch', 'memory', 'checkpoint', 'git', 'turn'])
 
 const optional = <T extends z.ZodTypeAny>(shape: T) => shape.optional()
@@ -114,7 +135,7 @@ export function registerIpc(s: Services): void {
   handle('settings:set', z.tuple([settings]), (patch) => {
     const next = store.setSettings(patch as Partial<Settings>)
     if (patch.uiScale) s.window()?.webContents.setZoomFactor(next.uiScale)
-    if (patch.customProviders) agents.forgetRemovedKeys()
+    if (patch.customProviders || patch.mcpServers) agents.forgetRemovedKeys()
     if (patch.customAgents || patch.customProviders || patch.executableOverrides) void agents.refresh()
     return next
   })
@@ -173,7 +194,7 @@ export function registerIpc(s: Services): void {
   handle('conversations:list', one, (p) => store.conversations(p))
   handle('conversations:create', z.tuple([id, id]), (p, agentId) => store.createConversation(p, agentId, store.settings().defaultPermission))
   handle('conversations:update', z.tuple([id, z.object({
-    title: optional(z.string().trim().min(1).max(200)), model: optional(z.string().max(200).nullable()), effort: optional(z.string().max(40).nullable()), permission: optional(profile), draft: optional(z.string().max(500_000))
+    title: optional(z.string().trim().min(1).max(200)), model: optional(z.string().max(200).nullable()), effort: optional(z.string().max(40).nullable()), permission: optional(profile), draft: optional(z.string().max(500_000)), role: optional(id.nullable())
   }).strict()]), (c, patch) => store.updateConversation(c, patch))
   handle('conversations:delete', one, async (c) => {
     await agents.forget(c)
@@ -183,6 +204,12 @@ export function registerIpc(s: Services): void {
   handle('conversations:activity', one, (c) => store.conversationEvents(c))
   handle('conversations:changes', one, (c) => store.changes(c))
   handle('conversations:attachment', one, (a) => agents.attachmentData(a))
+
+  handle('conversations:isolate', one, (c) => agents.isolate(c))
+  handle('conversations:compare', z.tuple([id, z.string().trim().min(1).max(500_000), z.array(id).min(1).max(4)]), (p, prompt, ids) => agents.compare(p, prompt, ids))
+  handle('copy:changes', one, (c) => agents.copyChanges(c))
+  handle('copy:diff', z.tuple([id, path.min(1)]), (c, f) => agents.copyDiff(c, f))
+  handle('copy:apply', z.tuple([id, z.boolean()]), (c, skip) => agents.applyCopy(c, skip))
 
   // Agents
   handle('agent:send', z.tuple([id, z.string().trim().min(1).max(500_000), z.array(attachment).max(10)]), (c, prompt, pending) => {
@@ -213,7 +240,7 @@ export function registerIpc(s: Services): void {
   })
   handle('changes:revert', z.tuple([id, z.boolean()]), async (c, force) => {
     const { change, checkpoint } = store.change(c)
-    const result = await s.checkpoints.revert(checkpoint, root(change.projectId), change.path, change.kind, force)
+    const result = await s.checkpoints.revert(checkpoint, checkpoint.root ?? root(change.projectId), change.path, change.kind, force)
     if (result.ok) {
       store.setReverted(c)
       push('turn:changes', { conversationId: change.conversationId, changes: store.changes(change.conversationId) })
@@ -248,6 +275,31 @@ export function registerIpc(s: Services): void {
     })
     return parsed.data.memories.length
   })
+
+  handle('memory:importInstructions', one, (p) => importInstructions(store, p, root(p)))
+  handle('memory:similar', z.tuple([id, z.object({ title: z.string().max(300), content: z.string().max(20_000) })]), (p, input) => similarMemories(store.memories(p), input).slice(0, 3))
+
+  // Extensions
+  handle('mcp:secrets', none, () => agents.mcpSecrets())
+  handle('mcp:setSecret', z.tuple([id, id, z.string().min(1).max(10_000).nullable()]), (server, name, value) => agents.setMcpSecret(server, name, value))
+  handle('mcp:test', one, (server) => agents.testMcp(server))
+
+  // Documents, pictures and speech
+  const LIMIT = 50_000_000
+  handle('documents:read', z.tuple([z.string().min(1).max(255), z.instanceof(Uint8Array).refine((d) => d.length <= LIMIT, 'is larger than 50 MB')]), (name, data) => s.media.read(name, data))
+  handle('images:text', z.tuple([z.string().max(70_000_000)]), (data) => textInImage(Buffer.from(data, 'base64')))
+  handle('screen:sources', none, () => screenSources())
+  handle('screen:capture', one, (source) => captureSource(source))
+  handle('speech:status', none, () => s.speech.status())
+  handle('speech:install', none, () => s.speech.install())
+  handle('speech:remove', none, () => s.speech.remove())
+  handle('speech:arm', none, () => s.armMicrophone())
+  // Ten minutes of sound at 16 kHz.
+  handle('speech:transcribe', z.tuple([z.instanceof(Float32Array).refine((d) => d.length <= 9_700_000, 'is longer than ten minutes')]), (samples) => s.speech.transcribe(samples))
+
+  // Processes
+  handle('processes:list', none, () => [...agents.processes(), ...terminals.list()])
+  handle('processes:stop', z.tuple([z.enum(['agent', 'terminal']), id]), (what, target) => (what === 'agent' ? agents.endSession(target) : terminals.kill(target)))
 
   // Tasks and timeline
   handle('tasks:list', one, (p) => store.tasks(p))

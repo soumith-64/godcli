@@ -1,8 +1,8 @@
 import type {
-  ActivityEvent, AgentId, AgentInfo, ApprovalDecision, ApprovalRequest, Conversation, DiffContent, FileChange,
+  ActivityEvent, AgentId, AgentInfo, ApplyResult, ApprovalDecision, ApprovalRequest, Conversation, CopyChange, DiffContent, FileChange,
   FileContent, FileEntry, GitCommit, GitStatus, Handover, LogEntry, Memory, MemoryInput, MemoryPatch, Message,
-  PendingAttachment, PermissionProfile, Project, PushEvent, PushEvents, RevertResult, SaveResult, SearchHit, Settings,
-  StorageStats, Task, TerminalInfo, TimelineQuery
+  PendingAttachment, PermissionProfile, Project, PushEvent, PushEvents, ReadDocument, RevertResult, RunningProcess, SaveResult, ScreenSource, SearchHit, Settings,
+  SpeechStatus, StorageStats, Task, TerminalInfo, TimelineQuery
 } from './types'
 
 /** Every renderer-to-main call. The preload allowlist and the main validators are both keyed by this map. */
@@ -32,12 +32,18 @@ export interface IpcApi {
 
   'conversations:list': (projectId: string) => Conversation[]
   'conversations:create': (projectId: string, agentId: AgentId) => Conversation
-  'conversations:update': (id: string, patch: { title?: string; model?: string | null; effort?: string | null; permission?: PermissionProfile; draft?: string }) => Conversation
+  'conversations:update': (id: string, patch: { title?: string; model?: string | null; effort?: string | null; permission?: PermissionProfile; draft?: string; role?: string | null }) => Conversation
   'conversations:delete': (id: string) => void
   'conversations:messages': (id: string, before: number | null) => Message[]
   'conversations:activity': (id: string) => ActivityEvent[]
   'conversations:changes': (id: string) => FileChange[]
   'conversations:attachment': (attachmentId: string) => string | null
+
+  'conversations:isolate': (id: string) => Conversation
+  'conversations:compare': (projectId: string, prompt: string, agentIds: AgentId[]) => Conversation[]
+  'copy:changes': (conversationId: string) => CopyChange[]
+  'copy:diff': (conversationId: string, path: string) => DiffContent
+  'copy:apply': (conversationId: string, skipConflicts: boolean) => ApplyResult
 
   'agent:send': (conversationId: string, text: string, attachments: PendingAttachment[]) => void
   'agent:interrupt': (conversationId: string) => void
@@ -63,6 +69,26 @@ export interface IpcApi {
   'memory:delete': (id: string) => void
   'memory:export': (projectId: string) => boolean
   'memory:import': (projectId: string) => number
+
+  'memory:importInstructions': (projectId: string) => { files: string[]; added: number; updated: number }
+  'memory:similar': (projectId: string, input: Pick<MemoryInput, 'title' | 'content'>) => Memory[]
+
+  'mcp:secrets': () => string[]
+  'mcp:setSecret': (serverId: string, name: string, value: string | null) => string[]
+  'mcp:test': (serverId: string) => string[]
+
+  'documents:read': (name: string, data: Uint8Array) => ReadDocument
+  'images:text': (data: string) => string
+  'screen:sources': () => ScreenSource[]
+  'screen:capture': (id: string) => string
+  'speech:status': () => SpeechStatus
+  'speech:install': () => SpeechStatus
+  'speech:remove': () => SpeechStatus
+  'speech:arm': () => boolean
+  'speech:transcribe': (samples: Float32Array) => string
+
+  'processes:list': () => RunningProcess[]
+  'processes:stop': (kind: RunningProcess['kind'], id: string) => void
 
   'tasks:list': (projectId: string) => Task[]
   'tasks:create': (projectId: string, input: Pick<Task, 'title' | 'description' | 'priority'>) => Task
@@ -102,10 +128,13 @@ export const CHANNELS = [
   'files:reveal', 'files:index', 'files:search',
   'conversations:list', 'conversations:create', 'conversations:update', 'conversations:delete',
   'conversations:messages', 'conversations:activity', 'conversations:changes', 'conversations:attachment',
+  'conversations:isolate', 'conversations:compare', 'copy:changes', 'copy:diff', 'copy:apply',
   'agent:send', 'agent:interrupt', 'agent:running', 'agents:list', 'agents:refresh', 'agents:connect',
   'agents:disconnect', 'agents:login', 'agents:setApiKey', 'agents:handover', 'agents:switch',
   'approvals:list', 'approvals:resolve', 'changes:diff', 'changes:revert',
-  'memory:list', 'memory:create', 'memory:update', 'memory:delete', 'memory:export', 'memory:import',
+  'memory:list', 'memory:create', 'memory:update', 'memory:delete', 'memory:export', 'memory:import', 'memory:importInstructions', 'memory:similar',
+  'mcp:secrets', 'mcp:setSecret', 'mcp:test', 'documents:read', 'images:text', 'screen:sources', 'screen:capture',
+  'speech:status', 'speech:install', 'speech:remove', 'speech:arm', 'speech:transcribe', 'processes:list', 'processes:stop',
   'tasks:list', 'tasks:create', 'tasks:update', 'tasks:delete', 'timeline:query',
   'git:status', 'git:stage', 'git:commit', 'git:log', 'git:branches', 'git:checkout', 'git:diff', 'git:sync', 'git:init',
   'terminal:create', 'terminal:write', 'terminal:resize', 'terminal:kill',
@@ -118,7 +147,7 @@ void _exhaustive
 
 export const PUSH_CHANNELS = [
   'message:upsert', 'message:delta', 'activity:upsert', 'conversation:upsert', 'turn:state', 'turn:plan', 'turn:usage',
-  'turn:changes', 'approval:request', 'approval:resolved', 'agents:updated', 'files:changed', 'terminal:data',
+  'turn:changes', 'speech:status', 'approval:request', 'approval:resolved', 'agents:updated', 'files:changed', 'terminal:data',
   'terminal:exit', 'log', 'notice', 'menu'
 ] as const satisfies readonly PushEvent[]
 

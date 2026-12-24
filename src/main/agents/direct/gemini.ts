@@ -1,6 +1,6 @@
 import type { AgentModel } from '@shared/types'
 import type { PromptInput } from '../types'
-import { TOOLS, type ToolCall, type ToolResult } from './tools'
+import type { ToolCall, ToolResult } from './tools'
 import { request, serverEvents, trimmed, type Provider, type Reply, type Wire, type WireOptions } from './wire'
 
 /** Google's own reply parts. Unknown fields, such as thought signatures, are kept and sent back untouched. */
@@ -54,7 +54,7 @@ class GeminiWire implements Wire {
       method: 'POST', signal, headers: { 'content-type': 'application/json', 'x-goog-api-key': this.key },
       body: JSON.stringify({
         systemInstruction: { parts: [{ text: this.options.system }] }, contents,
-        tools: [{ functionDeclarations: TOOLS.map((t) => ({ name: t.name, description: t.description, parametersJsonSchema: t.schema })) }]
+        tools: [{ functionDeclarations: this.options.tools.map((t) => ({ name: t.name, description: t.description, parametersJsonSchema: t.schema })) }]
       })
     }, 'Google')
     const parts: Part[] = []

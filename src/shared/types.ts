@@ -49,6 +49,12 @@ export interface Conversation {
   effort: string | null
   permission: PermissionProfile
   draft: string
+  /** Id of an entry in Settings.roles. */
+  role: string | null
+  /** Folder of this conversation's own copy of the project, when it works apart from it. */
+  workspace: string | null
+  /** Conversations started together to compare their answers. */
+  groupId: string | null
   createdAt: number
   updatedAt: number
 }
@@ -60,6 +66,7 @@ export interface Attachment {
   size: number
 }
 
+/** A picture, or the text of a document as `text/plain`. */
 export interface PendingAttachment {
   name: string
   mime: string
@@ -209,6 +216,49 @@ export interface CustomAgent {
   palette: { primary: string; accent: string; secondary: string; background: string } | null
 }
 
+/** A person-written instruction set that can be given to any agent. */
+export interface Role {
+  id: string
+  name: string
+  instructions: string
+  /** Starts the conversation in read-only mode. */
+  readOnly: boolean
+}
+
+/** A Model Context Protocol server, offered to every agent. Secret values live in the credential store. */
+export interface McpServer {
+  id: string
+  name: string
+  /** One of these is set: a program to run, or an address to call. */
+  command: string
+  args: string[]
+  url: string
+  /** Names only. For an address, a single name is sent as a request header. */
+  secrets: string[]
+  enabled: boolean
+}
+
+export interface PermissionRules {
+  /** Commands that start this way run without asking, unless they are risky. */
+  allow: string[]
+  /** Commands containing these words are always refused. */
+  block: string[]
+  /** Folders outside the project that agents may use as if they were inside it. */
+  folders: string[]
+}
+
+export type ApplyResult = { ok: true; files: number } | { ok: false; conflicts: string[]; files: number }
+
+export interface RunningProcess {
+  id: string
+  kind: 'agent' | 'terminal'
+  title: string
+  agentId: AgentId | null
+  conversationId: string | null
+  busy: boolean
+  startedAt: number
+}
+
 /** A service or local server with an OpenAI-compatible chat interface. Its key lives in the credential store. */
 export interface CustomProvider {
   id: AgentId
@@ -229,7 +279,17 @@ export interface FileChange {
   additions: number
   deletions: number
   reverted: boolean
+  /** Made in a separate copy of the project, so not in the project itself. */
+  inCopy: boolean
   createdAt: number
+}
+
+/** A difference between a separate copy and the project it was made from. */
+export interface CopyChange {
+  path: string
+  kind: FileChangeKind
+  additions: number
+  deletions: number
 }
 
 export interface DiffContent {
@@ -397,6 +457,12 @@ export interface Settings {
   executableOverrides: Record<string, string>
   /** Takes over, with a handover, when another agent reports a usage limit. Off when null. */
   limitFallback: AgentId | null
+  roles: Role[]
+  mcpServers: McpServer[]
+  permissionRules: PermissionRules
+  bookmarks: { projectId: string; path: string }[]
+  /** Ollama model that ranks memories by meaning. Empty means keywords only. */
+  embeddingModel: string
   layout: LayoutState
 }
 
@@ -440,6 +506,17 @@ export const DEFAULT_SETTINGS: Settings = {
   customProviders: [],
   executableOverrides: {},
   limitFallback: null,
+  roles: [
+    { id: 'planner', name: 'Planner', readOnly: true, instructions: 'Work out how to do the task and write a short plan with the files involved, the order of the steps and the risks. Do not edit anything.' },
+    { id: 'builder', name: 'Builder', readOnly: false, instructions: 'Make the change that was asked for, in the smallest number of clear edits. Run the relevant tests before you finish.' },
+    { id: 'reviewer', name: 'Reviewer', readOnly: true, instructions: 'Review the code for mistakes, security problems and missing cases. List findings with file and line, most serious first. Do not edit anything.' },
+    { id: 'tester', name: 'Tester', readOnly: false, instructions: 'Write tests for the behaviour in question and run them. Report real failures instead of changing a test to make it pass.' },
+    { id: 'documenter', name: 'Documenter', readOnly: false, instructions: 'Update the documentation so that it matches the code. Keep it short, and do not describe anything you have not checked in the code.' }
+  ],
+  mcpServers: [],
+  permissionRules: { allow: [], block: [], folders: [] },
+  bookmarks: [],
+  embeddingModel: '',
   layout: { sidebar: true, sidebarWidth: 264, intel: true, intelWidth: 288, bottom: false, bottomHeight: 240 }
 }
 
@@ -471,6 +548,23 @@ export interface TimelineQuery {
   limit?: number
 }
 
+export type ReadDocument = { kind: 'text'; text: string; note: string | null } | { kind: 'image'; mime: 'image/jpeg'; data: string }
+
+export interface SpeechStatus {
+  state: 'missing' | 'downloading' | 'ready'
+  /** Bytes of the model. */
+  received: number
+  total: number
+}
+
+export interface ScreenSource {
+  id: string
+  name: string
+  kind: 'screen' | 'window'
+  /** Data URL. */
+  preview: string
+}
+
 /** Main-to-renderer push events. */
 export interface PushEvents {
   'message:upsert': Message
@@ -485,6 +579,7 @@ export interface PushEvents {
   'approval:resolved': { id: string }
   'agents:updated': AgentInfo[]
   'files:changed': { projectId: string; paths: string[] }
+  'speech:status': SpeechStatus
   'terminal:data': { id: string; data: string }
   'terminal:exit': { id: string; exitCode: number }
   log: LogEntry
