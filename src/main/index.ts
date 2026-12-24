@@ -113,7 +113,9 @@ async function main(): Promise<void> {
   Menu.setApplicationMenu(buildMenu((command) => push('menu', { command })))
   const zoom = (): number => store.settings().uiScale
   createWindow(zoom)
-  void agents.refresh().then(() => agents.warmUp())
+  // Reading a saved key can make macOS ask for a password, and everything here waits until it is answered. So the
+  // window is on screen first, and the person can see which app is asking.
+  window!.once('show', () => setTimeout(() => void agents.refresh().then(() => agents.warmUp()), 300))
   if (recoveredFrom) {
     window!.webContents.once('did-finish-load', () => push('notice', { level: 'error', text: `Your history could not be read, so a new one was started. The old file was kept at ${recoveredFrom}` }))
   }
