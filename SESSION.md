@@ -2,9 +2,11 @@
 
 Newest first. Update after every milestone.
 
-## 2026-12-24: Ollama's installation on Windows no longer hangs (0.7.2)
+## 2026-12-24: installing Ollama on Windows (0.7.2)
 
-GitHub's Windows check sat at "Installing Ollama" for ten minutes. Ollama starts at the end of its own installation and kept the installer's output open, which the app was waiting on. It now waits for the installer alone, and then for the copy of Ollama that is already starting. The same check passed on macOS.
+GitHub's Windows check refused the genuine installer: started from PowerShell 7, Windows PowerShell inherits modules it cannot load and reads no signature. The app now leaves that setting out, and says so when a signature cannot be read.
+
+Ollama's own script also shows a second trap. Ollama starts at the end of its own installation and kept the installer's output open, which the app was waiting on. It now waits for the installer alone, and then for the copy of Ollama that is already starting. The same check passed on macOS.
 
 ## 2026-12-24: signing in with an account comes first
 
