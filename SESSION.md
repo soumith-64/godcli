@@ -2,6 +2,21 @@
 
 Newest first. Update after every milestone.
 
+## 2026-12-24: shared memory in the project folder
+
+**Asked for by the owner.** Memory as text files in the project instead of the database, collected and given to every agent without setting anything up, and something playful around the message box.
+
+**Changed**
+- `.neurodesk/MEMORY.md`, `ARCHIVE.md` and `history/`, made when a project is opened. Old memories move out of the database the first time a project is used; the database file is backed up first.
+- Every exchange is written to the conversation's own file. Lasting statements such as "Always use pnpm" become notes, word for word.
+- Greetings get no memory. An agent does not get notes from the conversation it is already in.
+- Deleting a conversation, clearing data and the retention setting also cover the files.
+- Snow and particles (`Flurry.tsx`), with a button in the message box.
+
+**Decisions.** Git ignores the folder by default, since the record holds whole conversations. Agents get relevant notes and the place to look, not the whole record, to keep answers fast.
+
+**Not checked.** On a Mac or with a real model. How well a real model uses the history folder is unknown.
+
 ## 2026-12-24: README and tour cover every phase
 
 README.md, the clips, the video and `docs/index.html` now describe the app with every phase built, and say what is untested. After the app changes, film again with `docs/media/src/record.mjs` and `encode.mjs`, then copy the new times from `marks.json` into `docs/index.html`.

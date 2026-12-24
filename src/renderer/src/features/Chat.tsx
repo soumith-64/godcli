@@ -8,6 +8,7 @@ import { useChat, useChats } from '@/state/chat'
 import { Approval } from '@/components/Approval'
 import { Composer } from '@/components/Composer'
 import { CopyBar } from '@/components/CopyBar'
+import { Flurry } from '@/components/Flurry'
 import { Markdown } from '@/components/Markdown'
 import { AgentGlyph, FileGlyph } from '@/components/marks'
 import { Steps, useClock } from '@/components/Steps'
@@ -56,8 +57,9 @@ export default function Chat({ conversationId }: { conversationId: string }) {
 
   if (!conversation) return null
   return (
-    <div className="flex h-full flex-col">
+    <div className="isolate flex h-full flex-col">
       <div className="relative min-h-0 flex-1">
+        <Flurry busy={chat.runningSince !== null} />
         <div ref={scroller} onScroll={scrolled} className="h-full overflow-y-auto">
           <div ref={content} className="mx-auto max-w-[780px] px-6 pt-7 pb-8">
             {chat.hasEarlier && <div className="mb-6 text-center"><Button size="sm" onClick={() => void earlier()}>Show earlier messages</Button></div>}

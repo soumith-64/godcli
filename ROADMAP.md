@@ -18,6 +18,7 @@ Launch, onboarding, project folders, file tree, editor, terminal, Claude Code, a
 
 ## Phase 3: shared memory and handover. Built
 - [x] Per-project memory, search, import and export, sharing choice per agent, editable handover
+- [x] Kept as text files in the project, on by default, with a record of every conversation. Every agent gets what is relevant by itself
 - [x] Import from AGENTS.md, CLAUDE.md and similar files, a warning when a new memory is close to an old one
 - [x] Search by meaning with a local embedding model (tested with a scripted Ollama only)
 
@@ -32,6 +33,7 @@ Launch, onboarding, project folders, file tree, editor, terminal, Claude Code, a
 
 ## Phase 6: polish. Built
 - [x] Agent colours, seasons by region, light and dark, high contrast, reduced motion, focus mode, command palette
+- [x] Snow or floating particles around the message box, which move away from the pointer
 - [x] Names beside the icons on the left, split view and terminal, permission rules, extensions (MCP), project bookmarks
 - [x] Main pages checked against WCAG 2.1 AA with axe
 - [ ] A pass with a real screen reader

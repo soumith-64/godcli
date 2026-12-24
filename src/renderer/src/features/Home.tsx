@@ -21,7 +21,7 @@ export default function Home() {
   const agent = agents.find((a) => a.id === settings.defaultAgent)
 
   const forget = async (id: string, name: string): Promise<void> => {
-    if (!(await confirm({ title: `Remove ${name} from NeuroDesk?`, body: 'Its conversations, memories, tasks and undo history are deleted from this computer. The project folder itself is not touched.', action: 'Remove', danger: true }))) return
+    if (!(await confirm({ title: `Remove ${name} from NeuroDesk?`, body: 'Its conversations, tasks and undo history are deleted from this computer. The project folder is not touched, so its shared memory stays there.', action: 'Remove', danger: true }))) return
     try {
       await api('projects:remove', id)
       useApp.setState({ projects: await api('projects:list') })

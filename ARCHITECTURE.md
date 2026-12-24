@@ -25,7 +25,8 @@ The window is sandboxed with no Node access. It is served from `app://neurodesk`
 - `agents/direct/route.ts` decides, without asking a model, whether a message is conversation or work, and each provider lists its models for both. `agents/direct/index.ts` tries them in turn. When a quick model wants to change something, its reply is dropped and the full model decides. `agents/direct/quota.ts` counts requests on a free Google key.
 - `services/policy.ts` decides every requested action: allow, ask or block. High-risk actions always ask, whatever the permission level.
 - `services/checkpoints.ts` snapshots the project before and after a turn into a private Git store in the app data folder. The user's own repository, index and history are not touched. This is how changes are shown and undone, so they are measured, not taken from what the agent says.
-- `services/memory.ts` picks relevant memories (SQLite full-text search), writes the note after a turn and builds handovers.
+- `services/project-memory.ts` keeps shared memory as text in the project's `.neurodesk` folder: `MEMORY.md` for notes, `ARCHIVE.md` for ones that no longer apply, and `history/` with one file for each conversation. The files are the only copy and are read again when they change; a search index lives in memory while the app runs. Notes not shared with agents are kept in the app data folder instead. The folder has its own `.gitignore`.
+- `services/memory.ts` picks what to give an agent, writes the notes after a turn and builds handovers. Once in each session an agent is also told where the files are. It gets relevant notes, never the whole record, so that answers stay fast.
 - `services/workspaces.ts` makes a separate copy of the project in the app data folder, so that several agents can work at once. Applying a copy merges only its changes and can be undone.
 - `services/embeddings.ts` ranks memories by meaning when an Ollama embedding model is set.
 - `services/media.ts` and `media/` read documents, find text in images and turn speech into text in a worker thread. The speech model is downloaded on request and checked against a known hash.
@@ -34,7 +35,7 @@ The window is sandboxed with no Node access. It is served from `app://neurodesk`
 
 ## Data
 
-`src/main/db/migrations.ts` holds the versioned schema. The file is backed up before each migration. Tables: projects, settings, conversations, sessions, messages, attachments, events, checkpoints, file_changes, memories (with `memories_fts`), tasks, usage_records.
+`src/main/db/migrations.ts` holds the versioned schema. The file is backed up before each migration. Tables: projects, settings, conversations, sessions, messages, attachments, events, checkpoints, file_changes, memories (only until each project's are moved into its folder), memory_vectors, tasks, usage_records.
 
 ## Decisions
 

@@ -4,7 +4,7 @@ import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { extname, join, relative, resolve, sep } from 'node:path'
 import type {
-  ActivityEvent, AgentInfo, ApplyResult, ApprovalDecision, ApprovalRequest, Attachment, Conversation, CopyChange, DiffContent, FileChange, Handover, McpServer,
+  ActivityEvent, AgentInfo, ApplyResult, ApprovalDecision, ApprovalRequest, Attachment, Conversation, CopyChange, DiffContent, FileChange, Handover, McpServer, Memory,
   Message, PendingAttachment, PushEvent, PushEvents, Role, RunningProcess, Settings
 } from '@shared/types'
 import { CONTINUE_PROMPT } from '@shared/types'
@@ -15,8 +15,9 @@ import { shellEnv, which } from '../services/exec'
 import { rankMemories } from '../services/embeddings'
 import { similarMemories } from '../services/instructions'
 import { log } from '../services/logger'
-import { buildHandover, memoryBlock, selectMemories, turnMemory } from '../services/memory'
+import { buildHandover, INTRODUCED, memoryBlock, memoryGuide, selectMemories, statedMemory, turnMemory } from '../services/memory'
 import { evaluate, isInside } from '../services/policy'
+import type { ProjectMemory } from '../services/project-memory'
 import { redact } from '../services/redact'
 import type { Workspaces } from '../services/workspaces'
 import { acpAdapter, ANTIGRAVITY, COPILOT, GEMINI } from './acp'
@@ -61,6 +62,7 @@ export class AgentManager {
   private readonly turns = new Map<string, Turn>()
   private readonly approvals = new Map<string, { request: ApprovalRequest; resolve: (d: ApprovalDecision) => void }>()
   private closing = false
+  private memoryWarned = false
   private readonly resting = new Map<string, number>()
   private readonly googleQuota: FreeQuota
   private readonly keptWires = new Map<string, Kept>()
@@ -70,6 +72,7 @@ export class AgentManager {
 
   constructor(
     private readonly store: Store,
+    private readonly memory: ProjectMemory,
     private readonly checkpoints: Checkpoints,
     private readonly credentials: Credentials,
     private readonly workspaces: Workspaces,
@@ -297,10 +300,9 @@ export class AgentManager {
       if (turn.cancelled) outcome = { status: 'cancelled' }
       else {
         const known = this.store.session(conversationId, adapter.id)
-        const memories = settings.memoryBlockedAgents.includes(adapter.id)
-          ? []
-          : selectMemories(await rankMemories(this.store, project.id, text, settings.embeddingModel), known?.sentMemories ?? [], settings.memoryBudget)
-        memoryIds = memories.map((m) => m.id)
+        const greeting = isGreeting(text)
+        const { memories, guide } = greeting || settings.memoryBlockedAgents.includes(adapter.id) ? { memories: [], guide: '' } : await this.recall(turn, text, known?.sentMemories ?? [], settings)
+        memoryIds = [...memories.map((m) => m.id), ...(guide ? [INTRODUCED] : [])]
         if (memories.length > 0) {
           this.event(turn, { kind: 'memory', title: `Shared ${memories.length} ${memories.length === 1 ? 'memory' : 'memories'} with ${adapter.name}`, status: 'done', endedAt: Date.now(), detail: { text: memories.map((m) => m.title).join('\n') } })
         }
@@ -308,10 +310,10 @@ export class AgentManager {
         const live = this.live.get(conversationId)
         const roleText = role ? `Your role in this conversation is ${role.name}. ${role.instructions}` : ''
         const roleNote = !live || live.role === roleText ? '' : roleText || 'The role you were given earlier no longer applies.'
-        const prompt = [roleNote, handover, memoryBlock(memories), text, ...documents].filter(Boolean).join('\n\n')
+        const prompt = [roleNote, handover, memoryBlock(memories, guide), text, ...documents].filter(Boolean).join('\n\n')
         if (live) live.role = roleText
         const plain = !role && !handover && images.length === 0 && documents.length === 0
-        outcome = await session.send({ text: prompt, images, quick: plain && isQuick(text), greeting: plain && isGreeting(text) })
+        outcome = await session.send({ text: prompt, images, quick: plain && isQuick(text), greeting: plain && greeting })
         if (session.providerSessionId && outcome.status !== 'error') {
           this.store.saveSession(conversationId, adapter.id, session.providerSessionId, [...(known?.sentMemories ?? []), ...memoryIds])
           if (handover) this.store.setPendingHandover(conversationId, null)
@@ -362,8 +364,15 @@ export class AgentManager {
       const untouched = adapter.runsOwnTools && ![...turn.events.values()].some((e) => ['edit', 'command', 'tool'].includes(e.kind))
       const changes = before && !untouched ? await this.recordChanges(turn, before) : []
       // Work in a separate copy is only remembered once it reaches the project.
-      if (settings.automaticMemory && outcome.status === 'complete' && !turn.conversation.workspace) {
-        this.remember(turn, prompt === CONTINUE_PROMPT ? turn.conversation.title : prompt, answer, changes)
+      if (settings.automaticMemory) {
+        try {
+          const events = [...turn.events.values()]
+          if (outcome.status === 'complete' && !turn.conversation.workspace) this.remember(turn, prompt === CONTINUE_PROMPT ? turn.conversation.title : prompt, answer, changes)
+          const ask = this.store.messages(conversationId, null, 1000).find((m) => m.turnId === turn.id && m.role === 'user')
+          this.memory.record(turn.conversation, { at: turn.startedAt, agent: adapter.name, ask, answer: turn.message, events, changes })
+        } catch (error) {
+          this.memoryProblem(error)
+        }
       }
     } catch (error) {
       // The conversation may have been deleted while the agent was finishing.
@@ -375,15 +384,50 @@ export class AgentManager {
     }
   }
 
+  /** The memories that bear on a message, and once in each session where to find the rest. A problem with the files never stops a message. */
+  private async recall(turn: Turn, text: string, sent: string[], settings: Settings): Promise<{ memories: Memory[]; guide: string }> {
+    const { id, projectId, workspace } = turn.conversation
+    try {
+      // The agent already has this conversation, or a handover from it.
+      const elsewhere = (m: Memory): boolean => m.conversationId !== id
+      const memories = selectMemories((await rankMemories(this.store, this.memory, projectId, text, settings.embeddingModel)).filter(elsewhere), sent, settings.memoryBudget)
+      // A separate copy of the project does not hold the files.
+      if (workspace || sent.includes(INTRODUCED)) return { memories, guide: '' }
+      const chosen = new Set([...sent, ...memories.map((m) => m.id)])
+      const all = this.memory.shareable(projectId).filter(elsewhere)
+      return { memories, guide: all.length > 0 || this.memory.hasHistory(projectId, id) ? memoryGuide(all.filter((m) => !chosen.has(m.id))) : '' }
+    } catch (error) {
+      this.memoryProblem(error)
+      return { memories: [], guide: '' }
+    }
+  }
+  private memoryProblem(error: unknown): void {
+    log.error('memory', error)
+    if (!this.memoryWarned) this.push('notice', { level: 'warn', text: `Shared memory could not be read or saved in the project folder. ${redact((error as Error).message)}` })
+    this.memoryWarned = true
+  }
+  /** Shared memory needs no setting up: opening a project is enough. */
+  adoptProject(projectId: string): void {
+    if (!this.store.settings().automaticMemory) return
+    try {
+      this.memory.adopt(projectId, (id) => this.adapters.get(id)?.name ?? id)
+    } catch (error) {
+      this.memoryProblem(error)
+    }
+  }
+
   private remember(turn: Turn, prompt: string, answer: string, changes: Pick<FileChange, 'path' | 'kind'>[]): void {
-    const memory = turnMemory(prompt, answer, changes, [...turn.events.values()])
-    if (!memory) return
-    const { projectId, id, agentId } = turn.conversation
-    // Doing much the same thing again refreshes the note instead of adding another.
-    const [same] = similarMemories(this.store.memories(projectId).filter((m) => m.source === 'automatic' && m.category === memory.category), memory, 0.8)
-    if (same) this.store.updateMemory(same.id, memory)
-    else this.store.createMemory(projectId, memory, 'automatic', agentId, id)
-    this.event(turn, { kind: 'memory', title: `${same ? 'Updated memory' : 'Remembered'}: ${memory.title}`, status: 'done', endedAt: Date.now(), detail: { text: memory.content } })
+    for (const memory of [statedMemory(prompt), turnMemory(prompt, answer, changes, [...turn.events.values()])]) {
+      if (!memory) continue
+      const { projectId, id, agentId } = turn.conversation
+      const stated = memory.category === 'preferences'
+      const source = stated ? 'user' : 'automatic'
+      // Doing much the same thing again refreshes the note instead of adding another.
+      const [same] = similarMemories(this.memory.list(projectId).filter((m) => m.source === source && m.category === memory.category), memory, 0.8)
+      if (same) this.memory.update(projectId, same.id, memory)
+      else this.memory.create(projectId, memory, source, agentId, id)
+      this.event(turn, { kind: 'memory', title: `${same ? 'Updated memory' : 'Remembered'}: ${memory.title}`, status: 'done', endedAt: Date.now(), detail: { text: memory.content } })
+    }
   }
 
   async interrupt(conversationId: string): Promise<void> {
@@ -689,7 +733,13 @@ export class AgentManager {
       const record: Turn = { id: turnId, conversation, root: project.path, events: new Map(), startedAt: now, saveTimer: null, answerFrom: 0, cancelled: false, before: Promise.resolve(null), message: messages.at(-1)! }
       this.event(record, { kind: 'edit', title: `Applied ${changes.length} ${changes.length === 1 ? 'file' : 'files'} from a separate copy`, status: 'done', endedAt: Date.now(), detail: { files: result.files } })
       const ask = messages.findLast((m) => m.role === 'user')
-      if (ask && this.store.settings().automaticMemory) this.remember(record, ask.content, messages.findLast((m) => m.role === 'assistant')?.content ?? '', changes)
+      if (ask && this.store.settings().automaticMemory) {
+        try {
+          this.remember(record, ask.content, messages.findLast((m) => m.role === 'assistant')?.content ?? '', changes)
+        } catch (error) {
+          this.memoryProblem(error)
+        }
+      }
       return { ok: true, files: result.files.length }
     } finally {
       this.copying.delete(conversationId)

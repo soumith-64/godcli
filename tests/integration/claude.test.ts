@@ -51,7 +51,7 @@ describe.skipIf(!which('claude'))('Claude Code', () => {
 
     const [change] = h.store.changes(c.id)
     expect(change).toMatchObject({ path: 'hello.txt', kind: 'added', additions: 1, agentId: 'claude' })
-    expect(h.store.memories(h.projectId)[0]).toMatchObject({ category: 'completed', source: 'automatic' })
+    expect(h.memory.list(h.projectId)[0]).toMatchObject({ category: 'completed', source: 'automatic' })
     expect(h.store.session(c.id, 'claude')?.providerSessionId).toBeTruthy()
   }, 60_000)
 
@@ -77,7 +77,7 @@ describe.skipIf(!which('claude'))('Claude Code', () => {
 
   it('resumes the same session after the app restarts, and shares memory once', async () => {
     await setup([{ text: 'First answer.' }, { text: 'Second answer.' }])
-    h.store.createMemory(h.projectId, { category: 'conventions', title: 'Indentation', content: 'Always indent with tabs.' }, 'user')
+    h.memory.create(h.projectId, { category: 'conventions', title: 'Indentation', content: 'Always indent with tabs.' }, 'user')
     const c = h.conversation('claude', 'manual')
     await h.manager.send(c.id, 'What indentation do we use?', [])
     const first = h.store.session(c.id, 'claude')!.providerSessionId

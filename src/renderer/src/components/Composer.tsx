@@ -1,7 +1,8 @@
-import { ArrowUp, ChevronDown, Columns3, CopyPlus, FileText, Lock, LockOpen, MonitorUp, Paperclip, ScanText, ShieldQuestion, Square, Users, X } from 'lucide-react'
+import { ArrowUp, ChevronDown, Columns3, CopyPlus, FileText, Lock, LockOpen, MonitorUp, Paperclip, ScanText, ShieldQuestion, Snowflake, Sparkles, Square, Users, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent, type ReactNode, type ComponentProps } from 'react'
 import type { Conversation, PendingAttachment, PermissionProfile } from '@shared/types'
 import { api, errorText } from '@/lib/api'
+import { useReducedMotion } from '@/lib/theme'
 import { bytes, cn, fuzzy } from '@/lib/utils'
 import { useApp } from '@/state/app'
 import { useChat, useChats } from '@/state/chat'
@@ -23,6 +24,10 @@ export const PERMISSIONS: Record<PermissionProfile, { label: string; hint: strin
   manual: { label: 'Ask first', hint: 'Asks before edits and commands', icon: <ShieldQuestion size={13} /> },
   automatic: { label: 'Automatic', hint: 'Edits and runs routine commands; asks when risky', icon: <LockOpen size={13} /> }
 }
+
+const EFFECTS = {
+  snow: { label: 'Snow. Click for particles', next: 'particles' }, particles: { label: 'Particles. Click to turn off', next: 'off' }, off: { label: 'Let it snow', next: 'snow' }
+} as const
 
 const Pick = ({ children, label, ...trigger }: ComponentProps<'button'> & { label: string }) => <button type="button" {...trigger} className="flex h-7 max-w-44 items-center gap-1.5 rounded-md px-2 text-xs whitespace-nowrap text-text-2 hover:bg-text/8 hover:text-text"><span className="sr-only">{label}: </span>{children}<ChevronDown size={12} className="shrink-0 text-text-3" /></button>
 
@@ -61,6 +66,9 @@ export function Composer({ conversation: c }: { conversation: Conversation }) {
   const agents = useApp((s) => s.agents)
   const files = useApp((s) => s.files)
   const roles = useApp((s) => s.settings.roles)
+  const effect = useApp((s) => s.settings.chatEffect)
+  const effects = useApp((s) => s.settings.environmentEffects && !s.settings.batterySaver && !s.settings.highContrast)
+  const reduced = useReducedMotion()
   const role = roles.find((r) => r.id === c.role)
   const permission = role?.readOnly ? 'read-only' : c.permission
   const agent = agents.find((a) => a.id === c.agentId)
@@ -294,6 +302,7 @@ export function Composer({ conversation: c }: { conversation: Conversation }) {
           ]} />
           <span className="ml-auto flex items-center gap-0.5">
           <Voice onText={insert} />
+          {effects && !reduced && <IconButton label={EFFECTS[effect].label} side="top" active={effect !== 'off'} onClick={() => void useApp.getState().setSettings({ chatEffect: EFFECTS[effect].next })}>{effect === 'particles' ? <Sparkles size={15} /> : <Snowflake size={15} />}</IconButton>}
           <input ref={picker} type="file" multiple hidden onChange={(e) => { void addFiles([...(e.target.files ?? [])]); e.target.value = '' }} />
           <IconButton label="Attach a screenshot" side="top" onClick={() => setPicturing(true)}><MonitorUp size={15} /></IconButton>
           <IconButton label="Attach images or documents" side="top" onClick={() => picker.current?.click()}><Paperclip size={15} /></IconButton>

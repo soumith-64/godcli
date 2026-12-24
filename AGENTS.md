@@ -19,7 +19,8 @@ Integration and end-to-end tests run the real `claude`, `codex` and `gemini` pro
 - Never show made-up activity, progress, usage or connections. Everything on screen must come from an event an agent or the system reported.
 - Never claim to show an agent's hidden reasoning.
 - Never read or copy provider login tokens or cookies, and never store a key in plain text, logs, SQLite or a repository.
-- Never write NeuroDesk files into a user's repository, force-push, or hard-reset.
+- The only NeuroDesk files in a user's project are shared memory, in `.neurodesk`, which Git ignores from the start. The owner asked for this on 24 December 2026. Never force-push or hard-reset.
+- Secrets are removed before anything is written to `.neurodesk`.
 - Never overwrite unsaved editor changes or drop attachments silently.
 - No accounts, telemetry, ads, payments or paid services.
 - Do not say something works on a platform until it has been run there.

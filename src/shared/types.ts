@@ -349,6 +349,10 @@ export const MEMORY_LABELS: Record<MemoryCategory, string> = {
   milestone: 'Milestones'
 }
 
+/** Shared memory lives in the project folder, as text. */
+export const MEMORY_FOLDER = '.neurodesk'
+export const MEMORY_FILE = '.neurodesk/MEMORY.md'
+
 export interface Memory {
   id: string
   projectId: string
@@ -437,6 +441,8 @@ export interface Settings {
   /** `auto` follows the active agent. */
   theme: 'auto' | ThemeId
   environmentEffects: boolean
+  /** What moves around the message box. */
+  chatEffect: 'snow' | 'particles' | 'off'
   season: 'auto' | 'none' | Season
   region: string
   timeLighting: boolean
@@ -507,6 +513,7 @@ export const DEFAULT_SETTINGS: Settings = {
   colorMode: 'dark',
   theme: 'auto',
   environmentEffects: true,
+  chatEffect: 'snow',
   season: 'auto',
   region: 'auto',
   timeLighting: true,

@@ -66,6 +66,7 @@ export default function Settings() {
     ],
     'Seasons and light': [
       toggle('environmentEffects', 'Background effects', 'Drawn behind the panels, and faded while you type.'),
+      { label: 'Around the message box', hint: 'Moves away from the pointer, and stays behind the conversation.', control: <Select label="Around the message box" value={s.chatEffect} onChange={(v) => set({ chatEffect: v })} options={[{ value: 'snow', label: 'Snow' }, { value: 'particles', label: 'Floating particles' }, { value: 'off', label: 'Nothing' }]} /> },
       { label: 'Season', control: <Select label="Season" value={s.season} onChange={(v) => set({ season: v })} options={[{ value: 'auto', label: 'Follow the calendar' }, { value: 'none', label: 'None' }, { value: 'winter', label: 'Winter, with snow' }, { value: 'spring', label: 'Spring' }, { value: 'summer', label: 'Summer' }, { value: 'autumn', label: 'Autumn' }, { value: 'monsoon', label: 'Monsoon' }]} /> },
       { label: 'Region', hint: 'Decides when each season falls. Your location is never looked up.', control: <Select label="Region" value={s.region} onChange={(v) => set({ region: v })} options={[{ value: 'auto', label: `From time zone (${REGIONS.find((r) => r.id === guessRegion(info?.timeZone ?? ''))?.name})` }, ...REGIONS.map((r) => ({ value: r.id, label: r.name }))]} /> },
       toggle('timeLighting', 'Light that follows the time of day'),
@@ -93,7 +94,7 @@ export default function Settings() {
     ],
     Speaking: [{ label: 'Speech to text', hint: 'Runs on this computer. Sound is never stored or sent.', control: <SpeechModel />, stacked: true }],
     Memory: [
-      toggle('automaticMemory', 'Remember completed work automatically'),
+      toggle('automaticMemory', 'Remember everything automatically', 'Work, decisions and whole conversations are written as text files in a .neurodesk folder in each project.'),
       { label: 'Most memory to share per message', hint: 'Larger amounts use more of the agent’s context.', control: <Slider label="Memory budget" value={s.memoryBudget} min={1000} max={20_000} step={1000} onChange={(v) => set({ memoryBudget: v })} format={(v) => `${v / 1000}k`} /> },
       { label: 'Find memories by meaning', hint: 'Name an embedding model you have in Ollama, such as nomic-embed-text. Leave empty to match words only.', control: <TextSetting label="Embedding model" value={s.embeddingModel} placeholder="Words only" onSave={(v) => set({ embeddingModel: v })} /> }
     ],
@@ -106,7 +107,7 @@ export default function Settings() {
       { label: 'Shell', hint: 'Leave empty to use your system’s default.', control: <TextSetting label="Shell" value={s.terminalShell} placeholder={info?.platform === 'win32' ? 'powershell.exe' : '/bin/zsh'} onSave={(v) => set({ terminalShell: v })} /> }
     ],
     Privacy: [
-      { label: 'Delete history automatically', hint: 'Applies to conversations and activity, each time NeuroDesk starts.', control: <Select label="Delete history" value={String(s.retentionDays)} onChange={(v) => set({ retentionDays: Number(v) })} options={[{ value: '0', label: 'Never' }, { value: '30', label: 'After 30 days' }, { value: '90', label: 'After 90 days' }, { value: '365', label: 'After a year' }]} /> },
+      { label: 'Delete history automatically', hint: 'Applies to conversations, their copies in the project and activity, each time NeuroDesk starts.', control: <Select label="Delete history" value={String(s.retentionDays)} onChange={(v) => set({ retentionDays: Number(v) })} options={[{ value: '0', label: 'Never' }, { value: '30', label: 'After 30 days' }, { value: '90', label: 'After 90 days' }, { value: '365', label: 'After a year' }]} /> },
       { label: 'Stored on this computer', control: <Privacy />, stacked: true }
     ],
     Shortcuts: COMMANDS.filter((c) => c.keys).map((c) => ({ label: c.title, control: <kbd className="font-sans text-text-2">{mod}{c.keys}</kbd> })),
@@ -203,15 +204,15 @@ function Privacy() {
     }
   }
   const rows: [string, string, () => void][] = [
-    ['Conversations and activity', `${stats.conversations} conversations, ${stats.messages} messages, ${stats.events} events`, () => void clear('conversations', 'Messages, activity and undo history are removed.')],
-    ['Project memories', String(stats.memories), () => void clear('memories', 'Everything agents have been told to remember is removed.')],
+    ['Conversations and activity', `${stats.conversations} conversations, ${stats.messages} messages, ${stats.events} events`, () => void clear('conversations', 'Messages, activity and undo history are removed, with the copies in each project’s .neurodesk folder.')],
+    ['Project memories', String(stats.memories), () => void clear('memories', 'The memory files in each project are removed.')],
     ['Files you attached', bytes(stats.attachmentBytes), () => void clear('attachments', 'Images and documents disappear from past conversations.')],
     ['Undo checkpoints', bytes(stats.checkpointBytes), () => void clear('checkpoints', 'Past agent changes can no longer be reviewed or undone.')]
   ]
   return (
     <div>
       <div className="divide-y divide-line rounded-lg border border-line">{rows.map(([name, detail, run]) => <div key={name} className="flex items-center gap-4 px-3 py-2.5"><div className="flex-1"><p>{name}</p><p className="text-xs text-text-3 tabular-nums">{detail}</p></div><Button size="sm" variant="danger" onClick={run}>Delete…</Button></div>)}</div>
-      <p className="selectable mt-3 text-text-2">Kept in {stats.dataDir}. API keys are {stats.encryptionAvailable ? 'encrypted by your operating system' : 'not stored, because this system offers no secure storage'}.</p>
+      <p className="selectable mt-3 text-text-2">Kept in {stats.dataDir}. Shared memory and a copy of each conversation are in the project’s own .neurodesk folder, which Git ignores. API keys are {stats.encryptionAvailable ? 'encrypted by your operating system' : 'not stored, because this system offers no secure storage'}.</p>
       <h2 className="mt-5 font-medium">What leaves this computer</h2>
       <p className="mt-1 text-text-2">NeuroDesk has no servers and sends no analytics. When you send a message, the agent you chose receives your text, attached images and the text of attached documents, any handover note and the memories listed beside that message. It also reads project files as it works. Each agent passes that to its provider under your agreement with them.</p>
       <Button className="mt-4" onClick={() => void api('privacy:export').then((ok) => { if (ok) useApp.getState().notify('success', 'Export saved.') }).catch(fail)}>Export all data…</Button>

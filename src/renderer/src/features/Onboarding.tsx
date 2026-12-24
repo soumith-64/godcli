@@ -36,9 +36,9 @@ export default function Onboarding() {
     },
     {
       title: 'Your work stays here', text: 'There is no account and no NeuroDesk server.',
-      body: <ul className="space-y-3">{([[<HardDrive size={16} key="a" />, 'Conversations, memories and settings are stored on this computer.'], [<Brain size={16} key="b" />, 'Relevant project memories go to the agent you message. You can see, edit or withhold any of them.'], [<ShieldCheck size={16} key="c" />, 'Agents send your messages and the files they read to their own providers.']] as const).map(([icon, text], i) => <li key={i} className="flex gap-3"><span className="mt-0.5 text-accent-text">{icon}</span>{text}</li>)}</ul>
+      body: <ul className="space-y-3">{([[<HardDrive size={16} key="a" />, 'Conversations and settings are stored on this computer, and memory in your project’s folder.'], [<Brain size={16} key="b" />, 'Relevant project memories go to the agent you message. You can see, edit or withhold any of them.'], [<ShieldCheck size={16} key="c" />, 'Agents send your messages and the files they read to their own providers.']] as const).map(([icon, text], i) => <li key={i} className="flex gap-3"><span className="mt-0.5 text-accent-text">{icon}</span>{text}</li>)}</ul>
     },
-    { title: 'Open your first project', text: 'Pick any folder you work in. NeuroDesk does not add files to it.', body: <Button className="h-10 w-full" onClick={() => void pickProject()}><FolderOpen size={16} />{project ? `${project.name} is open. Choose another…` : 'Open folder…'}</Button> }
+    { title: 'Open your first project', text: 'Pick any folder you work in. NeuroDesk keeps what your agents learn in a .neurodesk folder inside it, which Git ignores.', body: <Button className="h-10 w-full" onClick={() => void pickProject()}><FolderOpen size={16} />{project ? `${project.name} is open. Choose another…` : 'Open folder…'}</Button> }
   ]
   const current = steps[step]!
   const last = step === steps.length - 1

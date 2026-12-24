@@ -1,7 +1,9 @@
+import { createHash } from 'node:crypto'
 import type { Memory } from '@shared/types'
 import { ollamaBase } from '../agents/direct/ollama'
 import type { Store } from '../db/store'
 import { log } from './logger'
+import type { ProjectMemory } from './project-memory'
 
 /** Turns text into vectors with a local Ollama model, so ranking by meaning sends nothing off the computer. */
 async function embed(model: string, input: string[], timeout: number): Promise<Float32Array[]> {
@@ -24,28 +26,34 @@ export function cosine(a: Float32Array, b: Float32Array): number {
 }
 
 /** Pinned memories first, then the rest by how well they match in meaning and in words. Words alone if Ollama does not answer. */
-export async function rankMemories(store: Store, projectId: string, prompt: string, model: string, limit = 12): Promise<Memory[]> {
-  const byWords = store.relevantMemories(projectId, prompt, limit)
+export async function rankMemories(store: Store, memory: ProjectMemory, projectId: string, prompt: string, model: string, limit = 12): Promise<Memory[]> {
+  const byWords = memory.relevant(projectId, prompt, limit)
   if (!model) return byWords
   try {
-    const all = store.shareableMemories(projectId)
-    const vectors = store.memoryVectors(projectId, model)
+    const all = memory.shareable(projectId)
+    const text = (m: Memory): string => `${m.title}\n${m.content}`.slice(0, 4000)
+    const key = (m: Memory): string => createHash('sha256').update(text(m)).digest('hex')
+    const vectors = new Map<string, Float32Array>()
+    for (const m of all) {
+      const vector = store.memoryVector(key(m), model)
+      if (vector) vectors.set(m.id, vector)
+    }
     const missing = all.filter((m) => !vectors.has(m.id)).slice(0, 200)
     if (missing.length) {
-      const made = await embed(model, missing.map((m) => `${m.title}\n${m.content}`.slice(0, 4000)), 20_000)
+      const made = await embed(model, missing.map(text), 20_000)
       for (const [i, m] of missing.entries()) {
-        store.saveMemoryVector(m, model, made[i]!)
+        store.saveMemoryVector(key(m), model, made[i]!)
         vectors.set(m.id, made[i]!)
       }
     }
     const [query] = await embed(model, [prompt.slice(0, 4000)], 10_000)
-    const byMeaning = all.filter((m) => !m.pinned && vectors.has(m.id)).map((memory) => ({ memory, score: cosine(query!, vectors.get(memory.id)!) }))
+    const byMeaning = all.filter((m) => !m.pinned && vectors.has(m.id)).map((m) => ({ memory: m, score: cosine(query!, vectors.get(m.id)!) }))
       .filter((m) => m.score > 0.3).toSorted((a, b) => b.score - a.score).slice(0, limit).map((m) => m.memory)
     // Reciprocal rank fusion: being high in either list counts, and being in both counts most.
     const pinned = byWords.filter((m) => m.pinned)
     const scores = new Map<string, { memory: Memory; score: number }>()
     for (const list of [byWords.filter((m) => !m.pinned), byMeaning]) {
-      for (const [i, memory] of list.entries()) scores.set(memory.id, { memory, score: (scores.get(memory.id)?.score ?? 0) + 1 / (30 + i) })
+      for (const [i, m] of list.entries()) scores.set(m.id, { memory: m, score: (scores.get(m.id)?.score ?? 0) + 1 / (30 + i) })
     }
     return [...pinned, ...[...scores.values()].toSorted((a, b) => b.score - a.score).slice(0, limit).map((s) => s.memory)]
   } catch (error) {

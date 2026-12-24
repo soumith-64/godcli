@@ -1,7 +1,7 @@
 import { readFile, stat } from 'node:fs/promises'
 import type { Memory, MemoryCategory, MemoryInput } from '@shared/types'
-import type { Store } from '../db/store'
 import { resolveInside } from './files'
+import { newMemory, type ProjectMemory } from './project-memory'
 import { redact } from './redact'
 
 /** Files other tools use to tell agents about a project. */
@@ -38,7 +38,7 @@ export function sections(file: string, text: string): MemoryInput[] {
 }
 
 /** Reads the project's instruction files into memory. Importing again updates what is there. */
-export async function importInstructions(store: Store, projectId: string, root: string): Promise<{ files: string[]; added: number; updated: number }> {
+export async function importInstructions(memory: ProjectMemory, projectId: string, root: string): Promise<{ files: string[]; added: number; updated: number }> {
   const files: string[] = []
   const inputs: MemoryInput[] = []
   for (const file of SOURCES) {
@@ -49,17 +49,18 @@ export async function importInstructions(store: Store, projectId: string, root: 
     if (found.length) files.push(file)
     inputs.push(...found)
   }
-  const existing = new Map(store.memories(projectId, '', true).filter((m) => m.source === 'import').map((m) => [m.title, m]))
   let added = 0
   let updated = 0
-  store.db.transaction(() => {
+  memory.edit(projectId, (all) => {
+    const existing = new Map(all.filter((m) => m.source === 'import').map((m) => [m.title, m]))
     for (const input of inputs) {
-      const old = existing.get(input.title)
+      const fresh = newMemory(projectId, input, 'import')
+      const old = existing.get(fresh.title)
       if (!old) {
-        store.createMemory(projectId, input, 'import')
+        all.push(fresh)
         added++
-      } else if (old.content !== input.content) {
-        store.updateMemory(old.id, { content: input.content })
+      } else if (old.content !== fresh.content) {
+        Object.assign(old, { content: fresh.content, updatedAt: fresh.updatedAt })
         updated++
       }
     }

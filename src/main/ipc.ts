@@ -12,6 +12,7 @@ import type { Credentials } from './services/credentials'
 import * as files from './services/files'
 import * as git from './services/git'
 import { importInstructions, similarMemories } from './services/instructions'
+import { newMemory, type ProjectMemory } from './services/project-memory'
 import { textInImage, type MediaWorker, type Speech } from './services/media'
 import { captureSource, screenSources } from './services/screen'
 import { log } from './services/logger'
@@ -20,6 +21,7 @@ import type { Terminals } from './services/terminals'
 
 export interface Services {
   store: Store
+  memory: ProjectMemory
   agents: AgentManager
   checkpoints: Checkpoints
   credentials: Credentials
@@ -70,7 +72,7 @@ const permissionRules = z.object({
   folders: z.array(path.refine((p) => isAbsolute(p) && parse(p).root !== p, 'must be a folder, not a whole disk')).max(50)
 })
 const settings = z.object({
-  onboarded: z.boolean(), colorMode: z.enum(['dark', 'light']), theme: z.union([z.literal('auto'), themeId]), environmentEffects: z.boolean(),
+  onboarded: z.boolean(), colorMode: z.enum(['dark', 'light']), theme: z.union([z.literal('auto'), themeId]), environmentEffects: z.boolean(), chatEffect: z.enum(['snow', 'particles', 'off']),
   season: z.enum(['auto', 'none', 'winter', 'spring', 'summer', 'autumn', 'monsoon']), region: z.string().max(10), timeLighting: z.boolean(),
   animationIntensity: z.number().min(0).max(1), reducedMotion: z.enum(['system', 'on', 'off']), batterySaver: z.boolean(), transparency: z.boolean(),
   highContrast: z.boolean(), uiScale: z.number().min(0.8).max(1.5), editorFontSize: z.number().min(9).max(28), editorMinimap: z.boolean(),
@@ -165,10 +167,12 @@ export function registerIpc(s: Services): void {
       log.error('watcher', error)
       push('notice', { level: 'warn', text: 'Changes made outside NeuroDesk will not show up until you refresh.' })
     }
+    agents.adoptProject(projectId)
     return project(projectId)
   })
   handle('projects:remove', one, async (projectId) => {
     for (const c of store.conversations(projectId)) await agents.forget(c.id)
+    s.memory.forgetProject(projectId)
     store.removeProject(projectId)
     await s.checkpoints.clear(projectId)
   })
@@ -198,6 +202,7 @@ export function registerIpc(s: Services): void {
   }).strict()]), (c, patch) => store.updateConversation(c, patch))
   handle('conversations:delete', one, async (c) => {
     await agents.forget(c)
+    s.memory.forgetConversation(store.conversation(c).projectId, c)
     store.deleteConversation(c)
   })
   handle('conversations:messages', z.tuple([id, z.number().nullable()]), (c, before) => store.messages(c, before))
@@ -249,17 +254,17 @@ export function registerIpc(s: Services): void {
   })
 
   // Memory
-  handle('memory:list', z.tuple([id, z.string().max(500), z.boolean()]), (p, q, archived) => store.memories(p, q, archived))
-  handle('memory:create', z.tuple([id, memoryInput]), (p, input) => store.createMemory(p, { ...input, content: redact(input.content) }, 'user'))
-  handle('memory:update', z.tuple([id, z.object({
+  handle('memory:list', z.tuple([id, z.string().max(500), z.boolean()]), (p, q, archived) => s.memory.list(p, q, archived))
+  handle('memory:create', z.tuple([id, memoryInput]), (p, input) => s.memory.create(p, input, 'user'))
+  handle('memory:update', z.tuple([id, id, z.object({
     category: optional(z.enum(MEMORY_CATEGORIES)), title: optional(z.string().trim().min(1).max(300)), content: optional(z.string().trim().min(1).max(20_000)),
     pinned: optional(z.boolean()), archived: optional(z.boolean()), outdated: optional(z.boolean()), shared: optional(z.boolean())
-  }).strict()]), (m, patch) => store.updateMemory(m, patch.content ? { ...patch, content: redact(patch.content) } : patch))
-  handle('memory:delete', one, (m) => store.deleteMemory(m))
+  }).strict()]), (p, m, patch) => s.memory.update(p, m, patch))
+  handle('memory:delete', z.tuple([id, id]), (p, m) => s.memory.remove(p, m))
   handle('memory:export', one, async (p) => {
     const { filePath } = await dialog.showSaveDialog(s.window()!, { defaultPath: `${project(p).name}-memory.json` })
     if (!filePath) return false
-    const memories = store.memories(p, '', true).map(({ category, title, content, pinned, archived, outdated, shared, createdAt }) => ({ category, title, content, pinned, archived, outdated, shared, createdAt }))
+    const memories = s.memory.list(p, '', true).map(({ category, title, content, pinned, archived, outdated, shared, createdAt }) => ({ category, title, content, pinned, archived, outdated, shared, createdAt }))
     await writeFile(filePath, JSON.stringify({ format: 'neurodesk-memory', version: 1, memories }, null, 2))
     return true
   })
@@ -270,14 +275,14 @@ export function registerIpc(s: Services): void {
     const schema = z.object({ format: z.literal('neurodesk-memory'), memories: z.array(memoryInput).max(10_000) })
     const parsed = schema.safeParse(JSON.parse(await readFile(filePaths[0], 'utf8')))
     if (!parsed.success) throw new Error('That is not a NeuroDesk memory export')
-    store.db.transaction(() => {
-      for (const m of parsed.data.memories) store.createMemory(p, { ...m, content: redact(m.content) }, 'import')
+    s.memory.edit(p, (all) => {
+      for (const m of parsed.data.memories) all.push(newMemory(p, m, 'import'))
     })
     return parsed.data.memories.length
   })
 
-  handle('memory:importInstructions', one, (p) => importInstructions(store, p, root(p)))
-  handle('memory:similar', z.tuple([id, z.object({ title: z.string().max(300), content: z.string().max(20_000) })]), (p, input) => similarMemories(store.memories(p), input).slice(0, 3))
+  handle('memory:importInstructions', one, (p) => importInstructions(s.memory, p, root(p)))
+  handle('memory:similar', z.tuple([id, z.object({ title: z.string().max(300), content: z.string().max(20_000) })]), (p, input) => similarMemories(s.memory.list(p), input).slice(0, 3))
 
   // Extensions
   handle('mcp:secrets', none, () => agents.mcpSecrets())
@@ -337,19 +342,21 @@ export function registerIpc(s: Services): void {
   handle('logs:list', none, () => log.list())
   handle('privacy:stats', none, async () => ({
     dataDir: s.dataDir, databaseBytes: statSync(store.db.path).size, checkpointBytes: await folderSize(join(s.dataDir, 'checkpoints')), attachmentBytes: await folderSize(join(s.dataDir, 'attachments')),
-    conversations: store.count('conversations'), messages: store.count('messages'), memories: store.count('memories'), events: store.count('events'), encryptionAvailable: s.credentials.available
+    conversations: store.count('conversations'), messages: store.count('messages'), memories: s.memory.count(), events: store.count('events'), encryptionAvailable: s.credentials.available
   }))
   handle('privacy:clear', z.tuple([z.enum(['conversations', 'memories', 'attachments', 'checkpoints'])]), async (what) => {
     if (agents.running().length > 0) throw new Error('Stop the running agent first')
     if (what === 'conversations') {
       for (const p of store.projects()) for (const c of store.conversations(p.id)) await agents.forget(c.id)
       store.clear('conversations')
+      s.memory.clearHistory()
       await s.checkpoints.clear()
     } else if (what === 'attachments') {
       const { rm } = await import('node:fs/promises')
       await rm(join(s.dataDir, 'attachments'), { recursive: true, force: true })
     } else {
       store.clear(what)
+      if (what === 'memories') s.memory.clearMemories()
       if (what === 'checkpoints') await s.checkpoints.clear()
     }
   })
@@ -357,7 +364,7 @@ export function registerIpc(s: Services): void {
     const { filePath } = await dialog.showSaveDialog(s.window()!, { defaultPath: 'neurodesk-export.json' })
     if (!filePath) return false
     const data = store.projects().map((p) => ({
-      project: p, memories: store.memories(p.id, '', true), tasks: store.tasks(p.id),
+      project: p, memories: existsSync(p.path) ? s.memory.list(p.id, '', true) : store.databaseMemories(p.id), tasks: store.tasks(p.id),
       conversations: store.conversations(p.id).map((c) => ({ ...c, messages: store.messages(c.id, null, 1_000_000), events: store.conversationEvents(c.id, 1_000_000), changes: store.changes(c.id) }))
     }))
     await writeFile(filePath, JSON.stringify({ format: 'neurodesk-export', version: 1, exportedAt: new Date().toISOString(), settings: store.settings(), data }, null, 2))

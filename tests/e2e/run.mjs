@@ -2,7 +2,7 @@
 // scripted model behind them, so no account or tokens are involved. Run with `npm run e2e`.
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { _electron as electron } from 'playwright-core'
@@ -275,6 +275,27 @@ try {
   await shot('20-free-limit')
   await button('I have added balance').click()
   await page.getByText('The free limit is off').waitFor()
+  step('shared memory is in the project folder, and snow falls around the message box')
+  assert.match(readFileSync(join(project, '.neurodesk/MEMORY.md'), 'utf8'), /### Add a health check route/)
+  assert.ok(readdirSync(join(project, '.neurodesk/history')).some((f) => readFileSync(join(project, '.neurodesk/history', f), 'utf8').includes('The server now answers')))
+  await button('New conversation').first().click()
+  await page.locator('[data-flurry=snow]').waitFor()
+  await page.waitForTimeout(shots ? 12_000 : 500)
+  await shot('21-snow')
+  await button('Snow. Click for particles').click()
+  await page.locator('[data-flurry=particles]').waitFor()
+  await page.mouse.move(700, 640)
+  await page.waitForTimeout(shots ? 1500 : 100)
+  await shot('22-particles')
+  await button('Particles. Click to turn off').click()
+  await page.locator('[data-flurry]').waitFor({ state: 'detached' })
+  await button('Let it snow').click()
+  await go('Shared memory')
+  await button('Open .neurodesk/MEMORY.md').click()
+  await page.getByRole('tab', { name: 'MEMORY.md' }).waitFor()
+  await page.waitForTimeout(800)
+  await shot('23-memory-file')
+
   step('memory, tasks, history, agents and settings')
   for (const [name, text] of [['Shared memory', 'Add a health check route'], ['Tasks', 'To do'], ['History', 'Switched from Claude Code to Codex'], ['Agents', 'Claude Code'], ['Settings', 'Follow agent']]) {
     await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name, exact: true }).click()

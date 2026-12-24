@@ -56,19 +56,6 @@ describe('database', () => {
     expect(existsSync(recoveredFrom!)).toBe(true)
     db.close()
   })
-  it('keeps memories inside their project and searches them', () => {
-    const store = new Store(new Database(':memory:'))
-    const [a, b] = [store.upsertProject('a', '/a'), store.upsertProject('b', '/b')]
-    const m = store.createMemory(a, { category: 'stack', title: 'Database', content: 'We use PostgreSQL 17' }, 'user')
-    store.createMemory(b, { category: 'stack', title: 'Database', content: 'We use PostgreSQL with a secret plan' }, 'user')
-    expect(store.relevantMemories(a, 'which postgresql version?').map((x) => x.id)).toEqual([m.id])
-    expect(store.memories(a, 'postg').map((x) => x.id)).toEqual([m.id])
-    expect(store.memories(a, '"; DROP TABLE memories; --')).toEqual([])
-    store.updateMemory(m.id, { content: 'We use SQLite' })
-    expect(store.relevantMemories(a, 'postgresql')).toEqual([])
-    store.updateMemory(m.id, { shared: false })
-    expect(store.relevantMemories(a, 'sqlite')).toEqual([])
-  })
   it('marks work left running by a crash as cancelled', () => {
     const store = new Store(new Database(':memory:'))
     const p = store.upsertProject('a', '/a')
