@@ -55,7 +55,7 @@ README.md, the clips, the video and `docs/index.html` now describe the app with 
 - It has a local signature only, so Gatekeeper will stop it on other Macs.
 
 **Not checked**
-- Windows. Clicking through the app on macOS. A real coding task. Any real account, key or local model other than Gemini. Antigravity.
+- Clicking through the app on Windows or macOS. The Windows installer. A real coding task. Any real account, key or local model other than Gemini. Antigravity.
 - Capturing a screenshot, the microphone prompt on macOS, extensions through the real Gemini CLI, and the GitHub workflow.
 
 **Next**
@@ -73,7 +73,7 @@ README.md, the clips, the video and `docs/index.html` now describe the app with 
 - The packaged Linux app starts, finds agents and opens a terminal. Unsigned macOS (Apple Silicon) and Windows app folders build.
 
 **Not checked**
-- Running on macOS or Windows. The Windows installer needs Windows (or Wine) to build, and the `.dmg` needs macOS.
+- The Windows installer needs Windows (or Wine) to build, and the `.dmg` needs macOS.
 - A turn with a real provider account. Antigravity at all.
 
 **Next**

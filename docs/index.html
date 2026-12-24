@@ -52,6 +52,7 @@ section.band{padding-block:clamp(72px,12vw,168px)}
 .start li{counter-increment:n;border-top:1px solid var(--line);padding:22px 0 22px 64px;position:relative}
 .start li::before{content:counter(n);position:absolute;left:4px;top:14px;font-size:32px;font-weight:650;color:var(--accent)}
 .start li p{margin-top:4px}
+code{overflow-wrap:anywhere;font:.9em ui-monospace,Menlo,Consolas,monospace;color:var(--ink)}
 pre{overflow-x:auto;margin:14px 0 0;padding:16px 18px;border:1px solid var(--line);border-radius:10px;background:#08080c;font:15px/1.7 ui-monospace,Menlo,Consolas,monospace}
 footer{border-top:1px solid var(--line);padding:28px 0 48px;font-size:15px;color:var(--soft)}
 
@@ -121,15 +122,14 @@ footer{border-top:1px solid var(--line);padding:28px 0 48px;font-size:15px;color
 
 <section class="band start" style="padding-top:0"><div class="wrap">
   <h2>Try it</h2>
-  <p>This is an early build. It works on Linux. On a Mac with an Apple chip it installs, starts and has answered a short message using a real Google key. Real coding tasks, other companies’ keys and accounts, and Windows have not been tried yet.</p>
+  <p>This is an early build. It works on Linux. On a Mac with an Apple chip it installs, starts and has answered a short message using a real Google key. On Windows, GitHub’s automatic checks install it and open the first page, but nobody has clicked through it there yet. Real coding tasks and other companies’ keys and accounts have not been tried.</p>
   <ol>
-    <li><b>Install two free tools</b><p><a href="https://nodejs.org">Node.js</a> 22.12 or later, and <a href="https://git-scm.com/downloads">Git</a>.</p></li>
+    <li><b>Install two free tools</b><p><a href="https://nodejs.org">Node.js</a> 22.12 or higher, and <a href="https://git-scm.com/downloads">Git</a>. Check with <code>node --version</code>. On Windows, <code>winget install OpenJS.NodeJS.LTS</code> updates an old one.</p></li>
     <li><b>Choose one AI</b><p>A key from <a href="https://aistudio.google.com/apikey">Google AI Studio</a> is the quickest start. If you already pay for Claude or ChatGPT, install <a href="https://code.claude.com/docs/en/setup">Claude Code</a> or <a href="https://developers.openai.com/codex/cli">Codex</a>.</p></li>
     <li><b>Paste these into a terminal</b><pre>git clone https://github.com/soumith-64/godcli.git
 cd godcli
 npm install
-npm run build
-npm start</pre><p>The first start downloads a little over 100 MB, so it takes longer.</p></li>
+npm start</pre><p><code>npm install</code> downloads a little over 100 MB, so it can take a few minutes.</p></li>
   </ol>
   <p>The <a href="https://github.com/soumith-64/godcli#install-it-step-by-step">full guide</a> explains every step for beginners.</p>
 </div></section>
