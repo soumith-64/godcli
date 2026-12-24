@@ -113,7 +113,7 @@ async function main(): Promise<void> {
   Menu.setApplicationMenu(buildMenu((command) => push('menu', { command })))
   const zoom = (): number => store.settings().uiScale
   createWindow(zoom)
-  void agents.refresh()
+  void agents.refresh().then(() => agents.warmUp())
   if (recoveredFrom) {
     window!.webContents.once('did-finish-load', () => push('notice', { level: 'error', text: `Your history could not be read, so a new one was started. The old file was kept at ${recoveredFrom}` }))
   }

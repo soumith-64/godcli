@@ -33,16 +33,19 @@ export function harness(options: { onApproval?: (r: ApprovalRequest) => Approval
   const store = new Store(new Database(join(dir, 'test.db')))
   const events: { event: PushEvent; payload: unknown }[] = []
   const approvals: ApprovalRequest[] = []
-  const manager: AgentManager = new AgentManager(store, new Checkpoints(join(dir, 'checkpoints')), new Credentials(join(dir, 'credentials.json'), fakeCrypto), new Workspaces(join(dir, 'workspaces')), join(dir, 'attachments'), '0.0.0-test', (event, payload) => {
+  const start = (): AgentManager => new AgentManager(store, new Checkpoints(join(dir, 'checkpoints')), new Credentials(join(dir, 'credentials.json'), fakeCrypto), new Workspaces(join(dir, 'workspaces')), join(dir, 'attachments'), '0.0.0-test', (event, payload) => {
     events.push({ event, payload })
     if (event !== 'approval:request') return
     const request = payload as ApprovalRequest
     approvals.push(request)
     setTimeout(() => manager.resolveApproval(request.id, options.onApproval?.(request) ?? 'once'), 5)
   })
+  const manager = start()
   const projectId = store.upsertProject('project', project)
   return {
     dir, project, home, store, manager, events, approvals, projectId, logs: () => log.list().map((l) => `${l.scope}: ${l.message}`),
+    /** A second manager on the same data, as after closing and opening the app. */
+    restart: start,
     conversation: (agentId: string, permission: PermissionProfile): Conversation => store.createConversation(projectId, agentId, permission),
     cleanup() {
       manager.closeAll()

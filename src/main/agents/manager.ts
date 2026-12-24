@@ -157,6 +157,10 @@ export class AgentManager {
     }))
     return this.list()
   }
+  /** Loads the model lists of saved keys at launch, so that the first message does not wait for one. */
+  async warmUp(): Promise<void> {
+    await Promise.all(this.list().filter((a) => a.setup === 'key' && a.hasApiKey).map((a) => this.connect(a.id)))
+  }
   async connect(id: string): Promise<AgentInfo[]> {
     const adapter = this.adapter(id)
     try {
