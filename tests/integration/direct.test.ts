@@ -137,6 +137,16 @@ describe('models called directly', () => {
   })
   const GOOGLE = ['gemini-3.8-flash', 'gemini-3.5-flash-lite', 'gemini-4-argon', 'gemini-3.6-flash', 'gemini-2.5-flash']
   const asked = (): string[] => server.requests.map((r) => /models\/([^:]+):/.exec(r.url as string)![1]!)
+  it('loads the model list at launch, so a message makes only its own request', async () => {
+    await setup([{ text: 'Hello.' }], {}, GOOGLE)
+    const relaunched = h.restart()
+    await relaunched.refresh()
+    await relaunched.warmUp()
+    expect(relaunched.list().find((a) => a.id === 'gemini-api')).toMatchObject({ connected: true, models: { length: 5 } })
+    const calls = server.headers.length
+    await relaunched.send(h.conversation('gemini-api', 'manual').id, 'hi', [])
+    expect(server.headers).toHaveLength(calls + 1)
+  })
   it('uses the fastest model for a greeting and the stronger one for work, and says which', async () => {
     await setup([{ text: 'Hello.' }, { text: 'Fixed.' }], {}, GOOGLE)
     const c = h.conversation('gemini-api', 'manual')
