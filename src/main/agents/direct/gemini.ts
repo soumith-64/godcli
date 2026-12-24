@@ -34,6 +34,8 @@ interface Listed {
 export const DEFAULT_GEMINI = 'gemini-flash-latest'
 const base = (): string => (process.env.GOOGLE_GEMINI_BASE_URL ?? 'https://generativelanguage.googleapis.com').replace(/\/$/, '')
 
+const GREETING = 'You are a coding agent in NeuroDesk AI, a desktop app, working in the user\'s project. Reply to this greeting in one or two short, friendly sentences.'
+
 class GeminiWire extends History<Content> implements Wire {
   constructor(private readonly key: string, private readonly options: WireOptions, previous: Wire | null) {
     super()
@@ -51,13 +53,14 @@ class GeminiWire extends History<Content> implements Wire {
   }
   async reply(ask: Ask, retry = true): Promise<Reply> {
     const contents = trimmed(this.history, 2_000_000, (m) => m.role === 'user' && !m.parts.some((p) => p.functionResponse))
+    // A greeting needs neither the tools nor the project's instructions, and a shorter request can be answered sooner.
+    const light = this.options.greeting && retry && !contents.some((m) => m.parts.some((p) => p.functionCall))
     const response = await request(`${base()}/v1beta/models/${encodeURIComponent(this.options.model)}:streamGenerateContent?alt=sse`, {
       method: 'POST', signal: ask.signal, headers: { 'content-type': 'application/json', 'x-goog-api-key': this.key },
       body: JSON.stringify({
         ...(this.options.effort ? { generationConfig: { thinkingConfig: { thinkingLevel: this.options.effort.toUpperCase() } } } : {}),
-        systemInstruction: { parts: [{ text: this.options.system }] }, contents,
-        tools: [{ functionDeclarations: this.options.tools.map((t) => ({ name: t.name, description: t.description, parametersJsonSchema: t.schema })) }],
-        ...(this.options.greeting && retry ? { toolConfig: { functionCallingConfig: { mode: 'NONE' } } } : {})
+        systemInstruction: { parts: [{ text: light ? GREETING : this.options.system }] }, contents,
+        ...(light ? {} : { tools: [{ functionDeclarations: this.options.tools.map((t) => ({ name: t.name, description: t.description, parametersJsonSchema: t.schema })) }] })
       })
     }, 'Google', ask)
     const parts: Part[] = []
