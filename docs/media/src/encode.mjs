@@ -54,13 +54,13 @@ const tour = run('ffmpeg', ['-v', 'error', '-y', ...source, ...CAPTIONS.flatMap(
 
 // Looping clips for the README: [name, from, to, crop, width]
 const CLIPS = [
-  ['keys', at.keys + 1.1, at.ask, '1122:700:318:44', 1000],
-  ['ask', at.ask + 2, at.review, '1122:856:318:44', 1000],
-  ['review', at.review, at.handover, '1122:630:318:44', 1000],
+  ['keys', at.keys + 1.1, at.ask, '994:700:444:44', 1000],
+  ['ask', at.ask + 2, at.review, '994:856:444:44', 1000],
+  ['review', at.review, at.handover, '994:630:444:44', 1000],
   ['handover', at.handover, at.undo, '1440:900:0:0', 1200],
-  ['undo', at.undo, at.compare, '1122:470:318:430', 1000],
-  ['compare', at.compare + 1.1, at.memory, '1122:856:318:44', 1000],
-  ['memory', at.memory + 1.1, end, '1122:700:318:44', 1000]
+  ['undo', at.undo, at.compare, '994:470:444:430', 1000],
+  ['compare', at.compare + 1.1, at.memory, '994:856:444:44', 1000],
+  ['memory', at.memory + 1.1, end, '994:700:444:44', 1000]
 ]
 const clips = CLIPS.map(([name, from, to, crop, width]) => run('ffmpeg', ['-v', 'error', '-y', ...source, '-ss', (from - start).toFixed(2), '-t', (to - from).toFixed(2),
   '-vf', `fps=12,crop=${crop},scale=${width}:-2:flags=lanczos`, '-c:v', 'libwebp_anim', '-quality', '72', '-compression_level', '4', '-loop', '0', join(media, `${name}.webp`)]))

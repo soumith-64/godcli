@@ -91,13 +91,15 @@ Undo one file and keep the rest. This works even if you have never used Git.
 
 ### Never explain it twice
 
-When a job is finished, NeuroDesk saves a short note about it. The next time you ask for something related, the agent gets the notes that matter. You can read, edit, delete or hold back any of them. There is also a task list, and a history of everything the agents did.
+NeuroDesk writes down what was done and what you decided, by itself. There is nothing to set up. The next time you ask for something related, whichever agent you use gets the notes that matter.
+
+The notes are ordinary text files in your project, in a folder called `.neurodesk`. You can open them, change them, delete them, or hide a note from the agents. There is also a task list, and a history of everything the agents did.
 
 <p><img src="docs/media/memory.webp" alt="The Shared memory page, the Tasks page and the History page, each showing the recipe website work." width="100%"></p>
 
 ### Make it yours
 
-Let the colours follow your agent, or pick one theme and keep it. There is light mode, high contrast, reduced motion, and a quiet background that follows the season where you live, monsoon included.
+Let the colours follow your agent, or pick one theme and keep it. There is light mode, high contrast, reduced motion, and a quiet background that follows the season where you live, monsoon included. Snow falls around the message box and settles on top of it. One button there changes it to floating particles or turns it off.
 
 <p><img src="docs/media/themes.webp" alt="The same conversation shown in six colour themes: violet, orange, green, blue, purple and silver." width="100%"></p>
 
@@ -127,7 +129,7 @@ Risky things need your yes even on **Automatic**: deleting folders, publishing, 
 
 ## Where your things live
 
-<p><img src="docs/media/your-computer.svg" alt="The app opens and your files, chats and memories are there. Online AIs need the internet to answer. A local model doesn't, once it is downloaded., memories, history, settings and encrypted keys stay on your computer. Your message, and files the AI reads, go to the AI company you chose, and the answer comes back." width="100%"></p>
+<p><img src="docs/media/your-computer.svg" alt="Your files, chats, memories, history, settings and encrypted keys stay on your computer. Your message, and files the AI reads, go to the AI company you chose, and the answer comes back." width="100%"></p>
 
 - There is **no NeuroDesk account, no NeuroDesk server and no tracking**.
 - With an online AI, the model runs at the company that makes it. Your messages, the files the agent reads, and any memories or handover notes you share go to that company under its own terms.
@@ -137,12 +139,19 @@ Risky things need your yes even on **Automatic**: deleting folders, publishing, 
 <details>
 <summary>The exact folder</summary>
 
-Conversations, memories, tasks and history are in one SQLite file:
+Shared memory is in the `.neurodesk` folder inside each project:
+
+- `MEMORY.md` holds the notes agents can use, and `ARCHIVE.md` holds old ones.
+- `history/` has one file for each conversation.
+
+Git ignores this folder, so it isn't uploaded with your code unless you delete the `.gitignore` file inside it. If you send someone the whole project folder another way, such as a zip, delete `.neurodesk` from the copy first, because it contains your conversations.
+
+Conversations, tasks, activity and settings are in the app's own folder:
 
 - macOS: `~/Library/Application Support/NeuroDesk AI`
 - Windows: `%APPDATA%\NeuroDesk AI`
 
-Nothing is added to your project except what you or an agent change.
+Notes you keep from the agents are stored there too, outside the project.
 </details>
 
 ## Install it, step by step
@@ -287,7 +296,7 @@ NeuroDesk AI is free and open source under the [MIT licence](LICENSE). The AI co
 An agent can make a bad change, like a person can. That is why **Ask first** shows you each one and why you can undo it. Undo covers files in your project. It can't reverse what a command did elsewhere, so read commands before you approve them.
 
 **Does it work without the internet?**
-The app opens and your files, chats and memories are there. The agents above need the internet to answer.
+The app opens and your files, chats and memories are there. Online AIs need the internet to answer. A local model doesn't, once it is downloaded.
 
 **Why not use each agent's own app?**
 If one agent does everything you need, that may be the better choice. NeuroDesk helps when you use more than one, or want one place to see, approve and undo what they do.

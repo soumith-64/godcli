@@ -2,6 +2,10 @@
 
 Newest first. Update after every milestone.
 
+## 2026-12-24: README and tour match the project memory files
+
+The README explains `.neurodesk`, and the clips and video were filmed again with it, the names beside the icons and the snow. `encode.mjs` crops the clips for the wider bar on the left.
+
 ## 2026-12-24: shared memory in the project folder
 
 **Asked for by the owner.** Memory as text files in the project instead of the database, collected and given to every agent without setting anything up, and something playful around the message box.
