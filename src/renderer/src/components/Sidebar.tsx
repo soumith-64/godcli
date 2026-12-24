@@ -76,7 +76,7 @@ function FilesView({ projectId }: { projectId: string }) {
   const menu = (e: FileEntry) => [
     ...(e.isDir
       ? [{ label: 'New file…', onSelect: () => setPrompt({ kind: 'file', dir: e.path }) }, { label: 'New folder…', onSelect: () => setPrompt({ kind: 'folder', dir: e.path }) }]
-      : [{ label: 'Ask an agent about this file', onSelect: () => void useApp.getState().newConversation(undefined, `@${e.path} `) }, { label: bookmarks.includes(e.path) ? 'Remove bookmark' : 'Bookmark', onSelect: () => bookmark(e.path) }]),
+      : [{ label: 'Ask an agent about this file', onSelect: () => void useApp.getState().continueChat({ text: `@${e.path} ` }) }, { label: bookmarks.includes(e.path) ? 'Remove bookmark' : 'Bookmark', onSelect: () => bookmark(e.path) }]),
     'separator' as const,
     { label: 'Rename or move…', onSelect: () => setPrompt({ kind: 'rename', path: e.path }) },
     { label: 'Duplicate', onSelect: () => void run(() => api('files:duplicate', projectId, e.path), dirname(e.path)) },

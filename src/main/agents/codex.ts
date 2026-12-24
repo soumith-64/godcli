@@ -264,10 +264,11 @@ export function codexAdapter(ctx: AdapterContext): AgentAdapter {
     setup: 'program',
     description: 'Runs the Codex you have installed, through the Codex app server.',
     capabilities: { models: true, resume: true, images: true, approvals: true, effort: true, usage: true },
-    installHelp: { command: 'npm install -g @openai/codex', url: 'https://developers.openai.com/codex/cli' },
+    free: 'May work with a free ChatGPT account. OpenAI includes a little Codex use with one, but promises it only in its own desktop app, so it can refuse here.',
+    installHelp: { command: process.platform === 'win32' ? 'irm https://chatgpt.com/codex/install.ps1 | iex' : 'curl -fsSL https://chatgpt.com/codex/install.sh | sh', url: 'https://developers.openai.com/codex/cli' },
     loginCommand: 'codex login',
     apiKeyEnv: null,
-    notice: null,
+    notice: 'Sign in with your ChatGPT account, in your browser. No API key is needed. Codex keeps the login itself.',
     async detect() {
       const executable = ctx.executable('codex', 'codex')
       if (!executable) return { installed: false, version: null, executable: null, auth: 'unknown', authDetail: null }

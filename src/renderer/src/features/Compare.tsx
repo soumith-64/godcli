@@ -20,14 +20,17 @@ export default function Compare() {
   const agents = useApp((s) => s.agents)
   const conversations = useApp((s) => s.conversations)
   const ready = agents.filter((a) => a.installed && a.auth !== 'signed-out')
-  const [chosen, setChosen] = useState<string[]>(() => ready.slice(0, 2).map((a) => a.id))
+  // Local models cost nothing, so several of them can take part. Any other agent takes part once, with its own choice of model.
+  const entries = ready.flatMap((a) => (a.id === 'ollama' && a.models.length > 0 ? a.models.map((m) => ({ key: `${a.id} ${m.id}`, agentId: a.id, model: m.id as string | null, name: m.name })) : [{ key: a.id, agentId: a.id, model: null, name: a.name }]))
+  const [picked, setChosen] = useState<string[]>(() => entries.slice(0, 2).map((e) => e.key))
+  const chosen = picked.filter((k) => entries.some((e) => e.key === k))
   const [prompt, setPrompt] = useState('')
   const [starting, setStarting] = useState(false)
   if (!project) return <Empty icon={null} title="Open a project to compare agents" />
   const start = async (): Promise<void> => {
     setStarting(true)
     try {
-      const made = await api('conversations:compare', project.id, prompt.trim(), chosen)
+      const made = await api('conversations:compare', project.id, prompt.trim(), entries.filter((e) => chosen.includes(e.key)).map(({ agentId, model }) => ({ agentId, model })))
       useApp.setState((s) => ({ conversations: [...made, ...s.conversations.filter((c) => !made.some((m) => m.id === c.id))] }))
       setPrompt('')
       useApp.getState().openCompare(made[0]!.groupId!)
@@ -43,15 +46,15 @@ export default function Compare() {
         <textarea aria-label="Task" rows={4} className="field text-base" placeholder="What should they all do?" value={prompt} onChange={(e) => setPrompt(e.target.value)} />
         <fieldset className="mt-3 flex flex-wrap items-center gap-2">
           <legend className="sr-only">Agents</legend>
-          {ready.map((a) => {
-            const on = chosen.includes(a.id)
-            return <button key={a.id} type="button" role="checkbox" aria-checked={on} disabled={!on && chosen.length >= 4} onClick={() => setChosen(on ? chosen.filter((x) => x !== a.id) : [...chosen, a.id])} className={cn('flex h-8 items-center gap-2 rounded-lg border border-line px-2.5 disabled:opacity-45', on && 'border-primary bg-primary/14')}><AgentGlyph id={a.id} size={17} />{a.name}</button>
+          {entries.map((a) => {
+            const on = chosen.includes(a.key)
+            return <button key={a.key} type="button" role="checkbox" aria-checked={on} disabled={!on && chosen.length >= 4} onClick={() => setChosen(on ? chosen.filter((x) => x !== a.key) : [...chosen, a.key])} className={cn('flex h-8 items-center gap-2 rounded-lg border border-line px-2.5 disabled:opacity-45', on && 'border-primary bg-primary/14')}><AgentGlyph id={a.agentId} size={17} />{a.name}</button>
           })}
           {ready.length === 0 && <span className="text-text-2">No agent is set up yet.</span>}
           <span className="flex-1" />
           {ready.length === 0 ? <Button onClick={() => useApp.getState().openPage('agents')}>Set up agents<ArrowRight size={14} /></Button> : <Button type="submit" variant="primary" disabled={starting || !prompt.trim() || chosen.length === 0}>{starting ? 'Making copies…' : `Start ${chosen.length === 1 ? 'one agent' : `${chosen.length} agents`}`}</Button>}
         </fieldset>
-        <p className="mt-2 text-text-3">Each agent uses its own plan or key, so this costs as much as asking them one by one. Files your project ignores, such as .env, are not copied.</p>
+        <p className="mt-2 text-text-3">Each agent uses its own plan or key, so this costs as much as asking them one by one. Local models are free and answer one after another, so they do not fill the memory together. Files your project ignores, such as .env, are not copied.</p>
       </form>
       {groupsOf(conversations).length > 0 && (
         <section className="mt-9"><h2 className="mb-1 font-semibold">Earlier comparisons</h2>
@@ -71,7 +74,8 @@ export function Comparison({ groupId }: { groupId: string }) {
 }
 
 function Column({ conversation: c }: { conversation: Conversation }) {
-  const agent = useApp((s) => s.agents.find((a) => a.id === c.agentId)?.name ?? c.agentId)
+  const name = useApp((s) => s.agents.find((a) => a.id === c.agentId)?.name ?? c.agentId)
+  const agent = c.agentId === 'ollama' && c.model ? c.model : name
   const approvals = useApp((s) => s.approvals)
   const chat = useChat(c.id)
   useEffect(() => { void useChats.getState().load(c.id) }, [c.id])

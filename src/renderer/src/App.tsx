@@ -17,7 +17,7 @@ import { on } from '@/lib/api'
 import { closing, runCommand } from '@/lib/commands'
 import { useApplyTheme, useReducedMotion } from '@/lib/theme'
 import { cn } from '@/lib/utils'
-import { tabTitle, useActiveTab, useApp, type Tab } from '@/state/app'
+import { inRow, tabTitle, useActiveTab, useApp, type Tab } from '@/state/app'
 import { isDirty, useDocs } from '@/state/docs'
 import Chat from '@/features/Chat'
 import Home from '@/features/Home'
@@ -146,7 +146,8 @@ function Content({ tab }: { tab: Tab }) {
 }
 
 function Tabs() {
-  const { tabs, activeTab, splitTab, conversations } = useApp()
+  const { tabs: all, activeTab, splitTab, conversations } = useApp()
+  const tabs = inRow(all)
   const docs = useDocs((s) => s.docs)
   const list = useRef<HTMLDivElement>(null)
   useEffect(() => { list.current?.querySelector('[aria-selected=true]')?.parentElement?.scrollIntoView({ block: 'nearest', inline: 'nearest' }) }, [activeTab])

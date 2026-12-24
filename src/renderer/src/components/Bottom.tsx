@@ -95,7 +95,7 @@ export function Bottom() {
   const ask = (): void => {
     const text = current?.xterm.getSelection().trim()
     if (!text) useApp.getState().notify('info', 'Select some terminal output first.')
-    else void useApp.getState().newConversation(undefined, `Explain this terminal output and suggest a fix if something failed.\n\n\`\`\`\n${text}\n\`\`\``)
+    else void useApp.getState().continueChat({ text: `Explain this terminal output and suggest a fix if something failed.\n\n\`\`\`\n${text}\n\`\`\`` })
   }
   return (
     <div className="flex h-full flex-col">

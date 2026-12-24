@@ -89,7 +89,8 @@ export function Composer({ conversation: c }: { conversation: Conversation }) {
   useEffect(() => {
     const fill = (e: Event): void => {
       const { id, text: next } = (e as CustomEvent<{ id: string; text: string }>).detail
-      if (id === c.id) setText(next)
+      // What the person has begun to write is kept.
+      if (id === c.id) setText((t) => (t.trim() ? `${t.trimEnd()}\n\n${next}` : next))
     }
     window.addEventListener('neurodesk:draft', fill)
     return () => window.removeEventListener('neurodesk:draft', fill)

@@ -297,10 +297,10 @@ export function claudeAdapter(ctx: AdapterContext): AgentAdapter {
     description: 'Runs the Claude Code you have installed, through the official Agent SDK.',
     setup: 'program',
     capabilities: { models: true, resume: true, images: true, approvals: true, effort: true, usage: true },
-    installHelp: { command: 'npm install -g @anthropic-ai/claude-code', url: 'https://code.claude.com/docs/en/setup' },
+    installHelp: { command: process.platform === 'win32' ? 'irm https://claude.ai/install.ps1 | iex' : 'curl -fsSL https://claude.ai/install.sh | bash', url: 'https://code.claude.com/docs/en/setup' },
     loginCommand: 'claude auth login',
     apiKeyEnv,
-    notice: 'You sign in inside Claude Code itself. NeuroDesk never sees or stores that login.',
+    notice: 'Needs a paid Claude plan or a Console account. You sign in inside Claude Code itself, and NeuroDesk never sees or stores that login.',
     async detect() {
       const executable = ctx.executable(id, 'claude')
       if (!executable) return { installed: false, version: null, executable: null, auth: 'unknown', authDetail: null }

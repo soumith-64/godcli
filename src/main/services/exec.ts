@@ -71,7 +71,9 @@ export async function loadShellEnv(): Promise<void> {
     })
     if (found) path = found
   }
-  const dirs = [...new Set([...path.split(delimiter), ...EXTRA_DIRS].filter(Boolean))]
+  // Windows gives a program the PATH from when it was started. An installer may have added to it since.
+  const added = isWindows ? (await run('reg', ['query', 'HKCU\\Environment', '/v', 'Path'], { env: process.env, timeout: 4000 })).stdout.match(/REG_(?:EXPAND_)?SZ\s+(.+)/)?.[1]?.trim().replace(/%(\w+)%/g, (all, name: string) => process.env[name] ?? all) : ''
+  const dirs = [...new Set([...path.split(delimiter), ...(added ?? '').split(delimiter), ...EXTRA_DIRS].filter(Boolean))]
   cached = { ...process.env, PATH: dirs.join(delimiter) }
 }
 

@@ -105,6 +105,8 @@ export interface AgentAdapter {
   readonly setup: AgentSetup
   readonly installHelp: { command: string; url: string }
   readonly loginCommand: string | null
+  /** What can be used without paying. */
+  readonly free?: string | null
   readonly apiKeyEnv: string | null
   readonly notice: string | null
   /** NeuroDesk runs this agent's tools itself, so nothing can change before `approve` is called. */
@@ -118,6 +120,8 @@ export interface AgentAdapter {
 }
 
 export interface AdapterContext {
+  /** Runs Ollama for as long as the app is open. False when it does not start. */
+  startOllama(executable: string): Promise<boolean>
   executable(id: string, name: string): string | null
   /** Environment for the child process, including a stored API key when the person saved one. */
   env(id: string, apiKeyEnv: string | null): NodeJS.ProcessEnv

@@ -9,6 +9,7 @@ import type { AgentManager, Push } from './agents/manager'
 import type { Store } from './db/store'
 import { folderSize, type Checkpoints } from './services/checkpoints'
 import type { Credentials } from './services/credentials'
+import { loadShellEnv } from './services/exec'
 import * as files from './services/files'
 import * as git from './services/git'
 import { importInstructions, similarMemories } from './services/instructions'
@@ -81,7 +82,7 @@ const settings = z.object({
   editorWordWrap: z.boolean(), editorAutosave: z.boolean(), terminalFontSize: z.number().min(9).max(28), terminalShell: path, defaultAgent: id,
   defaultPermission: profile, automaticMemory: z.boolean(), memoryBudget: z.number().int().min(500).max(40_000), memoryBlockedAgents: z.array(id).max(100),
   checkpoints: z.boolean(), retentionDays: z.number().int().min(0).max(3650), customAgents: z.array(customAgent).max(50), customProviders: z.array(customProvider).max(50),
-  executableOverrides: z.record(id, path), limitFallback: id.nullable(), switchWhenBusy: z.boolean(), freeLimit: z.object({ on: z.boolean(), flash: z.number().int().min(1).max(100_000), lite: z.number().int().min(1).max(100_000) }), roles: z.array(role).max(50),
+  executableOverrides: z.record(id, path), limitFallback: id.nullable(), switchWhenBusy: z.boolean(), disconnected: z.array(id).max(50), freeLimit: z.object({ on: z.boolean(), flash: z.number().int().min(1).max(100_000), lite: z.number().int().min(1).max(100_000) }), roles: z.array(role).max(50),
   mcpServers: z.array(mcpServer).max(50).refine((all) => new Set(all.map((s) => s.name)).size === all.length, 'must have different names'),
   permissionRules, bookmarks: z.array(z.object({ projectId: id, path: path.min(1) })).max(500), embeddingModel: z.string().trim().max(200),
   layout: z.object({
@@ -111,7 +112,8 @@ export function registerIpc(s: Services): void {
     })
   }
   const none = z.tuple([])
-  const one = z.tuple([id])
+  const localModel = z.string().regex(/^[\w.-]+(\/[\w.-]+)*(:[\w.-]+)?$/).max(200)
+const one = z.tuple([id])
 
   const withExists = (p: Omit<Project, 'exists'>): Project => ({ ...p, exists: existsSync(p.path) })
   const project = (projectId: string): Project => {
@@ -213,7 +215,7 @@ export function registerIpc(s: Services): void {
   handle('conversations:attachment', one, (a) => agents.attachmentData(a))
 
   handle('conversations:isolate', one, (c) => agents.isolate(c))
-  handle('conversations:compare', z.tuple([id, z.string().trim().min(1).max(500_000), z.array(id).min(1).max(4)]), (p, prompt, ids) => agents.compare(p, prompt, ids))
+  handle('conversations:compare', z.tuple([id, z.string().trim().min(1).max(500_000), z.array(z.object({ agentId: id, model: z.string().max(200).nullable() })).min(1).max(4)]), (p, prompt, entries) => agents.compare(p, prompt, entries))
   handle('copy:changes', one, (c) => agents.copyChanges(c))
   handle('copy:diff', z.tuple([id, path.min(1)]), (c, f) => agents.copyDiff(c, f))
   handle('copy:apply', z.tuple([id, z.boolean()]), (c, skip) => agents.applyCopy(c, skip))
@@ -226,7 +228,18 @@ export function registerIpc(s: Services): void {
   handle('agent:interrupt', one, (c) => agents.interrupt(c))
   handle('agent:running', none, () => agents.running())
   handle('agents:list', none, () => agents.list())
-  handle('agents:refresh', none, () => agents.refresh())
+  handle('agents:refresh', none, async () => {
+    // A program that was installed while the app is open may be in a folder that is new to the PATH.
+    await loadShellEnv()
+    await agents.refresh()
+    void agents.connectAll()
+    return agents.list()
+  })
+  handle('agents:expect', one, (a) => agents.expect(a))
+  handle('local:state', none, () => agents.localState())
+  handle('local:pull', z.tuple([localModel]), (m) => agents.local.pull(m))
+  handle('local:cancel', z.tuple([localModel]), (m) => agents.local.cancel(m))
+  handle('local:remove', z.tuple([localModel]), (m) => agents.local.remove(m))
   handle('agents:connect', one, (a) => agents.connect(a))
   handle('agents:disconnect', one, (a) => agents.disconnect(a))
   handle('agents:login', one, async (a) => {
