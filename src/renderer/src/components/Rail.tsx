@@ -1,4 +1,4 @@
-import { Bot, Brain, Files, GitCompare, History, House, ListTodo, MessagesSquare, Search, Settings } from 'lucide-react'
+import { Blocks, Bot, Brain, Columns3, Files, GitCompare, History, House, ListTodo, MessagesSquare, Search, Settings } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { cn } from '@/lib/utils'
 import { useApp, type PageId, type SidebarView } from '@/state/app'
@@ -10,7 +10,8 @@ const VIEWS: [SidebarView, string, ReactNode][] = [
 ]
 const PAGES: [PageId, string, ReactNode][] = [
   ['agents', 'Agents', <Bot size={18} key="a" />], ['memory', 'Shared memory', <Brain size={18} key="m" />],
-  ['tasks', 'Tasks', <ListTodo size={18} key="t" />], ['timeline', 'History', <History size={18} key="h" />]
+  ['tasks', 'Tasks', <ListTodo size={18} key="t" />], ['compare', 'Compare agents', <Columns3 size={18} key="o" />], ['timeline', 'History', <History size={18} key="h" />],
+  ['extensions', 'Extensions', <Blocks size={18} key="e" />]
 ]
 
 export function Rail() {

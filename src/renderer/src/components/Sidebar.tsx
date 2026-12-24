@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowUp, Check, ChevronRight, FilePlus, FolderPlus, GitBranch, Minus, MoreHorizontal, Plus, RefreshCw } from 'lucide-react'
+import { ArrowDown, ArrowUp, Bookmark, Check, ChevronRight, CopyPlus, FilePlus, FolderPlus, GitBranch, Minus, MoreHorizontal, Plus, RefreshCw } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { FileEntry, GitFile, SearchHit } from '@shared/types'
 import { api, errorText } from '@/lib/api'
@@ -34,6 +34,9 @@ function FilesView({ projectId }: { projectId: string }) {
   openRef.current = open
   const active = useApp((s) => s.tabs.find((t) => t.id === s.activeTab))
   const git = useApp((s) => s.git)
+  const allBookmarks = useApp((s) => s.settings.bookmarks)
+  const bookmarks = allBookmarks.filter((b) => b.projectId === projectId).map((b) => b.path)
+  const bookmark = (path: string): void => void useApp.getState().setSettings({ bookmarks: bookmarks.includes(path) ? allBookmarks.filter((b) => b.projectId !== projectId || b.path !== path) : [...allBookmarks, { projectId, path }] })
   const confirm = useConfirm()
   const status = new Map(git?.files.map((f) => [f.path, f.code]))
 
@@ -73,7 +76,7 @@ function FilesView({ projectId }: { projectId: string }) {
   const menu = (e: FileEntry) => [
     ...(e.isDir
       ? [{ label: 'New file…', onSelect: () => setPrompt({ kind: 'file', dir: e.path }) }, { label: 'New folder…', onSelect: () => setPrompt({ kind: 'folder', dir: e.path }) }]
-      : [{ label: 'Ask an agent about this file', onSelect: () => void useApp.getState().newConversation(undefined, `@${e.path} `) }]),
+      : [{ label: 'Ask an agent about this file', onSelect: () => void useApp.getState().newConversation(undefined, `@${e.path} `) }, { label: bookmarks.includes(e.path) ? 'Remove bookmark' : 'Bookmark', onSelect: () => bookmark(e.path) }]),
     'separator' as const,
     { label: 'Rename or move…', onSelect: () => setPrompt({ kind: 'rename', path: e.path }) },
     { label: 'Duplicate', onSelect: () => void run(() => api('files:duplicate', projectId, e.path), dirname(e.path)) },
@@ -113,6 +116,16 @@ function FilesView({ projectId }: { projectId: string }) {
         <IconButton label="New folder" onClick={() => setPrompt({ kind: 'folder', dir: '' })}><FolderPlus size={14} /></IconButton>
         <IconButton label="Refresh" onClick={() => { for (const d of open) void load(d) }}><RefreshCw size={13} /></IconButton>
       </Heading>
+      {bookmarks.length > 0 && (
+        <section aria-label="Bookmarks" className="mb-1 max-h-40 shrink-0 overflow-y-auto border-b border-line px-1.5 pb-1.5">
+          {bookmarks.map((path) => (
+            <div key={path} className="group relative">
+              <button type="button" className="row min-h-[26px] gap-1.5 pr-7" title={path} data-active={active?.type === 'file' && active.path === path} onClick={() => useApp.getState().openFile(path)}><Bookmark size={13} className="w-4 shrink-0 text-accent-text" /><span className="truncate">{basename(path)}</span><span className="truncate text-xs text-text-3">{dirname(path)}</span></button>
+              <span className="absolute top-0 right-0 opacity-0 group-focus-within:opacity-100 group-hover:opacity-100"><IconButton label={`Remove the bookmark for ${basename(path)}`} className="size-6" onClick={() => bookmark(path)}><Minus size={12} /></IconButton></span>
+            </div>
+          ))}
+        </section>
+      )}
       <div role="tree" aria-label="Project files" className="min-h-0 flex-1 overflow-y-auto px-1.5 pb-3">
         {dirs['']?.length === 0 ? <p className="px-2 py-3 text-text-3">This folder is empty.</p> : rows('', 0)}
       </div>
@@ -197,14 +210,14 @@ function ConversationsView() {
           <div key={c.id} className="group relative">
             <button type="button" className="row py-1.5 pr-8" data-active={active === `chat:${c.id}`} onClick={() => useApp.getState().openChat(c.id)}>
               <AgentGlyph id={c.agentId} size={20} />
-              <span className="min-w-0 flex-1"><span className="block truncate">{c.title}</span><span className="block text-2xs text-text-3">{ago(c.updatedAt)}</span></span>
+              <span className="min-w-0 flex-1"><span className="block truncate">{c.title}</span><span className="flex items-center gap-1 text-2xs text-text-3">{ago(c.updatedAt)}{c.workspace && <><CopyPlus size={10} />separate copy</>}</span></span>
               {approvals.some((a) => a.conversationId === c.id) ? <StateDot state="waiting" /> : chats[c.id]?.runningSince ? <StateDot state="working" /> : null}
             </button>
             <span className="absolute top-2 right-1 opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 has-[[data-state=open]]:opacity-100">
               <Menu align="end" trigger={<button type="button" aria-label={`Actions for ${c.title}`} className="grid size-6 place-items-center rounded text-text-3 hover:text-text"><MoreHorizontal size={14} /></button>} items={[
                 { label: 'Rename…', onSelect: () => setRenaming({ id: c.id, title: c.title }) },
                 { label: 'Delete…', danger: true, onSelect: async () => {
-                  if (await confirm({ title: 'Delete this conversation?', body: 'Its messages, activity and undo history are removed from this computer. Files in your project stay as they are.', action: 'Delete', danger: true })) void useApp.getState().deleteConversation(c.id)
+                  if (await confirm({ title: 'Delete this conversation?', body: `Its messages, activity and undo history are removed from this computer. Files in your project stay as they are.${c.workspace ? ' Its separate copy is deleted too, with any changes you have not applied.' : ''}`, action: 'Delete', danger: true })) void useApp.getState().deleteConversation(c.id)
                 } }
               ]} />
             </span>

@@ -1,10 +1,10 @@
-import { Archive, ArchiveRestore, Clock, Download, EyeOff, Pencil, Pin, Plus, Share2, Trash2, Upload } from 'lucide-react'
+import { Archive, ArchiveRestore, Clock, Download, EyeOff, FileText, Pencil, Pin, Plus, Share2, Trash2, Upload } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { MEMORY_CATEGORIES, MEMORY_LABELS, type Memory as Item, type MemoryCategory, type MemoryPatch } from '@shared/types'
 import { api, errorText } from '@/lib/api'
 import { ago, cn } from '@/lib/utils'
 import { useApp } from '@/state/app'
-import { Button, Dialog, Empty, IconButton, Page, Select, Switch, useConfirm } from '@/components/ui'
+import { Button, Dialog, Empty, IconButton, Menu, Page, Select, Switch, useConfirm } from '@/components/ui'
 
 const fail = (e: unknown): void => useApp.getState().notify('error', errorText(e))
 
@@ -31,7 +31,13 @@ export default function Memory() {
   const shown = (items ?? []).filter((m) => (!category || m.category === category) && (!archived || m.archived))
   return (
     <Page title="Shared memory" description={`What NeuroDesk remembers about ${project.name}. Relevant notes are added to your messages, whichever agent you use, and never to another project.`} actions={<>
-      <IconButton label="Import" className="size-8" onClick={() => void api('memory:import', project.id).then((n) => { if (n) useApp.getState().notify('success', `Imported ${n} memories.`); load() }).catch(fail)}><Upload size={15} /></IconButton>
+      <Menu align="end" trigger={<button type="button" aria-label="Import" className="grid size-8 place-items-center rounded-md text-text-3 hover:bg-text/8 hover:text-text"><Upload size={15} /></button>} items={[
+        { label: 'From the project’s instruction files', hint: 'AGENTS.md, CLAUDE.md, GEMINI.md and similar', icon: <FileText size={14} />, onSelect: () => void api('memory:importInstructions', project.id).then(({ files, added, updated }) => {
+          useApp.getState().notify(files.length ? 'success' : 'info', files.length === 0 ? 'This project has no instruction files.' : added + updated === 0 ? `Memory already matches ${files.join(' and ')}.` : `Read ${files.join(' and ')}: ${added} added, ${updated} updated.`)
+          load()
+        }).catch(fail) },
+        { label: 'From a memory export…', icon: <Upload size={14} />, onSelect: () => void api('memory:import', project.id).then((n) => { if (n) useApp.getState().notify('success', `Imported ${n} memories.`); load() }).catch(fail) }
+      ]} />
       <IconButton label="Export" className="size-8" onClick={() => void api('memory:export', project.id).then((ok) => { if (ok) useApp.getState().notify('success', 'Memories exported.') }).catch(fail)}><Download size={15} /></IconButton>
       <Button variant="primary" onClick={() => setEditing('new')}><Plus size={14} />Add memory</Button>
     </>}>
@@ -77,6 +83,11 @@ function Edit({ item, projectId, onClose, onSaved }: { item: Item | null; projec
   const [category, setCategory] = useState<MemoryCategory>(item?.category ?? 'conventions')
   const [title, setTitle] = useState(item?.title ?? '')
   const [content, setContent] = useState(item?.content ?? '')
+  const [similar, setSimilar] = useState<Item[]>([])
+  useEffect(() => {
+    const timer = setTimeout(() => void api('memory:similar', projectId, { title, content }).then((found) => setSimilar(found.filter((m) => m.id !== item?.id))).catch(() => {}), 400)
+    return () => clearTimeout(timer)
+  }, [projectId, title, content, item?.id])
   const save = async (): Promise<void> => {
     try {
       const input = { category, title, content }
@@ -93,6 +104,7 @@ function Edit({ item, projectId, onClose, onSaved }: { item: Item | null; projec
         <Select label="Category" className="w-full max-w-none" value={category} onChange={setCategory} options={MEMORY_CATEGORIES.map((c) => ({ value: c, label: MEMORY_LABELS[c] }))} />
         <input autoFocus aria-label="Title" className="field" placeholder="Title" value={title} onChange={(e) => setTitle(e.target.value)} />
         <textarea aria-label="Content" rows={7} className="field" placeholder="What should every agent know?" value={content} onChange={(e) => setContent(e.target.value)} />
+        {similar.length > 0 && <p role="status" className="rounded-md border border-warn/35 bg-warn/8 px-3 py-2 text-text-2">This is much like {similar.map((m) => `“${m.title}”`).join(' and ')}. Editing that one keeps agents from reading it twice.</p>}
         <div className="flex justify-end gap-2"><Button onClick={onClose}>Cancel</Button><Button type="submit" variant="primary" disabled={!title.trim() || !content.trim()}>Save memory</Button></div>
       </form>
     </Dialog>

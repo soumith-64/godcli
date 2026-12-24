@@ -28,7 +28,7 @@ export default function Diff({ tab }: { tab: Extract<Tab, { type: 'diff' }> }) {
 
   useEffect(() => {
     let stale = false
-    const request = 'change' in source ? api('changes:diff', source.change) : api('git:diff', project.id, source.git, source.staged)
+    const request = 'change' in source ? api('changes:diff', source.change) : 'copy' in source ? api('copy:diff', source.copy, source.path) : api('git:diff', project.id, source.git, source.staged)
     request.then((d) => { if (!stale) setDiff(d) }).catch((e: unknown) => { if (!stale) setError(errorText(e)) })
     return () => { stale = true }
   }, [source, project.id, live])
@@ -64,7 +64,8 @@ export default function Diff({ tab }: { tab: Extract<Tab, { type: 'diff' }> }) {
         {change && <span className="flex items-center gap-1.5"><AgentGlyph id={change.agentId} size={15} />{agents.find((a) => a.id === change.agentId)?.name}, {new Date(change.createdAt).toLocaleString()}</span>}
         <span className="flex-1" />
         {change && (change.reverted ? <span>Undone</span> : <Button size="sm" variant="ghost" onClick={() => void revert(change)}><Undo2 size={13} />Undo this change</Button>)}
-        {(change ? change.kind !== 'deleted' : 'git' in source) && <Button size="sm" variant="ghost" onClick={() => useApp.getState().openFile(diff?.path ?? tab.title)}>Open file</Button>}
+        {'copy' in source && <span>In the separate copy, compared with your project when it was made</span>}
+        {(change ? change.kind !== 'deleted' && !change.inCopy : 'git' in source) && <Button size="sm" variant="ghost" onClick={() => useApp.getState().openFile(diff?.path ?? tab.title)}>Open file</Button>}
         <IconButton label={split ? 'Show inline' : 'Show side by side'} onClick={() => setSplit(!split)}>{split ? <Rows2 size={14} /> : <Columns2 size={14} />}</IconButton>
       </div>
       <div className="relative min-h-0 flex-1">

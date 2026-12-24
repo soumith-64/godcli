@@ -1,14 +1,16 @@
+import { Pencil, Plus, Trash2 } from 'lucide-react'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { PALETTES } from '@shared/themes'
 import { guessRegion, REGIONS } from '@shared/season'
-import type { PermissionProfile, Settings as Values, StorageStats, ThemeId } from '@shared/types'
+import type { PermissionProfile, Role, Settings as Values, StorageStats, ThemeId } from '@shared/types'
 import { api, errorText } from '@/lib/api'
 import { COMMANDS } from '@/lib/commands'
 import { bytes, cn, mod } from '@/lib/utils'
 import { useApp } from '@/state/app'
 import { PERMISSIONS } from '@/components/Composer'
 import { Logo } from '@/components/marks'
-import { Button, Select, Switch, useConfirm } from '@/components/ui'
+import { SpeechModel } from '@/components/Voice'
+import { Button, Dialog, IconButton, Select, Switch, useConfirm } from '@/components/ui'
 
 interface Row { label: string; hint?: string; control: ReactNode; stacked?: boolean }
 const fail = (e: unknown): void => useApp.getState().notify('error', errorText(e))
@@ -71,9 +73,17 @@ export default function Settings() {
       { label: 'When an agent reaches its usage limit', hint: 'Another agent can take over by itself. It gets a summary of the task and your next message goes to it too.', control: <Select label="When a limit is reached" value={s.limitFallback ?? 'none'} onChange={(v) => set({ limitFallback: v === 'none' ? null : v })} options={[{ value: 'none', label: 'Stop and tell me' }, ...agents.filter((a) => a.installed).map((a) => ({ value: a.id, label: `Continue with ${a.name}` }))]} /> },
       ...agents.filter((a) => !a.custom && a.setup === 'program' && a.id !== 'ollama').map((a) => ({ label: `${a.name} location`, hint: a.executable ?? 'Not found', control: <Override id={a.id} name={a.name} /> }))
     ],
+    Roles: [{ label: 'Roles for agents', hint: 'Choose one below the message box, and the agent is told how to work in that conversation.', control: <Roles />, stacked: true }],
+    'Permission rules': [
+      { label: 'Run without asking', hint: 'One command on each line. It also covers the same command with more words after it. Risky commands, such as deleting folders or pushing, always ask.', control: <Lines label="Run without asking" value={s.permissionRules.allow} placeholder={'npm run\nmake build'} onSave={(allow) => set({ permissionRules: { ...s.permissionRules, allow } })} />, stacked: true },
+      { label: 'Never run', hint: 'Commands that contain these words are refused, whatever the conversation allows.', control: <Lines label="Never run" value={s.permissionRules.block} placeholder={'docker\nnpm install'} onSave={(block) => set({ permissionRules: { ...s.permissionRules, block } })} />, stacked: true },
+      { label: 'Other folders agents may use', hint: 'Full paths, one on each line. Installed agents can then read and edit there as they do in the project.', control: <Lines label="Other folders" value={s.permissionRules.folders} placeholder="/Users/you/shared-library" onSave={(folders) => set({ permissionRules: { ...s.permissionRules, folders } })} />, stacked: true }
+    ],
+    Speaking: [{ label: 'Speech to text', hint: 'Runs on this computer. Sound is never stored or sent.', control: <SpeechModel />, stacked: true }],
     Memory: [
       toggle('automaticMemory', 'Remember completed work automatically'),
-      { label: 'Most memory to share per message', hint: 'Larger amounts use more of the agent’s context.', control: <Slider label="Memory budget" value={s.memoryBudget} min={1000} max={20_000} step={1000} onChange={(v) => set({ memoryBudget: v })} format={(v) => `${v / 1000}k`} /> }
+      { label: 'Most memory to share per message', hint: 'Larger amounts use more of the agent’s context.', control: <Slider label="Memory budget" value={s.memoryBudget} min={1000} max={20_000} step={1000} onChange={(v) => set({ memoryBudget: v })} format={(v) => `${v / 1000}k`} /> },
+      { label: 'Find memories by meaning', hint: 'Name an embedding model you have in Ollama, such as nomic-embed-text. Leave empty to match words only.', control: <TextSetting label="Embedding model" value={s.embeddingModel} placeholder="Words only" onSave={(v) => set({ embeddingModel: v })} /> }
     ],
     Editor: [
       { label: 'Font size', control: <Slider label="Editor font size" value={s.editorFontSize} min={10} max={24} step={1} onChange={(v) => set({ editorFontSize: v })} format={(v) => `${v} px`} /> },
@@ -120,6 +130,42 @@ function TextSetting({ value, onSave, label, placeholder }: { value: string; onS
   const [draft, setDraft] = useState(value)
   return <input aria-label={label} className="field max-w-64 font-mono text-xs" placeholder={placeholder} value={draft} onChange={(e) => setDraft(e.target.value)} onBlur={() => { if (draft !== value) onSave(draft.trim()) }} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur() }} />
 }
+function Lines({ value, onSave, label, placeholder }: { value: string[]; onSave: (v: string[]) => void; label: string; placeholder: string }) {
+  const [draft, setDraft] = useState(value.join('\n'))
+  const next = [...new Set(draft.split('\n').map((l) => l.trim()).filter(Boolean))]
+  return <textarea aria-label={label} rows={Math.min(8, Math.max(3, next.length + 1))} className="field font-mono text-xs" placeholder={placeholder} value={draft} onChange={(e) => setDraft(e.target.value)} onBlur={() => { if (next.join('\n') !== value.join('\n')) onSave(next) }} />
+}
+
+function Roles() {
+  const roles = useApp((s) => s.settings.roles)
+  const [editing, setEditing] = useState<Role | null>(null)
+  const confirm = useConfirm()
+  const save = (next: Role[]): void => void useApp.getState().setSettings({ roles: next })
+  return (
+    <div>
+      <ul className="divide-y divide-line rounded-lg border border-line">
+        {roles.map((r) => (
+          <li key={r.id} className="flex items-center gap-1 py-2 pr-2 pl-3">
+            <div className="min-w-0 flex-1"><p>{r.name}{r.readOnly && <span className="ml-2 text-xs text-text-3">read only</span>}</p><p className="truncate text-xs text-text-3">{r.instructions}</p></div>
+            <IconButton label={`Edit ${r.name}`} onClick={() => setEditing(r)}><Pencil size={13} /></IconButton>
+            <IconButton label={`Delete ${r.name}`} onClick={async () => { if (await confirm({ title: `Delete the ${r.name} role?`, body: 'Conversations that use it carry on without a role.', action: 'Delete', danger: true })) save(roles.filter((x) => x.id !== r.id)) }}><Trash2 size={13} /></IconButton>
+          </li>
+        ))}
+      </ul>
+      <Button className="mt-3" onClick={() => setEditing({ id: crypto.randomUUID(), name: '', instructions: '', readOnly: false })}><Plus size={14} />Add role</Button>
+      {editing && (
+        <Dialog open onClose={() => setEditing(null)} title={roles.some((r) => r.id === editing.id) ? 'Edit role' : 'Add role'}>
+          <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); const role = { ...editing, name: editing.name.trim(), instructions: editing.instructions.trim() }; save(roles.some((r) => r.id === role.id) ? roles.map((r) => (r.id === role.id ? role : r)) : [...roles, role]); setEditing(null) }}>
+            <input autoFocus aria-label="Name" className="field" placeholder="Name" maxLength={60} value={editing.name} onChange={(e) => setEditing({ ...editing, name: e.target.value })} />
+            <textarea aria-label="Instructions" rows={6} className="field" placeholder="How should the agent work in this role?" value={editing.instructions} onChange={(e) => setEditing({ ...editing, instructions: e.target.value })} />
+            <label className="flex items-center gap-2"><Switch label="Read only" checked={editing.readOnly} onChange={(readOnly) => setEditing({ ...editing, readOnly })} />Can only look, never change anything</label>
+            <div className="flex justify-end gap-2"><Button onClick={() => setEditing(null)}>Cancel</Button><Button type="submit" variant="primary" disabled={!editing.name.trim() || !editing.instructions.trim()}>Save role</Button></div>
+          </form>
+        </Dialog>
+      )}
+    </div>
+  )
+}
 function Override({ id, name }: { id: string; name: string }) {
   const overrides = useApp((s) => s.settings.executableOverrides)
   return <TextSetting label={`${name} location`} placeholder="Find automatically" value={overrides[id] ?? ''} onSave={(v) => {
@@ -147,7 +193,7 @@ function Privacy() {
   const rows: [string, string, () => void][] = [
     ['Conversations and activity', `${stats.conversations} conversations, ${stats.messages} messages, ${stats.events} events`, () => void clear('conversations', 'Messages, activity and undo history are removed.')],
     ['Project memories', String(stats.memories), () => void clear('memories', 'Everything agents have been told to remember is removed.')],
-    ['Images you attached', bytes(stats.attachmentBytes), () => void clear('attachments', 'Images disappear from past conversations.')],
+    ['Files you attached', bytes(stats.attachmentBytes), () => void clear('attachments', 'Images and documents disappear from past conversations.')],
     ['Undo checkpoints', bytes(stats.checkpointBytes), () => void clear('checkpoints', 'Past agent changes can no longer be reviewed or undone.')]
   ]
   return (
@@ -155,7 +201,7 @@ function Privacy() {
       <div className="divide-y divide-line rounded-lg border border-line">{rows.map(([name, detail, run]) => <div key={name} className="flex items-center gap-4 px-3 py-2.5"><div className="flex-1"><p>{name}</p><p className="text-xs text-text-3 tabular-nums">{detail}</p></div><Button size="sm" variant="danger" onClick={run}>Delete…</Button></div>)}</div>
       <p className="selectable mt-3 text-text-2">Kept in {stats.dataDir}. API keys are {stats.encryptionAvailable ? 'encrypted by your operating system' : 'not stored, because this system offers no secure storage'}.</p>
       <h2 className="mt-5 font-medium">What leaves this computer</h2>
-      <p className="mt-1 text-text-2">NeuroDesk has no servers and sends no analytics. When you send a message, the agent you chose receives your text, attached images, any handover note and the memories listed beside that message. It also reads project files as it works. Each agent passes that to its provider under your agreement with them.</p>
+      <p className="mt-1 text-text-2">NeuroDesk has no servers and sends no analytics. When you send a message, the agent you chose receives your text, attached images and the text of attached documents, any handover note and the memories listed beside that message. It also reads project files as it works. Each agent passes that to its provider under your agreement with them.</p>
       <Button className="mt-4" onClick={() => void api('privacy:export').then((ok) => { if (ok) useApp.getState().notify('success', 'Export saved.') }).catch(fail)}>Export all data…</Button>
     </div>
   )
