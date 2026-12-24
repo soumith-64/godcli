@@ -37,11 +37,12 @@ export class LocalModels {
     let ended = false
     child.on('error', () => (ended = true))
     child.on('exit', () => (ended = true))
-    for (let i = 0; i < 40 && !ended; i++) {
+    // It ends at once when another copy is just starting, as after an installation. That one is then waited for.
+    for (let i = 0; i < 80; i++) {
       await new Promise((r) => setTimeout(r, 250))
       if (!(await answers())) continue
-      this.server = child
-      log.info('ollama', 'Started, and will end with the app')
+      if (!ended) this.server = child
+      log.info('ollama', ended ? 'Already started by itself' : 'Started, and will end with the app')
       return true
     }
     if (!ended) child.kill()

@@ -1,3 +1,4 @@
+import { spawn } from 'node:child_process'
 import { createWriteStream, existsSync } from 'node:fs'
 import { access, constants, mkdir, mkdtemp, rename, rm, writeFile } from 'node:fs/promises'
 import { homedir, tmpdir } from 'node:os'
@@ -21,6 +22,23 @@ async function must(file: string, args: string[], timeout: number, problem: stri
 }
 const FAILED = 'Ollama could not be installed. Get it from ollama.com, then choose the model again.'
 
+/**
+ * Ollama starts at the end of its own installation and stays open. With pipes for output it would keep them open too,
+ * and the installer would seem never to end, so only the installer itself is waited for.
+ */
+const setup = (file: string): Promise<void> => new Promise((done, failed) => {
+  const child = spawn(file, ['/VERYSILENT', '/NORESTART', '/SUPPRESSMSGBOXES'], { stdio: 'ignore', windowsHide: true })
+  const timer = setTimeout(() => child.kill(), 10 * 60_000)
+  const end = (problem: string | null): void => {
+    clearTimeout(timer)
+    if (problem === null) return done()
+    log.error('ollama', problem)
+    failed(new Error(FAILED))
+  }
+  child.on('error', (error) => end(error.message))
+  child.on('exit', (code) => end(code === 0 ? null : `The installer ended with ${code}`))
+})
+
 async function windows(file: string): Promise<void> {
   const signed = await run('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', '$s = Get-AuthenticodeSignature -LiteralPath $env:LINKIT_FILE; "$($s.Status)|$($s.SignerCertificate.Subject)"'], { env: { ...process.env, LINKIT_FILE: file }, timeout: 120_000 })
   const [status, subject = ''] = signed.stdout.trim().split('|')
@@ -29,7 +47,7 @@ async function windows(file: string): Promise<void> {
   const marker = join(process.env.LOCALAPPDATA ?? join(homedir(), 'AppData/Local'), 'Ollama')
   await mkdir(marker, { recursive: true })
   await writeFile(join(marker, 'upgraded'), '')
-  await must(file, ['/VERYSILENT', '/NORESTART', '/SUPPRESSMSGBOXES'], 10 * 60_000, FAILED)
+  await setup(file)
 }
 async function mac(file: string, dir: string): Promise<void> {
   await must('/usr/bin/ditto', ['-x', '-k', file, dir], 5 * 60_000, FAILED)
