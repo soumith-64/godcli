@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>NeuroDesk AI tour</title>
+<meta name="description" content="A scrolling tour of NeuroDesk AI, a desktop app that puts AI coding agents in one window with one shared memory.">
+<style>
+@font-face{font-family:Instrument;src:url(media/instrument-sans.woff2) format("woff2");font-weight:400 700;font-display:swap}
+@property --glow{syntax:"<color>";inherits:true;initial-value:#5b6bf0}
+@property --accent{syntax:"<color>";inherits:true;initial-value:#a99efb}
+:root{color-scheme:dark;--glow:#5b6bf0;--accent:#a99efb;--bg:#0c0c11;--ink:#f4f3fa;--soft:#b8b6c8;--line:#2e2d3a;transition:--glow .9s,--accent .9s}
+:root[data-tone=claude]{--glow:#b94b38;--accent:#ff8f6c}
+:root[data-tone=codex]{--glow:#0d8068;--accent:#34d399}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:18px/1.6 Instrument,system-ui,sans-serif;overflow-x:clip}
+body::before{content:"";position:fixed;inset:0;z-index:-1;background:radial-gradient(90vmax 70vmax at 85% -10%,color-mix(in srgb,var(--glow) 55%,transparent),transparent 70%),radial-gradient(70vmax 60vmax at 0 110%,color-mix(in srgb,var(--glow) 35%,transparent),transparent 70%)}
+h1,h2,h3{line-height:1.08;letter-spacing:-.02em;font-weight:650;margin:0;text-wrap:balance}
+h1{font-size:clamp(46px,9vw,112px)}
+h2{font-size:clamp(32px,4.6vw,56px)}
+h3{font-size:clamp(26px,2.7vw,38px)}
+p{margin:.8em 0 0;max-width:36em;color:var(--soft);text-wrap:pretty}
+a{color:var(--accent)}
+:focus-visible{outline:3px solid var(--accent);outline-offset:3px;border-radius:6px}
+.wrap{width:min(1240px,100% - clamp(32px,8vw,120px));margin-inline:auto}
+
+.hero{min-height:100svh;padding-top:clamp(40px,9svh,96px)}
+.hero svg{width:clamp(72px,10vw,120px);margin:0 0 22px -6px}
+.hero p{font-size:clamp(20px,2.4vw,28px);line-height:1.4;color:var(--ink);max-width:25em}
+.hero small{display:block;margin-top:34px;color:var(--soft);font-size:16px}
+.hero path.wire{stroke-dasharray:1;animation:draw 1.5s cubic-bezier(.6,0,.2,1) both}
+@keyframes draw{from{stroke-dashoffset:1}}
+
+.film{display:grid;grid-template-columns:minmax(260px,4fr) 9fr;gap:clamp(24px,4vw,64px);width:min(1500px,100% - clamp(32px,6vw,100px));margin:-38svh auto 0}
+.stage{position:sticky;top:0;height:100svh;display:grid;align-content:center;perspective:1600px}
+.screen{aspect-ratio:16/10;overflow:hidden;border-radius:14px;border:1px solid #44424f;background:#0c0c11;box-shadow:0 40px 100px #000a;transform-origin:50% 100%}
+.screen video{display:block;width:100%}
+.bar{height:3px;border-radius:3px;background:var(--line);margin-top:20px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--accent);transform-origin:0 50%;transform:scaleX(0)}
+.steps{order:-1;list-style:none;margin:0;padding:0}
+.steps li{--h:120svh;min-height:var(--h);display:grid;align-content:center}
+.steps div{transition:opacity .35s;opacity:.45}
+.steps li.on div{opacity:1}
+.steps p{max-width:24em}
+
+section.band{padding-block:clamp(72px,12vw,168px)}
+.band img{width:100%;display:block;margin-top:clamp(28px,4vw,56px);border-radius:14px}
+.words{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:36px 48px;margin:clamp(28px,4vw,56px) 0 0}
+.words dt{font-weight:650;font-size:22px}
+.words dd{margin:6px 0 0;color:var(--soft)}
+.start ol{margin:36px 0 0;padding:0;list-style:none;counter-reset:n}
+.start li{counter-increment:n;border-top:1px solid var(--line);padding:22px 0 22px 64px;position:relative}
+.start li::before{content:counter(n);position:absolute;left:4px;top:14px;font-size:32px;font-weight:650;color:var(--accent)}
+.start li p{margin-top:4px}
+pre{overflow-x:auto;margin:14px 0 0;padding:16px 18px;border:1px solid var(--line);border-radius:10px;background:#08080c;font:15px/1.7 ui-monospace,Menlo,Consolas,monospace}
+footer{border-top:1px solid var(--line);padding:28px 0 48px;font-size:15px;color:var(--soft)}
+
+@media(max-width:820px){
+  body{font-size:17px}
+  .film{display:block;margin-top:-26svh}
+  .stage{height:auto;top:0;z-index:1;padding:14px 0 12px}
+  .stage.up{background:linear-gradient(var(--bg) 88%,transparent)}
+  .bar{margin-top:12px}
+  .steps li{min-height:max(85svh,calc(var(--h)*.8));align-content:center}
+  .start li{padding-left:44px}
+}
+@media(prefers-reduced-motion:reduce){
+  :root,.steps div{transition:none}
+  .hero path.wire{animation:none}
+  .steps div{opacity:1}
+  .steps li{min-height:70svh}
+}
+</style>
+</head>
+<body>
+<main>
+<header class="hero wrap">
+  <svg viewBox="2.5 2.5 18.5 19" fill="none" stroke-linecap="round" stroke-width="2.3" aria-hidden="true"><path class="wire" pathLength="1" d="M6.2 17.4V8.3c0-2.6 3-3.7 4.6-1.7l2.4 3 2.4 3.2c1.5 1.9 2.2 3.6 2.2 3.6" stroke="#8b7cf6"/><path d="M17.8 6.6v5.2" stroke="#7db2ff"/><circle cx="6.2" cy="18" r="2.9" fill="#8b7cf6"/><circle cx="17.8" cy="5.6" r="2.4" fill="#7db2ff"/><circle cx="17.8" cy="17.6" r="2.4" fill="#5b6bf0"/></svg>
+  <h1>NeuroDesk AI</h1>
+  <p>Ask for a change in normal words. An AI makes it on your computer, and asks before it changes a file.</p>
+  <small>Scroll to play the film. Scroll back to rewind it.</small>
+</header>
+
+<div class="film">
+  <div class="stage"><div>
+    <div class="screen"><video src="media/tour.mp4" poster="media/poster.webp" muted playsinline preload="auto" aria-label="Screen recording of NeuroDesk AI adding a dark mode button to a recipe website. The text beside it describes each part."></video></div>
+    <div class="bar" aria-hidden="true"><i></i></div>
+  </div></div>
+  <!-- data-from and data-to are seconds in tour.mp4. Take them from marks.json after filming again. -->
+  <ol class="steps">
+    <li data-from="0" data-to="11" style="--h:150svh"><div><h3>It finds your AI helpers</h3><p>They are called coding agents: AIs that can work on your files as well as chat. You install one or more, and NeuroDesk finds them.</p></div></li>
+    <li data-from="11" data-to="15" data-tone="claude"><div><h3>You ask in normal words</h3><p>“Add a dark mode button to my recipe website.” There are no commands to learn.</p></div></li>
+    <li data-from="15" data-to="19.8" data-tone="claude"><div><h3>You watch it work</h3><p>Each step appears as it happens. Here Claude Code reads the page before it touches anything.</p></div></li>
+    <li data-from="19.8" data-to="27.3" data-tone="claude"><div><h3>It stops and asks</h3><p>This is the exact text it wants to write. Nothing is saved until you choose Approve.</p></div></li>
+    <li data-from="27.3" data-to="32" data-tone="claude"><div><h3>You see what changed</h3><p>Green lines are new. NeuroDesk compares your files before and after, so it doesn’t rely on the AI’s own account.</p></div></li>
+    <li data-from="32" data-to="44.1" data-tone="codex" style="--h:180svh"><div><h3>A second AI takes over</h3><p>Claude Code hands the job to Codex with a note you can read and edit. The window turns green, so you always know who is working.</p></div></li>
+    <li data-from="44.1" data-to="48.4" data-tone="codex"><div><h3>You change your mind</h3><p>Undo one file and keep the rest.</p></div></li>
+    <li data-from="48.4" data-to="57" data-tone="claude" style="--h:150svh"><div><h3>It remembers</h3><p>A short note is saved about the work. Next time, whichever AI you ask already knows.</p></div></li>
+  </ol>
+</div>
+
+<section class="band"><div class="wrap">
+  <h2>Your work stays on your computer</h2>
+  <p>There is no NeuroDesk account, server or tracking. Your messages, and the files the AI reads, go to the AI company you chose.</p>
+  <img src="media/your-computer.svg" alt="Files, chats, memories, history, settings and encrypted keys stay on your computer. Your message goes to the AI company you chose, and the answer comes back.">
+</div></section>
+
+<section class="band" style="padding-top:0"><div class="wrap">
+  <h2>New to all this?</h2>
+  <dl class="words">
+    <div><dt>AI model</dt><dd>A program that has learned from a huge amount of writing, so you can talk to it in normal words.</dd></div>
+    <div><dt>Coding agent</dt><dd>An AI that can open, change and run the files in a project, like a builder who comes to your house.</dd></div>
+    <div><dt>Project</dt><dd>A folder with the files of one thing you are making.</dd></div>
+    <div><dt>Diff</dt><dd>A before-and-after view of a file. Green was added, red was removed.</dd></div>
+    <div><dt>Shared memory</dt><dd>A notebook about your project that every agent can read, so you explain things once.</dd></div>
+    <div><dt>API key</dt><dd>A long password that lets a program use an AI service. Never share one.</dd></div>
+  </dl>
+</div></section>
+
+<section class="band start" style="padding-top:0"><div class="wrap">
+  <h2>Try it</h2>
+  <p>This is an early build. It works on Linux, and has not been run on macOS or Windows yet.</p>
+  <ol>
+    <li><b>Install two free tools</b><p><a href="https://nodejs.org">Node.js</a> 22.12 or later, and <a href="https://git-scm.com/downloads">Git</a>.</p></li>
+    <li><b>Get one AI agent</b><p><a href="https://code.claude.com/docs/en/setup">Claude Code</a> or <a href="https://developers.openai.com/codex/cli">Codex</a> is a good start.</p></li>
+    <li><b>Paste these into a terminal</b><pre>git clone https://github.com/soumith-64/godcli.git
+cd godcli
+npm install
+npm run build
+npm start</pre></li>
+  </ol>
+  <p>The <a href="https://github.com/soumith-64/godcli#install-it-step-by-step">full guide</a> explains every step for beginners.</p>
+</div></section>
+</main>
+<footer><div class="wrap">Filmed in the real app with the real Claude Code and Codex programs. The AI’s replies were written in advance. NeuroDesk AI is not affiliated with Anthropic, OpenAI or Google.</div></footer>
+<script>
+{
+  const root = document.documentElement
+  const video = document.querySelector('video')
+  const screen = document.querySelector('.screen')
+  const film = document.querySelector('.film')
+  const bar = document.querySelector('.bar i')
+  const steps = [...document.querySelectorAll('.steps li')].map((el) => ({ el, from: +el.dataset.from, to: +el.dataset.to, tone: el.dataset.tone ?? '' }))
+  const still = matchMedia('(prefers-reduced-motion: reduce)')
+  const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v))
+  let time = 0
+  let running = false
+
+  function aim() {
+    const line = innerHeight * (innerWidth <= 820 ? 0.68 : 0.5)
+    const inFilm = film.getBoundingClientRect()
+    let target = 0
+    let current = null
+    for (const s of steps) {
+      const r = s.el.getBoundingClientRect()
+      const p = clamp((line - r.top) / r.height)
+      if (p > 0) {
+        current = s
+        target = still.matches ? s.from + (s.to - s.from) * 0.6 : s.from + (s.to - s.from) * p
+      }
+    }
+    for (const s of steps) s.el.classList.toggle('on', s === (current ?? steps[0]))
+    root.dataset.tone = inFilm.bottom > innerHeight * 0.4 && current ? current.tone : ''
+    // The screen starts tilted back and stands up as it arrives.
+    const arrive = still.matches ? 1 : clamp(1 - inFilm.top / innerHeight)
+    screen.style.transform = arrive < 1 ? `rotateX(${(1 - arrive) * 38}deg) scale(${0.86 + arrive * 0.14})` : ''
+    screen.closest('.stage').classList.toggle('up', arrive === 1)
+    bar.style.transform = `scaleX(${target / steps.at(-1).to})`
+    return target
+  }
+  function frame() {
+    const target = aim()
+    time += (target - time) * (still.matches ? 1 : 0.22)
+    if (Math.abs(target - time) < 0.02) time = target
+    if (video.readyState > 0 && !video.seeking && Math.abs(video.currentTime - time) > 0.02) video.currentTime = time
+    running = time !== target || video.seeking || Math.abs(video.currentTime - time) > 0.05
+    if (running) requestAnimationFrame(frame)
+  }
+  const wake = () => { if (!running) { running = true; requestAnimationFrame(frame) } }
+  for (const name of ['scroll', 'resize']) addEventListener(name, wake, { passive: true })
+  video.addEventListener('loadeddata', wake)
+  // iPhones only draw frames after playback has been started once.
+  addEventListener('touchstart', () => video.play().then(() => video.pause()).catch(() => {}), { once: true, passive: true })
+  wake()
+}
+</script>
+</body>
+</html>
