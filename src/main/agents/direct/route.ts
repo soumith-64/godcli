@@ -10,6 +10,14 @@ const POINTS_AT_CODE = /[`{}<>;=]|\/\w|\\\w|\b[\w-]+\.[a-z]{1,5}\b/i
  */
 export const isQuick = (text: string): boolean => text.length <= 200 && text.split('\n').length <= 3 && !WORK.test(text) && !POINTS_AT_CODE.test(text)
 
+const GREETING = /^(?:(?:hi+|hello|hey+|yo|hola|namaste|good (?:morning|afternoon|evening|night)|thanks?(?: you)?(?: so much| a lot)?|thx|bye|goodbye|see you|how are you(?: doing)?(?: today)?|how's it going|what's up|sup|who are you|what can you do|there|bro|man|gemini|claude|grok)[\s,.!?]*)+$/i
+
+/**
+ * Whether a message is only a greeting or thanks, so there is nothing in the project to look at. Words such as
+ * "ok" and "yes" are left out on purpose: they often mean "go ahead".
+ */
+export const isGreeting = (text: string): boolean => text.length <= 80 && GREETING.test(text.trim().replaceAll('’', "'"))
+
 /** One model to try, and how hard it should think. Null leaves that to the service. */
 export interface Choice {
   model: string

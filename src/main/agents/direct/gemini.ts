@@ -56,7 +56,8 @@ class GeminiWire extends History<Content> implements Wire {
       body: JSON.stringify({
         ...(this.options.effort ? { generationConfig: { thinkingConfig: { thinkingLevel: this.options.effort.toUpperCase() } } } : {}),
         systemInstruction: { parts: [{ text: this.options.system }] }, contents,
-        tools: [{ functionDeclarations: this.options.tools.map((t) => ({ name: t.name, description: t.description, parametersJsonSchema: t.schema })) }]
+        tools: [{ functionDeclarations: this.options.tools.map((t) => ({ name: t.name, description: t.description, parametersJsonSchema: t.schema })) }],
+        ...(this.options.greeting && retry ? { toolConfig: { functionCallingConfig: { mode: 'NONE' } } } : {})
       })
     }, 'Google', ask)
     const parts: Part[] = []
@@ -79,8 +80,8 @@ class GeminiWire extends History<Content> implements Wire {
         if (part.functionCall) calls.push({ id: part.functionCall.id ?? `local:${crypto.randomUUID()}`, name: part.functionCall.name, input: part.functionCall.args ?? {} })
       }
     }
-    // The model sometimes garbles a tool call; asking again normally works.
-    if (finish === 'MALFORMED_FUNCTION_CALL' && retry) return this.reply(ask, false)
+    // The model sometimes garbles a tool call, or tries one when none was offered; asking again normally works.
+    if ((finish === 'MALFORMED_FUNCTION_CALL' || finish === 'UNEXPECTED_TOOL_CALL') && retry) return this.reply(ask, false)
     const stop: Reply['stop'] = finish === 'MAX_TOKENS' ? 'length' : finish === 'STOP' ? (calls.length ? 'tools' : 'end') : 'refused'
     // A reply that was cut off may hold half a call, so it is not kept.
     if (parts.length && (stop === 'tools' || stop === 'end')) this.history.push({ role: 'model', parts })

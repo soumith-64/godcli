@@ -1,6 +1,6 @@
 # Roadmap
 
-"Done" means built and covered by an automated run on Linux with scripted models. On macOS the tests pass and the app installs and starts, but nobody has clicked through it there yet. It has not been run on Windows, or with a real account or key.
+"Done" means built and covered by an automated run on Linux with scripted models. On macOS the tests pass and the app installs and starts, but nobody has clicked through it there yet. With a real key, only one short message to Gemini has been answered. It has not been run on Windows.
 
 ## Phase 1: working application. Done
 Launch, onboarding, project folders, file tree, editor, terminal, Claude Code, activity, approvals, change review and undo, history that survives a restart.
@@ -13,7 +13,8 @@ Launch, onboarding, project folders, file tree, editor, terminal, Claude Code, a
 - [x] A guard for Google's free limit, with warnings at 50, 85 and 90%
 - [x] Optional takeover by another agent at a usage limit
 - [ ] Antigravity: adapter written, never run against the real program
-- [ ] A real account, key or local model with any provider (a Google key connects and lists its models; no answer seen yet)
+- [x] A real answer: Gemini 3.5 Flash Lite with a free Google key, on a Mac, first word after 2.2 s
+- [ ] A real coding task, and a real account, key or local model with any other provider
 
 ## Phase 3: shared memory and handover. Built
 - [x] Per-project memory, search, import and export, sharing choice per agent, editable handover
