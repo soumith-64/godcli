@@ -146,6 +146,7 @@ class CodexSession implements AgentSession {
 
   private notification(method: string, params: Record<string, unknown>): void {
     if (params.threadId !== undefined && this.providerSessionId && params.threadId !== this.providerSessionId) return
+    this.host.emit({ type: 'alive' })
     switch (method) {
       case 'turn/started':
         this.turnId = (params.turn as { id: string }).id
@@ -198,7 +199,7 @@ class CodexSession implements AgentSession {
       }
       case 'error': {
         const { error, willRetry } = params as unknown as { error: TurnError; willRetry: boolean }
-        if (willRetry) this.host.emit({ type: 'notice', level: 'warn', text: `Codex is retrying: ${error.message}` })
+        if (willRetry) this.host.log(`Codex is trying again: ${error.message}`)
         else this.lastError = error.message
         break
       }

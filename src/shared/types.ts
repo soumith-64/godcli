@@ -1,3 +1,5 @@
+import type { ProblemKind } from './problems'
+
 export type ThemeId = 'claude' | 'codex' | 'gemini' | 'copilot' | 'ollama' | 'neurodesk'
 
 /** Built-in agents have fixed ids; user-defined ACP agents use `custom:<slug>`. */
@@ -135,6 +137,11 @@ export interface ActivityDetail {
   freeLimitOver?: boolean
   files?: string[]
   text?: string
+  /** What kind of problem stopped the agent, and the agent that carried on instead. */
+  problem?: ProblemKind
+  handedTo?: string
+  /** The shared notes this step gave to an agent or wrote down, and which agent had learned them. */
+  notes?: { title: string; from: string | null }[]
   /** What an edit writes: the whole file, or only the changed lines, marked + and -. */
   change?: { text: string; whole: boolean }
 }
@@ -255,6 +262,59 @@ export interface Role {
   instructions: string
   /** Starts the conversation in read-only mode. */
   readOnly: boolean
+}
+
+/** Markdown rules for members of a team. */
+export interface RuleSet {
+  id: string
+  name: string
+  text: string
+}
+export interface OrchestraMember {
+  id: string
+  name: string
+  part: 'lead' | 'worker' | 'reviewer'
+  /** Null shares the connected agents out. */
+  agentId: AgentId | null
+  model: string | null
+  instructions: string
+  /** Rule sets for this member only. */
+  rules: string[]
+}
+export interface OrchestraTeam {
+  id: string
+  name: string
+  description: string
+  /** Rule sets for everyone. */
+  rules: string[]
+  members: OrchestraMember[]
+}
+export interface OrchestraStep {
+  id: string
+  memberId: string
+  kind: 'plan' | 'work' | 'review' | 'fix'
+  title: string
+  instructions: string
+  status: 'waiting' | 'running' | 'done' | 'failed'
+  /** The agent that really did it, which differs from the member's own when another had to take over. */
+  agentId: AgentId | null
+  startedAt: number | null
+  endedAt: number | null
+}
+export interface OrchestraRun {
+  id: string
+  projectId: string
+  conversationId: string
+  task: string
+  team: OrchestraTeam
+  /** One for each member, in the same order. */
+  cast: { agentId: AgentId; model: string | null }[]
+  steps: OrchestraStep[]
+  status: 'running' | 'done' | 'failed' | 'stopped'
+  /** What the person has to know when it did not finish. */
+  note: string | null
+  startedAt: number
+  endedAt: number | null
 }
 
 /** A Model Context Protocol server, offered to every agent. Secret values live in the credential store. */
@@ -497,8 +557,14 @@ export interface Settings {
   customAgents: CustomAgent[]
   customProviders: CustomProvider[]
   executableOverrides: Record<string, string>
-  /** Takes over, with a handover, when another agent reports a usage limit. Off when null. */
-  limitFallback: AgentId | null
+  /** Takes over, with a handover, when another agent is at its limit, busy, slow or stuck: one agent, any that is connected, or none. */
+  limitFallback: AgentId | 'auto' | null
+  /** Whether an agent that sends nothing for `slowAfter` seconds counts as stuck. */
+  switchWhenSlow: boolean
+  slowAfter: number
+  /** The person's own teams and rules, and their versions of the ready-made ones. */
+  teams: OrchestraTeam[]
+  ruleSets: RuleSet[]
   /** Let another model of the same company answer when the chosen one is busy. */
   switchWhenBusy: boolean
   /** Agents the person disconnected, which are not connected again by themselves. */
@@ -571,7 +637,11 @@ export const DEFAULT_SETTINGS: Settings = {
   customAgents: [],
   customProviders: [],
   executableOverrides: {},
-  limitFallback: null,
+  limitFallback: 'auto',
+  switchWhenSlow: true,
+  slowAfter: 90,
+  teams: [],
+  ruleSets: [],
   switchWhenBusy: true,
   disconnected: [],
   // Read in AI Studio for one free project in October 2026. Google may give another project other numbers.
@@ -650,6 +720,11 @@ export interface PushEvents {
   'approval:request': ApprovalRequest
   'approval:resolved': { id: string }
   'agents:updated': AgentInfo[]
+  'orchestra:run': OrchestraRun
+  /** The conversation the activity window should show. */
+  'activity:target': { conversationId: string }
+  /** The person chose a file in the activity window. */
+  'files:show': { path: string }
   'files:changed': { projectId: string; paths: string[] }
   'speech:status': SpeechStatus
   'local:pulls': Pull[]

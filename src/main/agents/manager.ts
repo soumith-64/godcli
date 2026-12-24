@@ -7,6 +7,8 @@ import type {
   ActivityEvent, AgentInfo, ApplyResult, ApprovalDecision, ApprovalRequest, Attachment, Conversation, CopyChange, DiffContent, FileChange, Handover, McpServer, Memory,
   Message, PendingAttachment, PushEvent, PushEvents, Role, RunningProcess, Settings
 } from '@shared/types'
+import { readyAgents } from '@shared/orchestra'
+import { isHiccup, problem, type ProblemKind } from '@shared/problems'
 import { CONTINUE_PROMPT } from '@shared/types'
 import type { LocalState } from '@shared/types'
 import type { Store } from '../db/store'
@@ -30,7 +32,7 @@ import { directAdapters, ollamaProgram, type Kept } from './direct'
 import { McpTools } from './direct/mcp'
 import { FreeQuota } from './direct/quota'
 import { isBrief, isGreeting, isQuick } from './direct/route'
-import type { AdapterContext, AgentAdapter, AgentEvent, AgentSession, ApprovalAsk, McpLaunch, SessionHost, TurnOutcome } from './types'
+import type { AdapterContext, AgentAdapter, AgentEvent, AgentSession, ApprovalAsk, McpLaunch, PromptInput, SessionHost, TurnOutcome } from './types'
 
 export type Push = <E extends PushEvent>(event: E, payload: PushEvents[E]) => void
 
@@ -58,9 +60,31 @@ interface Turn {
   cancelled: boolean
   /** The project as it was before the turn. Every change waits for it. */
   before: Promise<string | null>
+  /** When the agent last sent anything, and whether it was stopped for sending nothing. */
+  heard: number
+  slow: boolean
+}
+export interface SendOptions {
+  /** Set on the message that asks another agent to carry on, so that two stuck agents cannot pass it back and forth. */
+  takingOver?: boolean
+  /** Takes the place of the conversation's own role. */
+  role?: Role
+  /** What the shared memory calls this work, when that is not the message itself. */
+  about?: string
+}
+export interface TurnResult {
+  status: TurnOutcome['status']
+  /** The closing answer, after the last step. */
+  answer: string
+  error: string | null
 }
 
 const ALL_COMMANDS = 'command:every'
+const RETRY_PROMPT = 'A technical fault interrupted you. Carry on with the last request from where you stopped, and do not repeat finished work.'
+/** How long an agent that failed is not chosen to take over from another. */
+const REST = 10 * 60_000
+/** A model on this computer may need minutes to load. */
+const LOCAL_PATIENCE = 4
 
 export class AgentManager {
   private adapters = new Map<string, AgentAdapter>()
@@ -69,6 +93,8 @@ export class AgentManager {
   private readonly turns = new Map<string, Turn>()
   private readonly approvals = new Map<string, { request: ApprovalRequest; resolve: (d: ApprovalDecision) => void }>()
   private closing = false
+  /** Agents that just failed, and until when they are not chosen to take over. */
+  private readonly failing = new Map<string, number>()
   private memoryWarned = false
   private readonly resting = new Map<string, number>()
   private readonly googleQuota: FreeQuota
@@ -225,7 +251,7 @@ export class AgentManager {
       log.info(id, `Connected, ${probe.models?.length ?? 0} models reported`)
     } catch (error) {
       log.error(id, error)
-      this.patchInfo(id, { connected: false, error: redact((error as Error).message) })
+      this.patchInfo(id, { connected: false, error: problem(redact((error as Error).message), adapter.name).text })
     }
     return this.list()
   }
@@ -316,7 +342,7 @@ export class AgentManager {
     return [...this.turns.keys()]
   }
 
-  async send(conversationId: string, text: string, pending: PendingAttachment[], takingOver = false): Promise<void> {
+  async send(conversationId: string, text: string, pending: PendingAttachment[], options: SendOptions = {}): Promise<TurnResult> {
     if (this.turns.has(conversationId)) throw new Error('The agent is still working on the previous message')
     if (this.copying.has(conversationId)) throw new Error('The separate copy is still being prepared')
     let conversation = this.store.conversation(conversationId)
@@ -326,12 +352,12 @@ export class AgentManager {
     const settings = this.store.settings()
     const root = conversation.workspace ?? project.path
     if (!existsSync(root)) throw new Error('The separate copy this conversation works in is missing. Start a new conversation.')
-    const role = settings.roles.find((r) => r.id === conversation.role) ?? null
+    const role = options.role ?? settings.roles.find((r) => r.id === conversation.role) ?? null
 
     const turnId = randomUUID()
     const now = Date.now()
     const turn: Turn = {
-      id: turnId, conversation: underRole(conversation, role), root, events: new Map(), startedAt: now, saveTimer: null, answerFrom: 0, cancelled: false, outputTimers: new Set(), before: Promise.resolve(null),
+      id: turnId, conversation: underRole(conversation, role), root, events: new Map(), startedAt: now, saveTimer: null, answerFrom: 0, cancelled: false, outputTimers: new Set(), before: Promise.resolve(null), heard: now, slow: false,
       message: { id: randomUUID(), conversationId, turnId, role: 'assistant', agentId: adapter.id, content: '', status: 'streaming', createdAt: now + 1, attachments: [] }
     }
     // Reserved before the first await so a second click cannot start a second turn.
@@ -339,6 +365,7 @@ export class AgentManager {
     this.push('turn:state', { conversationId, running: true, startedAt: now })
     let outcome: TurnOutcome = { status: 'error', error: 'The turn did not finish' }
     let memoryIds: string[] = []
+    let next: AgentInfo | null = null
     try {
       const { attachments, images, documents } = await this.storeAttachments(pending)
       const user: Message = { id: randomUUID(), conversationId, turnId, role: 'user', agentId: adapter.id, content: text, status: 'complete', createdAt: now, attachments }
@@ -362,7 +389,7 @@ export class AgentManager {
         const { memories, guide } = greeting || settings.memoryBlockedAgents.includes(adapter.id) ? { memories: [], guide: '' } : await this.recall(turn, text, known?.sentMemories ?? [], settings)
         memoryIds = [...memories.map((m) => m.id), ...(guide ? [INTRODUCED] : [])]
         if (memories.length > 0) {
-          this.event(turn, { kind: 'memory', title: `Shared ${memories.length} ${memories.length === 1 ? 'memory' : 'memories'} with ${adapter.name}`, status: 'done', endedAt: Date.now(), detail: { text: memories.map((m) => m.title).join('\n') } })
+          this.event(turn, { kind: 'memory', title: `Shared ${memories.length} ${memories.length === 1 ? 'memory' : 'memories'} with ${adapter.name}`, status: 'done', endedAt: Date.now(), detail: { text: memories.map((m) => m.title).join('\n'), notes: memories.map((m) => ({ title: m.title, from: m.agentId })) } })
         }
         const handover = this.store.pendingHandover(conversationId)
         const live = this.live.get(conversationId)
@@ -371,9 +398,10 @@ export class AgentManager {
         const prompt = [roleNote, handover, memoryBlock(memories, guide), text, ...documents].filter(Boolean).join('\n\n')
         if (live) live.role = roleText
         const plain = !role && !handover && images.length === 0 && documents.length === 0
-        outcome = await session.send({ text: prompt, images, quick: plain && isQuick(text), brief: plain && isBrief(text), greeting: plain && greeting })
-        if (session.providerSessionId && outcome.status !== 'error') {
-          this.store.saveSession(conversationId, adapter.id, session.providerSessionId, [...(known?.sentMemories ?? []), ...memoryIds])
+        outcome = await this.ask(turn, session, adapter, root, settings, { text: prompt, images, quick: plain && isQuick(text), brief: plain && isBrief(text), greeting: plain && greeting })
+        const used = this.live.get(conversationId)?.session ?? session
+        if (used.providerSessionId && outcome.status !== 'error') {
+          this.store.saveSession(conversationId, adapter.id, used.providerSessionId, [...(known?.sentMemories ?? []), ...memoryIds])
           if (handover) this.store.setPendingHandover(conversationId, null)
         }
         if (outcome.status === 'complete') this.patchInfo(adapter.id, { connected: true, auth: 'signed-in', error: null })
@@ -381,25 +409,92 @@ export class AgentManager {
     } catch (error) {
       outcome = turn.cancelled ? { status: 'cancelled' } : { status: 'error', error: (error as Error).message }
     } finally {
-      await this.finishTurn(turn, adapter, text, outcome, await turn.before, settings)
+      next = turn.cancelled || options.takingOver ? null : this.stand(adapter, outcome, settings)
+      await this.finishTurn(turn, adapter, options.about ?? text, outcome, await turn.before, settings, next)
     }
-    // One takeover for each request, so two limited agents cannot pass it back and forth.
-    if ((outcome.limit || outcome.busy) && !turn.cancelled && !takingOver) await this.takeOver(conversationId, adapter, settings.limitFallback, outcome.limit ? 'reached a usage limit' : 'is too busy')
+    if (!next) return { status: outcome.status, answer: turn.message.content.slice(turn.answerFrom).trim(), error: outcome.status === 'error' ? problem(outcome.error ?? '', adapter.name).text : null }
+    const local = next.id === 'ollama' ? 'It runs on this computer.' : `Your request and a summary of the work go to ${next.provider}.`
+    this.push('notice', { level: 'info', text: `${adapter.name} ${whyNot(outcome)}, so ${next.name} is carrying on. ${local} You can turn this off in Settings, under Agents.` })
+    this.switchAgent(conversationId, next.id, this.handover(conversationId).text)
+    return this.send(conversationId, CONTINUE_PROMPT, [], { ...options, takingOver: true })
   }
 
-  private async takeOver(conversationId: string, from: AgentAdapter, to: string | null, why: string): Promise<void> {
-    if (!to || to === from.id || !this.adapters.has(to)) return
-    const info = this.list().find((a) => a.id === to)!
-    if (!info.installed || info.auth === 'signed-out') {
-      this.push('notice', { level: 'warn', text: `${from.name} ${why}, and ${info.name} is not ready to take over.` })
-      return
+  /** Asks the agent, and once more when a passing fault got in the way. Nobody has to see a fault that a second try mends. */
+  private async ask(turn: Turn, session: AgentSession, adapter: AgentAdapter, root: string, settings: Settings, input: PromptInput): Promise<TurnOutcome> {
+    const { id } = turn.conversation
+    const attempt = async (on: AgentSession, prompt: PromptInput): Promise<TurnOutcome> => {
+      const stop = this.watch(turn, on, adapter, settings)
+      try {
+        return await on.send(prompt)
+      } catch (error) {
+        return { status: 'error', error: (error as Error).message }
+      } finally {
+        stop()
+      }
     }
-    this.push('notice', { level: 'info', text: `${from.name} ${why}. ${info.name} is carrying on.` })
-    this.switchAgent(conversationId, to, this.handover(conversationId).text)
-    await this.send(conversationId, CONTINUE_PROMPT, [], true)
+    const stuck = (outcome: TurnOutcome): TurnOutcome => (turn.slow ? { status: 'error', error: `${adapter.name} sent nothing for ${settings.slowAfter * (adapter.id === 'ollama' ? LOCAL_PATIENCE : 1)} seconds, so it was stopped. Send your message again, or use another agent.`, slow: true } : outcome)
+    const first = stuck(await attempt(session, input))
+    if (first.status !== 'error' || first.slow || first.limit || first.busy || turn.cancelled || !isHiccup(problem(first.error ?? '', adapter.name).kind)) return first
+    log.info(adapter.id, `Trying once more after: ${redact(first.error ?? '')}`)
+    this.push('turn:waiting', { conversationId: id, text: 'Trying again' })
+    const begun = turn.message.content !== '' || [...turn.events.values()].some((e) => !['prompt', 'memory'].includes(e.kind))
+    await new Promise((r) => setTimeout(r, 700))
+    if (turn.cancelled) return { status: 'cancelled' }
+    // The same session still knows the request, so a short reminder is enough.
+    const kept = this.live.get(id)?.session
+    const light = { ...input, images: [], quick: false, brief: false, greeting: false }
+    if (kept) return stuck(await attempt(kept, { ...light, text: RETRY_PROMPT }))
+    try {
+      const fresh = await this.ensureSession(turn.conversation, root, adapter, settings)
+      return stuck(await attempt(fresh, begun ? { ...light, text: [this.handover(id).text, RETRY_PROMPT].filter(Boolean).join('\n\n') } : input))
+    } catch (error) {
+      return { status: 'error', error: (error as Error).message }
+    }
+  }
+  /** Stops an agent that sends nothing for too long. A running step or a question to the person is not silence. */
+  private watch(turn: Turn, session: AgentSession, adapter: AgentAdapter, settings: Settings): () => void {
+    turn.heard = Date.now()
+    const { id } = turn.conversation
+    const limit = settings.slowAfter * 1000 * (adapter.id === 'ollama' ? LOCAL_PATIENCE : 1)
+    const timer = setInterval(() => {
+      if ([...turn.events.values()].some((e) => e.status === 'running' || e.status === 'waiting')) turn.heard = Date.now()
+      const silent = Date.now() - turn.heard
+      if (silent < limit || turn.cancelled || turn.slow) return
+      // Without another agent to turn to, waiting is better than giving up.
+      if (!settings.switchWhenSlow || !this.other(adapter.id, settings)) {
+        this.push('turn:waiting', { conversationId: id, text: `Nothing from ${adapter.name} for ${Math.round(silent / 1000)} s` })
+        return
+      }
+      turn.slow = true
+      log.info(adapter.id, `Stopped after ${silent} ms without a sign of life`)
+      const end = (): void => {
+        session.close()
+        if (this.live.get(id)?.session === session) this.live.delete(id)
+      }
+      const force = setTimeout(end, 4000)
+      void session.interrupt().catch(end).finally(() => clearTimeout(force))
+    }, Math.min(2000, limit / 4))
+    return () => clearInterval(timer)
+  }
+  /** The agent that would take over from this one, if the person allows it and one is ready. */
+  private other(from: string, settings: Settings): AgentInfo | null {
+    const choice = settings.limitFallback
+    if (!choice) return null
+    const rested = (a: AgentInfo): boolean => (this.failing.get(a.id) ?? 0) < Date.now()
+    if (choice !== 'auto') return this.list().find((a) => a.id === choice && a.id !== from && a.installed && a.auth !== 'signed-out') ?? null
+    return readyAgents(this.list()).find((a) => a.id !== from && a.connected && rested(a)) ?? null
+  }
+  private stand(from: AgentAdapter, outcome: TurnOutcome, settings: Settings): AgentInfo | null {
+    if (outcome.status !== 'error') {
+      this.failing.delete(from.id)
+      return null
+    }
+    this.failing.set(from.id, Date.now() + REST)
+    const { kind } = problem(outcome.error ?? '', from.name)
+    return outcome.limit || outcome.busy || outcome.slow || kind === 'account' || isHiccup(kind) ? this.other(from.id, settings) : null
   }
 
-  private async finishTurn(turn: Turn, adapter: AgentAdapter, prompt: string, outcome: TurnOutcome, before: string | null, settings: Settings): Promise<void> {
+  private async finishTurn(turn: Turn, adapter: AgentAdapter, prompt: string, outcome: TurnOutcome, before: string | null, settings: Settings, next: AgentInfo | null): Promise<void> {
     const conversationId = turn.conversation.id
     if (turn.saveTimer) clearTimeout(turn.saveTimer)
     this.dropApprovals(conversationId)
@@ -412,7 +507,7 @@ export class AgentManager {
       if (outcome.status === 'error') {
         const error = redact(outcome.error ?? 'Unknown error')
         log.error(adapter.id, error)
-        this.event(turn, { kind: 'error', title: outcome.freeLimitOver ? 'Today\'s free limit is over' : outcome.limit ? `${adapter.name} reached a usage limit` : `${adapter.name} stopped with an error`, status: 'failed', endedAt: now, detail: { output: error, ...(outcome.freeLimitOver ? { freeLimitOver: true } : {}) } })
+        this.event(turn, { kind: 'error', title: outcome.freeLimitOver ? 'Today\'s free limit is over' : outcome.limit ? `${adapter.name} reached a usage limit` : outcome.slow ? `${adapter.name} took too long` : outcome.busy ? `${adapter.name} is too busy` : `${adapter.name} stopped with an error`, status: 'failed', endedAt: now, detail: { ...found(error, adapter.name), output: error, ...(outcome.freeLimitOver ? { freeLimitOver: true } : {}), ...(next ? { handedTo: next.name } : {}) } })
       }
       const answer = turn.message.content.slice(turn.answerFrom).trim()
       turn.message = { ...turn.message, content: turn.message.content.trim(), status: outcome.status }
@@ -484,7 +579,7 @@ export class AgentManager {
       const [same] = similarMemories(this.memory.list(projectId).filter((m) => m.source === source && m.category === memory.category), memory, 0.8)
       if (same) this.memory.update(projectId, same.id, memory)
       else this.memory.create(projectId, memory, source, agentId, id)
-      this.event(turn, { kind: 'memory', title: `${same ? 'Updated memory' : 'Remembered'}: ${memory.title}`, status: 'done', endedAt: Date.now(), detail: { text: memory.content } })
+      this.event(turn, { kind: 'memory', title: `${same ? 'Updated memory' : 'Remembered'}: ${memory.title}`, status: 'done', endedAt: Date.now(), detail: { text: memory.content, notes: [{ title: memory.title, from: agentId }] } })
     }
   }
 
@@ -553,6 +648,7 @@ export class AgentManager {
 
   private handle(turn: Turn, event: AgentEvent): void {
     const conversationId = turn.conversation.id
+    turn.heard = Date.now()
     switch (event.type) {
       case 'text':
         // Paragraph breaks between message blocks are only useful after some text.
@@ -802,7 +898,7 @@ export class AgentManager {
       this.push('turn:changes', { conversationId, changes: this.store.changes(conversationId) })
       this.push('files:changed', { projectId: project.id, paths: result.files })
       const messages = this.store.messages(conversationId, null, 200)
-      const record: Turn = { id: turnId, conversation, root: project.path, events: new Map(), startedAt: now, saveTimer: null, answerFrom: 0, cancelled: false, outputTimers: new Set(), before: Promise.resolve(null), message: messages.at(-1)! }
+      const record: Turn = { id: turnId, conversation, root: project.path, events: new Map(), startedAt: now, saveTimer: null, answerFrom: 0, cancelled: false, outputTimers: new Set(), before: Promise.resolve(null), heard: now, slow: false, message: messages.at(-1)! }
       this.event(record, { kind: 'edit', title: `Applied ${changes.length} ${changes.length === 1 ? 'file' : 'files'} from a separate copy`, status: 'done', endedAt: Date.now(), detail: { files: result.files } })
       const ask = messages.findLast((m) => m.role === 'user')
       if (ask && this.store.settings().automaticMemory) {
@@ -903,6 +999,11 @@ export class AgentManager {
   }
 }
 
+const found = (error: string, who: string): { text: string; problem: ProblemKind } => {
+  const { kind, text } = problem(error, who)
+  return { text, problem: kind }
+}
+const whyNot = (o: TurnOutcome): string => (o.limit ? 'reached a usage limit' : o.slow ? 'took too long' : o.busy ? 'is too busy' : 'ran into a problem')
 const secretName = (serverId: string, name: string): string => `mcp:${serverId}:${name}`
 const underRole = (conversation: Conversation, role: Role | null): Conversation => (role?.readOnly ? { ...conversation, permission: 'read-only' } : conversation)
 

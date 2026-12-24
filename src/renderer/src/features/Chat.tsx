@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowRight, ExternalLink, FilePen, FileText, ListPlus, Undo2 } from 'lucide-react'
+import { ArrowDown, ArrowRight, ExternalLink, FilePen, FileText, ListPlus, RefreshCcwDot, Undo2 } from 'lucide-react'
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { ActivityEvent, FileChange, Message } from '@shared/types'
 import { api, errorText } from '@/lib/api'
@@ -12,7 +12,9 @@ import { CopyBar } from '@/components/CopyBar'
 import { Flurry } from '@/components/Flurry'
 import { Markdown } from '@/components/Markdown'
 import { AgentGlyph, FileGlyph } from '@/components/marks'
+import { Notes } from '@/components/Notes'
 import { Steps, useClock } from '@/components/Steps'
+import { WatchWindow } from '@/components/WatchWindow'
 import { Button, Dialog, IconButton } from '@/components/ui'
 import { useRevert } from './changes'
 
@@ -121,16 +123,20 @@ const Entry = memo(function Entry({ message: m, events, changes }: { message: Me
     <article className="mb-6 [content-visibility:auto] [contain-intrinsic-size:auto_160px]">
       <div className="mb-2 flex items-center gap-2 text-text-2"><AgentGlyph id={m.agentId!} size={20} /><span className="font-medium text-text">{agent}</span>{m.model && !running && <span className="text-xs text-text-3">{m.model}{m.firstWordMs != null && <span title="Time until the first word">, {(m.firstWordMs / 1000).toFixed(1)} s</span>}</span>}{running && <Working message={m} events={events} />}</div>
       <Steps events={events} running={running} />
-      {events.some(isLiveStep) && <Watch conversationId={m.conversationId} running={running} />}
+      {(running || events.some(isLiveStep)) && <Watch conversationId={m.conversationId} running={running} steps={events.some(isLiveStep)} />}
       {m.content && <Markdown text={m.content} />}
-      {error && (
+      {error?.detail.handedTo && <p className="mt-2 flex items-center gap-1.5 text-text-3"><RefreshCcwDot size={13} />{error.title}, so {error.detail.handedTo} carried on.</p>}
+      {error && !error.detail.handedTo && (
         <div role="alert" className="mt-3 rounded-lg border border-danger/40 bg-danger/8 p-3">
           <p className="font-medium">{error.title}</p>
-          <p className="selectable mt-0.5 [overflow-wrap:anywhere] whitespace-pre-wrap text-text-2">{error.detail.output}</p>
+          <p className="selectable mt-0.5 [overflow-wrap:anywhere] whitespace-pre-wrap text-text-2">{error.detail.text ?? error.detail.output}</p>
+          {(error.detail.problem === 'key' || error.detail.problem === 'signin') && <Button className="mt-3" onClick={() => useApp.getState().openPage('agents')}>Open Agents<ArrowRight size={14} /></Button>}
+          {error.detail.output && error.detail.text && error.detail.output !== error.detail.text && <details className="mt-2 text-xs text-text-3"><summary className="cursor-pointer hover:text-text">Technical details</summary><p className="selectable mt-1 font-mono [overflow-wrap:anywhere] whitespace-pre-wrap">{error.detail.output}</p></details>}
           {error.detail.freeLimitOver && <FreeLimitOver conversationId={m.conversationId} />}
         </div>
       )}
       {m.status === 'cancelled' && <p className="mt-2 text-text-3">Stopped before it finished.</p>}
+      {!running && <Notes events={events} agentId={m.agentId!} />}
       {m.status === 'complete' && <AddTasks text={m.content} />}
       {changes.length > 0 && <Changes changes={changes} />}
     </article>
@@ -189,10 +195,14 @@ function Working({ message: m, events }: { message: Message; events: ActivityEve
 }
 
 /** Opens the agent's files and commands beside the conversation. */
-function Watch({ conversationId, running }: { conversationId: string; running: boolean }) {
+function Watch({ conversationId, running, steps }: { conversationId: string; running: boolean; steps: boolean }) {
   const open = useApp((s) => s.splitTab === `live:${conversationId}`)
-  if (open) return null
-  return <Button size="sm" className="mb-3" onClick={() => showLive(conversationId)}><FilePen size={13} />{running ? 'Watch files and commands' : 'Show files and commands'}</Button>
+  return (
+    <div className="mb-3 flex flex-wrap gap-2 empty:hidden">
+      {steps && !open && <Button size="sm" onClick={() => showLive(conversationId)}><FilePen size={13} />{running ? 'Watch files and commands' : 'Show files and commands'}</Button>}
+      {running && <WatchWindow conversationId={conversationId} />}
+    </div>
+  )
 }
 
 function AttachedDocument({ id, name }: { id: string; name: string }) {

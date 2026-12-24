@@ -1,14 +1,32 @@
-import { ArrowRight, Folder, FolderOpen, FolderPlus, Plus, X } from 'lucide-react'
-import { useState } from 'react'
+import { ArrowRight, Brain, Folder, FolderOpen, FolderPlus, Plus, X } from 'lucide-react'
+import { useEffect, useState } from 'react'
 import { api, errorText } from '@/lib/api'
 import { ago } from '@/lib/utils'
 import { useApp } from '@/state/app'
 import { NewProjectDialog } from '@/components/TitleBar'
 import { AgentGlyph, Logo, missingText, StateDot } from '@/components/marks'
+import { useMemoryFlow } from '@/components/MemoryFlow'
 import { Button, useConfirm } from '@/components/ui'
 
 /** Shown while nothing is set up: the shortest ways in. */
 const STARTERS = ['gemini-api', 'claude', 'codex', 'ollama']
+
+function SharedMemory({ projectId }: { projectId: string }) {
+  const [count, setCount] = useState<number | null>(null)
+  const { exchanges } = useMemoryFlow(projectId)
+  const agents = useApp((s) => s.agents)
+  useEffect(() => { void api('memory:list', projectId, '', false).then((all) => setCount(all.length)).catch(() => {}) }, [projectId])
+  if (count === null) return null
+  const name = (id: string | null): string => agents.find((a) => a.id === id)?.name ?? 'you'
+  const last = exchanges[0]
+  return (
+    <button type="button" onClick={() => useApp.getState().openPage('memory')} className="group mt-6 flex w-full items-center gap-3.5 rounded-xl border border-primary/35 bg-primary/8 px-4 py-3 text-left hover:bg-primary/14">
+      <Brain size={22} className="shrink-0 text-accent-text" />
+      <span className="min-w-0 flex-1"><span className="block font-semibold">Shared memory: {count === 0 ? 'ready' : `${count} ${count === 1 ? 'note' : 'notes'} every agent knows`}</span><span className="block truncate text-text-2">{last ? `Last passed on: ${name(last.to)} used “${last.note.title}”, from ${name(last.note.from)}` : 'What one agent learns here, the next one knows without being told.'}</span></span>
+      <ArrowRight size={15} className="shrink-0 text-text-3 transition-transform group-hover:translate-x-0.5" />
+    </button>
+  )
+}
 
 export default function Home() {
   const { project, projects, conversations, agents, git, settings } = useApp()
@@ -47,7 +65,8 @@ export default function Home() {
           <div className="mt-6 flex gap-2"><Button variant="primary" className="h-9 px-4" onClick={() => void pickProject()}><FolderOpen size={15} />Open folder…</Button><Button className="h-9 px-4" onClick={() => setCreating(true)}><FolderPlus size={15} />New project…</Button></div>
         )}
 
-        <div className="mt-10 grid gap-10 sm:grid-cols-[1fr_250px]">
+        {project && <SharedMemory projectId={project.id} />}
+        <div className="mt-8 grid gap-10 sm:grid-cols-[1fr_250px]">
           <div className="min-w-0 space-y-8">
             {project && (
               <section>

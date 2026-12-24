@@ -132,5 +132,12 @@ export const MIGRATIONS: string[] = [
   `
   -- The 'full' permission is stored as 'automatic' with this set, because the older check on that column cannot change.
   ALTER TABLE conversations ADD COLUMN run_all INTEGER NOT NULL DEFAULT 0;
+  `,
+  `
+  CREATE TABLE orchestra_runs (
+    id TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE, started_at INTEGER NOT NULL, data TEXT NOT NULL
+  ) STRICT;
+  CREATE INDEX orchestra_runs_by_project ON orchestra_runs(project_id, started_at);
   `
 ]

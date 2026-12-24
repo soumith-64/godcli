@@ -5,6 +5,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { isLocalUrl } from '@shared/preview'
 import type { PushEvent, PushEvents } from '@shared/types'
 import { AgentManager } from './agents/manager'
+import { Orchestra } from './agents/orchestra'
 import { openDatabase } from './db/database'
 import { Store } from './db/store'
 import { registerIpc } from './ipc'
@@ -38,9 +39,55 @@ const CSP = [
 ].join('; ')
 
 let window: BrowserWindow | null = null
+let activityWindow: BrowserWindow | null = null
 const push = <E extends PushEvent>(event: E, payload: PushEvents[E]): void => {
-  if (window && !window.isDestroyed()) window.webContents.send(event, payload)
+  for (const w of [window, activityWindow]) if (w && !w.isDestroyed()) w.webContents.send(event, payload)
 }
+/** What every window of the app must hold to, whichever page it shows. */
+const PREFERENCES = { preload: join(here, '../preload/index.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false, webviewTag: false, spellcheck: true } as const
+function guard(w: BrowserWindow, zoom: () => number): void {
+  w.once('ready-to-show', () => w.show())
+  w.webContents.on('did-finish-load', () => w.webContents.setZoomFactor(zoom()))
+  w.webContents.setWindowOpenHandler(({ url }) => {
+    if (/^https:\/\//i.test(url)) void shell.openExternal(url)
+    return { action: 'deny' }
+  })
+  w.webContents.on('will-navigate', (event, url) => { if (!isTrustedUrl(url)) event.preventDefault() })
+  w.webContents.on('will-attach-webview', (event) => event.preventDefault())
+  w.webContents.on('render-process-gone', (_e, details) => {
+    log.error('window', `The window stopped (${details.reason})`)
+    if (details.reason !== 'clean-exit' && !w.isDestroyed()) w.reload()
+  })
+}
+const pageUrl = (query = ''): string => `${devUrl ? `${devUrl}/index.html` : 'app://neurodesk/index.html'}${query}`
+
+/** The window that shows only what an agent is doing. */
+const activity = (zoom: () => number) => ({
+  open(conversationId: string): void {
+    if (activityWindow) {
+      if (activityWindow.isMinimized()) activityWindow.restore()
+      activityWindow.focus()
+      push('activity:target', { conversationId })
+      return
+    }
+    const w = new BrowserWindow({ width: 760, height: 780, minWidth: 420, minHeight: 360, show: false, backgroundColor: '#0c0c11', title: 'Agent activity', autoHideMenuBar: true, webPreferences: PREFERENCES })
+    activityWindow = w
+    guard(w, zoom)
+    w.on('page-title-updated', (event) => event.preventDefault())
+    w.on('closed', () => (activityWindow = null))
+    void w.loadURL(pageUrl(`?activity=${encodeURIComponent(conversationId)}`))
+  },
+  follow(conversationId: string): void {
+    if (activityWindow) push('activity:target', { conversationId })
+  },
+  pin(onTop: boolean): void {
+    activityWindow?.setAlwaysOnTop(onTop)
+  },
+  file(path: string): void {
+    push('files:show', { path })
+    window?.focus()
+  }
+})
 
 function createWindow(zoom: () => number): void {
   const isMac = process.platform === 'darwin'
@@ -48,26 +95,18 @@ function createWindow(zoom: () => number): void {
     width: 1440, height: 900, minWidth: 880, minHeight: 560, show: false, backgroundColor: '#0c0c11', title: 'NeuroDesk AI',
     titleBarStyle: isMac ? 'hiddenInset' : 'hidden',
     ...(isMac ? { trafficLightPosition: { x: 16, y: 15 } } : { titleBarOverlay: { color: '#00000000', symbolColor: '#a1a1aa', height: 44 } }),
-    webPreferences: { preload: join(here, '../preload/index.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false, webviewTag: false, spellcheck: true }
+    webPreferences: PREFERENCES
   })
-  window.once('ready-to-show', () => window?.show())
-  window.webContents.on('did-finish-load', () => window?.webContents.setZoomFactor(zoom()))
-  window.on('closed', () => (window = null))
-  window.webContents.setWindowOpenHandler(({ url }) => {
-    if (/^https:\/\//i.test(url)) void shell.openExternal(url)
-    return { action: 'deny' }
-  })
-  window.webContents.on('will-navigate', (event, url) => { if (!isTrustedUrl(url)) event.preventDefault() })
-  window.webContents.on('will-attach-webview', (event) => event.preventDefault())
-  window.webContents.on('render-process-gone', (_e, details) => {
-    log.error('window', `The window stopped (${details.reason})`)
-    if (details.reason !== 'clean-exit') window?.reload()
+  guard(window, zoom)
+  window.on('closed', () => {
+    window = null
+    activityWindow?.close()
   })
   // Errors on a page in the preview, so the person can hand them to an agent.
   window.webContents.on('console-message', ({ level, message, lineNumber, sourceId, frame }) => {
     if (level === 'error' && frame && frame !== window?.webContents.mainFrame && (frame.url.startsWith('preview:') || isLocalUrl(frame.url))) push('preview:problem', { message: message.slice(0, 2000), source: sourceId.slice(0, 500), line: lineNumber })
   })
-  void window.loadURL(devUrl ? `${devUrl}/index.html` : 'app://neurodesk/index.html')
+  void window.loadURL(pageUrl())
 }
 
 async function main(): Promise<void> {
@@ -138,9 +177,9 @@ async function main(): Promise<void> {
   const speech = new Speech(join(dataDir, 'speech'), media, net.fetch as typeof fetch, (status) => push('speech:status', status))
   const agents = new AgentManager(store, memory, checkpoints, credentials, workspaces, join(dataDir, 'attachments'), app.getVersion(), push)
 
-  registerIpc({ store, memory, agents, checkpoints, credentials, terminals, media, speech, armMicrophone, watcher, push, window: () => window, dataDir, isTrustedUrl })
-  Menu.setApplicationMenu(buildMenu((command) => push('menu', { command })))
   const zoom = (): number => store.settings().uiScale
+  registerIpc({ store, memory, agents, orchestra: new Orchestra(store, agents, push), activity: activity(zoom), checkpoints, credentials, terminals, media, speech, armMicrophone, watcher, push, window: () => window, dataDir, isTrustedUrl })
+  Menu.setApplicationMenu(buildMenu((command) => push('menu', { command })))
   createWindow(zoom)
   // Reading a saved key can make macOS ask for a password, and everything here waits until it is answered. So the
   // window is on screen first, and the person can see which app is asking.

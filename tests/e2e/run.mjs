@@ -36,10 +36,13 @@ const claude = await anthropicServer([
   { text: 'I added a health route in `src/routes/health.ts`. It returns:\n\n```json\n{ "ok": true }\n```\n\nThe server does not call it yet:\n\n1. Import `health` in `src/server.ts`.\n2. Return it for `/health`.' },
   { tool: 'Write', input: { file_path: 'docs/usage.md', content: '# Usage\n\nCall `/satellites`.\n' } },
   { text: 'I wrote a short usage guide in `docs/usage.md`.' },
-  { text: 'Here is a plan:\n\n- [ ] Validate the query string\n- [ ] Return 400 for bad input\n- [ ] Test both cases' }
+  { text: 'Here is a plan:\n\n- [ ] Validate the query string\n- [ ] Return 400 for bad input\n- [ ] Test both cases' },
+  { tool: 'Write', input: { file_path: join(project, 'docs/passes.md'), content: '# Pass times\n\nThe next pass is at 21:40.\n' } },
+  { tool: 'Bash', input: { command: 'for i in 1 2 3 4 5 6 7 8; do echo "link $i works"; sleep 0.5; done', description: 'Check the links' } },
+  { text: 'The guide is in `docs/passes.md`, and its links work.' }
 ])
 const patch = "*** Begin Patch\n*** Update File: src/server.ts\n@@\n import { satellites } from './routes/satellites'\n+import { health } from './routes/health'\n@@\n createServer((req, res) => {\n+  if (req.url === '/health') return health(res)\n   if (req.url === '/satellites') return satellites(req, res)\n*** End Patch"
-const codex = await openaiServer([{ tool: 'apply_patch', input: { patch } }, { text: 'The server now answers `/health`.' }, { text: 'The README could list the `/satellites` route and what it returns.' }])
+const codex = await openaiServer([{ tool: 'apply_patch', input: { patch } }, { text: 'The server now answers `/health`.' }, { text: 'The README could list the `/satellites` route and what it returns.' }, { text: 'OK. The guide says what was asked and matches the code.' }])
 writeFileSync(join(home, '.codex/config.toml'), `model = "gpt-6.3-astra"\nmodel_provider = "local"\n[model_providers.local]\nname = "local"\nbase_url = "${codex.url}/v1"\nwire_api = "responses"\n`)
 
 const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(CLAUDE|ANTHROPIC|OPENAI|XAI|OLLAMA|COPILOT|CODEX|GEMINI|GOOGLE|ELECTRON)/.test(k)))
@@ -50,7 +53,8 @@ const google = await directServer([{ silent: true }, { text: 'Hello! What shall 
   { tool: 'write_file', input: { path: 'site/index.html', content: '<!doctype html>\n<html lang="en">\n  <head>\n    <title>Orbit</title>\n  </head>\n  <body>\n    <h1>Satellites above you</h1>\n    <p>Aryabhata and Rohini.</p>\n  </body>\n</html>\n' } },
   { tool: 'run_command', input: { command: 'for i in 1 2 3; do echo "check $i passed"; sleep 0.4; done' } }, { text: 'The page is ready.' },
   { tool: 'write_file', input: { path: 'serve.mjs', content: "import { createServer } from 'node:http'\nconst page = '<title>Pass times</title><h1>Next pass at 21:40</h1><script>missingFunction()</script>'\ncreateServer((_, res) => res.setHeader('Content-Type', 'text/html').setHeader('X-Frame-Options', 'DENY').end(page)).listen(0, '127.0.0.1', function () { console.log(`Ready on http://127.0.0.1:${this.address().port}/`) })\n" } },
-  { tool: 'run_command', input: { command: 'node serve.mjs', background: true } }, { text: 'The server is running.' }
+  { tool: 'run_command', input: { command: 'node serve.mjs', background: true } }, { text: 'The server is running.' },
+  { text: '1. Builder: Write a guide to the pass times. Put it in docs/passes.md and check its links.' }
 ], ['gemini-3.8-flash', 'gemini-3.5-flash-lite'])
 env.GOOGLE_GEMINI_BASE_URL = google.url
 env.OLLAMA_HOST = google.url
@@ -263,7 +267,7 @@ try {
   await page.getByLabel('API key', { exact: true }).fill('free-key-for-local-server')
   await button('Save key').click()
   await page.getByText('Gemini is connected, with 2 models.').waitFor()
-  await page.evaluate(() => window.neurodesk.invoke('settings:set', { defaultAgent: 'gemini-api', freeLimit: { on: true, flash: 2, lite: 1 } }))
+  await page.evaluate(() => window.neurodesk.invoke('settings:set', { defaultAgent: 'gemini-api', limitFallback: null, freeLimit: { on: true, flash: 2, lite: 1 } }))
   await page.reload()
   await button('New conversation').first().click()
   await page.getByRole('textbox', { name: 'Message' }).fill('hi')
@@ -366,6 +370,52 @@ try {
   assert.deepEqual([await row(), (await top()).includes('Gemini')], before)
   await page.getByRole('tab', { name: 'Create a page' }).click()
   assert.deepEqual([await row(), (await top()).includes('Gemini')], before)
+
+  step('let a team of three agents work on one task, and watch it in its own window')
+  await go('Orchestra')
+  await button('Teams', true).click()
+  await button('Edit Build and check').click()
+  for (const [at, name] of [[1, 'Gemini'], [2, 'Claude Code'], [3, 'Codex']]) {
+    await page.getByRole('combobox', { name: `Agent of member ${at}` }).click()
+    await page.getByRole('option', { name, exact: true }).click()
+  }
+  await accessible('Team form')
+  await shot('31-team')
+  await button('Save team').click()
+  await page.getByText('ready-made, changed by you').waitFor()
+  await button('Rules', true).click()
+  await page.getByLabel('Rule files').setInputFiles({ name: 'house.md', mimeType: 'text/markdown', buffer: Buffer.from('# House style\n\n- Write short sentences.') })
+  await button('House style', true).click()
+  await page.getByText('Write short sentences.').waitFor()
+  await shot('32-rules')
+  await button('Play', true).click()
+  await page.getByRole('combobox', { name: 'Permissions' }).click()
+  await page.getByRole('option', { name: 'Allow commands' }).click()
+  await page.getByLabel('Task for the team').fill('Write a short guide to the pass times')
+  await accessible('Orchestra')
+  await shot('33-orchestra')
+  const opened = app.waitForEvent('window')
+  await button('Start the team').click()
+  await button('Watch in its own window').click()
+  const watch = await opened
+  watch.on('pageerror', (e) => errors.push(e.stack ?? e.message))
+  watch.setDefaultTimeout(20_000)
+  await watch.getByRole('status').getByText('Running', { exact: true }).or(watch.getByText('Running', { exact: true })).first().waitFor()
+  if (shots) await watch.screenshot({ path: join(shots, '34-activity.png') })
+  await watch.getByRole('heading', { name: 'Claude Code' }).waitFor()
+  await page.getByRole('list', { name: 'Team members' }).getByText('Builder').waitFor()
+  await shot('35-orchestra-working')
+  await watch.getByRole('button', { name: 'docs/passes.md' }).first().click()
+  await page.getByRole('tab', { name: 'passes.md' }).waitFor()
+  await go('Orchestra')
+  await page.getByText('Build and check. Finished').waitFor({ timeout: 40_000 })
+  await page.getByText('matches the code').waitFor()
+  await accessible('Orchestra finished')
+  await shot('36-orchestra-done')
+  await watch.close()
+  await button('Open conversation').click()
+  await page.getByText(/for every agent$/).last().waitFor()
+  await shot('37-notes')
 
   step('see the free ways in, and the local models that suit this computer')
   await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Agents', exact: true }).click()

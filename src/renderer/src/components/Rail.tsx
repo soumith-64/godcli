@@ -1,4 +1,4 @@
-import { Blocks, Bot, Brain, ChevronsLeft, ChevronsRight, Columns3, Files, GitCompare, Globe, History, House, ListTodo, MessagesSquare, Search, Settings, SquareTerminal } from 'lucide-react'
+import { Blocks, Bot, Brain, ChevronsLeft, ChevronsRight, Columns3, Files, GitCompare, Globe, History, House, ListTodo, MessagesSquare, Music4, Search, Settings, SquareTerminal } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { cn } from '@/lib/utils'
 import { useApp, type PageId, type SidebarView } from '@/state/app'
@@ -10,7 +10,7 @@ const VIEWS: [SidebarView, string, ReactNode][] = [
   ['conversations', 'Conversations', <MessagesSquare size={18} key="c" />], ['git', 'Source control', <GitCompare size={18} key="g" />]
 ]
 const PAGES: [PageId, string, ReactNode][] = [
-  ['agents', 'Agents', <Bot size={18} key="a" />], ['memory', 'Shared memory', <Brain size={18} key="m" />],
+  ['agents', 'Agents', <Bot size={18} key="a" />],
   ['tasks', 'Tasks', <ListTodo size={18} key="t" />], ['compare', 'Compare agents', <Columns3 size={18} key="o" />], ['timeline', 'History', <History size={18} key="h" />],
   ['extensions', 'Extensions', <Blocks size={18} key="e" />]
 ]
@@ -43,6 +43,8 @@ export function Rail() {
   return (
     <nav aria-label="Main" className={cn('flex shrink-0 flex-col items-center gap-1 overflow-y-auto py-1 [scrollbar-width:none]', open ? 'w-44 px-1.5' : 'w-12')}>
       {page('home', 'Home', <House size={18} />)}
+      {page('memory', 'Shared memory', <Brain size={18} />)}
+      {page('orchestra', 'Orchestra', <Music4 size={18} />)}
       {VIEWS.map(([id, label, icon]) => item(label, icon, view === id, () => show(id), id === 'git' ? changes : id === 'conversations' ? waiting : 0))}
       {item('Web preview', <Globe size={18} />, preview, () => openPreview())}
       {item('Terminal', <SquareTerminal size={18} />, terminal, () => {
