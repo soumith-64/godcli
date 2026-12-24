@@ -14,7 +14,7 @@ src/renderer        src/preload, src/shared     src/main
 - `components/` is the frame: rail, panels, composer, approvals, agent panel. `features/` is one file per page. Monaco loads only when a file opens.
 - `components/Environment.tsx` draws the seasonal background on one canvas. It stops when hidden or when the battery saver setting is on, and fades while typing.
 
-The window is sandboxed with no Node access. It is served from `app://neurodesk` with a strict Content Security Policy.
+The window is sandboxed with no Node access. It is served from `app://linkit` with a strict Content Security Policy.
 
 ## Main process: `src/main`
 
@@ -28,7 +28,7 @@ The window is sandboxed with no Node access. It is served from `app://neurodesk`
 - `services/local-models.ts` downloads models through Ollama, `ollama-setup.ts` installs Ollama after checking its signature, and `hardware.ts` reads what the computer has. Nothing it reads is sent anywhere.
 - `services/policy.ts` decides every requested action: allow, ask or block. High-risk actions always ask, whatever the permission level.
 - `services/checkpoints.ts` snapshots the project before and after a turn into a private Git store in the app data folder. The user's own repository, index and history are not touched. This is how changes are shown and undone, so they are measured, not taken from what the agent says.
-- `services/project-memory.ts` keeps shared memory as text in the project's `.neurodesk` folder: `MEMORY.md` for notes, `ARCHIVE.md` for ones that no longer apply, and `history/` with one file for each conversation. The files are the only copy and are read again when they change; a search index lives in memory while the app runs. Notes not shared with agents are kept in the app data folder instead. The folder has its own `.gitignore`.
+- `services/project-memory.ts` keeps shared memory as text in the project's `.linkit` folder: `MEMORY.md` for notes, `ARCHIVE.md` for ones that no longer apply, and `history/` with one file for each conversation. The files are the only copy and are read again when they change; a search index lives in memory while the app runs. Notes not shared with agents are kept in the app data folder instead. The folder has its own `.gitignore`.
 - `services/memory.ts` picks what to give an agent, writes the notes after a turn and builds handovers. Once in each session an agent is also told where the files are. It gets relevant notes, never the whole record, so that answers stay fast.
 - `services/workspaces.ts` makes a separate copy of the project in the app data folder, so that several agents can work at once. Applying a copy merges only its changes and can be undone.
 - `services/embeddings.ts` ranks memories by meaning when an Ollama embedding model is set.

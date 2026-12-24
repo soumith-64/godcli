@@ -217,7 +217,7 @@ function ConversationsView() {
               <Menu align="end" trigger={<button type="button" aria-label={`Actions for ${c.title}`} className="grid size-6 place-items-center rounded text-text-3 hover:text-text"><MoreHorizontal size={14} /></button>} items={[
                 { label: 'Rename…', onSelect: () => setRenaming({ id: c.id, title: c.title }) },
                 { label: 'Delete…', danger: true, onSelect: async () => {
-                  if (await confirm({ title: 'Delete this conversation?', body: `Its messages, activity and undo history are removed, with its copy in the project’s .neurodesk folder. Your other files stay as they are.${c.workspace ? ' Its separate copy is deleted too, with any changes you have not applied.' : ''}`, action: 'Delete', danger: true })) void useApp.getState().deleteConversation(c.id)
+                  if (await confirm({ title: 'Delete this conversation?', body: `Its messages, activity and undo history are removed, with its copy in the project’s .linkit folder. Your other files stay as they are.${c.workspace ? ' Its separate copy is deleted too, with any changes you have not applied.' : ''}`, action: 'Delete', danger: true })) void useApp.getState().deleteConversation(c.id)
                 } }
               ]} />
             </span>
@@ -258,7 +258,7 @@ function GitView({ projectId }: { projectId: string }) {
     }
   }
   if (!git) return <Heading title="Source control" />
-  if (!git.available) return <><Heading title="Source control" /><Empty icon={null} title="Git is not installed">Install Git, then restart NeuroDesk AI.</Empty></>
+  if (!git.available) return <><Heading title="Source control" /><Empty icon={null} title="Git is not installed">Install Git, then restart Linkit AI.</Empty></>
   if (!git.isRepo) return <><Heading title="Source control" /><Empty icon={<GitBranch size={20} />} title="Not a Git repository"><Button className="mt-3" onClick={() => void run(() => api('git:init', projectId))}>Initialise repository</Button></Empty></>
 
   const staged = git.files.filter((f) => f.staged)

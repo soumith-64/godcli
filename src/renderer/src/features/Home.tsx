@@ -39,7 +39,7 @@ export default function Home() {
   const agent = agents.find((a) => a.id === settings.defaultAgent)
 
   const forget = async (id: string, name: string): Promise<void> => {
-    if (!(await confirm({ title: `Remove ${name} from NeuroDesk?`, body: 'Its conversations, tasks and undo history are deleted from this computer. The project folder is not touched, so its shared memory stays there.', action: 'Remove', danger: true }))) return
+    if (!(await confirm({ title: `Remove ${name} from Linkit?`, body: 'Its conversations, tasks and undo history are deleted from this computer. The project folder is not touched, so its shared memory stays there.', action: 'Remove', danger: true }))) return
     try {
       await api('projects:remove', id)
       useApp.setState({ projects: await api('projects:list') })
@@ -52,7 +52,7 @@ export default function Home() {
     <div className="h-full overflow-y-auto">
       <div className="mx-auto max-w-[780px] px-8 pt-[11vh] pb-12">
         <Logo size={38} />
-        <h1 className="mt-4 text-[26px] leading-8 font-semibold tracking-[-0.02em]">{project ? project.name : 'NeuroDesk AI'}</h1>
+        <h1 className="mt-4 text-[26px] leading-8 font-semibold tracking-[-0.02em]">{project ? project.name : 'Linkit AI'}</h1>
         <p className="selectable mt-1.5 text-base text-text-2">{project ? project.path : 'Your agents. Your memory. Your machine.'}{project && git?.isRepo ? `, on ${git.branch}` : ''}</p>
 
         {project ? (

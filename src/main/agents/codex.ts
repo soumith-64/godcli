@@ -51,7 +51,7 @@ async function connect(ctx: AdapterContext, log: (line: string) => void, cwd?: s
   const rpc = new RpcProcess(executable, ['app-server'], { ...(cwd ? { cwd } : {}), env: ctx.env('codex', null), log })
   try {
     await rpc.request('initialize', {
-      clientInfo: { name: 'neurodesk_ai', title: 'NeuroDesk AI', version: ctx.version },
+      clientInfo: { name: 'linkit_ai', title: 'Linkit AI', version: ctx.version },
       capabilities: { experimentalApi: false, requestAttestation: false }
     }, 30_000)
     rpc.notify('initialized')
@@ -241,7 +241,7 @@ class CodexSession implements AgentSession {
       return { action: decision === 'cancel' ? 'cancel' : decision === 'reject' ? 'decline' : 'accept', content: null, _meta: null }
     } else {
       // Anything newer or broader is declined rather than guessed at.
-      throw new RpcError(`NeuroDesk AI does not support ${method}`, -32601)
+      throw new RpcError(`Linkit AI does not support ${method}`, -32601)
     }
     return { decision: DECISION[await this.host.approve(ask)] }
   }

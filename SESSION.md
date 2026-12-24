@@ -2,6 +2,17 @@
 
 Newest first. Update after every milestone.
 
+## 2026-12-24: the app is called Linkit AI
+
+**Asked for by the owner.** It was NeuroDesk AI until now; notes below use the old name.
+
+- `src/main/home.ts` keeps using the old data folder, database and keychain name on a computer that has them, so chats, settings and saved keys stay. A new installation uses the new names.
+- A project's `.neurodesk` folder is renamed to `.linkit` the first time the project is used.
+- The colour theme's id stays `neurodesk`, because it is stored in people's settings.
+- The installers are `Linkit-AI-<version>-...`, and the app id is `ai.linkit.desktop`. On a Mac it installs beside the old app, which should be removed.
+
+**Not checked.** That a key saved on a Mac under the old name can still be read.
+
 ## 2026-12-24: Orchestra, a live window, visible memory and local models (0.7.0)
 
 **Asked for by the owner.** Shared memory as the headline, a team mode with rule sets, a separate window that shows what an agent does, no raw errors, moving on from slow agents, and local models that fit the computer.
@@ -55,14 +66,14 @@ Newest first. Update after every milestone.
 
 ## 2026-12-24: README and tour match the project memory files
 
-The README explains `.neurodesk`, and the clips and video were filmed again with it, the names beside the icons and the snow. `encode.mjs` crops the clips for the wider bar on the left.
+The README explains `.linkit`, and the clips and video were filmed again with it, the names beside the icons and the snow. `encode.mjs` crops the clips for the wider bar on the left.
 
 ## 2026-12-24: shared memory in the project folder
 
 **Asked for by the owner.** Memory as text files in the project instead of the database, collected and given to every agent without setting anything up, and something playful around the message box.
 
 **Changed**
-- `.neurodesk/MEMORY.md`, `ARCHIVE.md` and `history/`, made when a project is opened. Old memories move out of the database the first time a project is used; the database file is backed up first.
+- `.linkit/MEMORY.md`, `ARCHIVE.md` and `history/`, made when a project is opened. Old memories move out of the database the first time a project is used; the database file is backed up first.
 - Every exchange is written to the conversation's own file. Lasting statements such as "Always use pnpm" become notes, word for word.
 - Greetings get no memory. An agent does not get notes from the conversation it is already in.
 - Deleting a conversation, clearing data and the retention setting also cover the files.

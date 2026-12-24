@@ -126,7 +126,7 @@ describe('web preview', () => {
     mkdirSync(join(dir, 'site'))
     writeFileSync(join(dir, 'site/index.html'), 'x')
     expect(previewFile(dir, 'preview://p/site/')).toBe(previewFile(dir, 'preview://p/site/index.html'))
-    for (const no of ['.env', '.git/config', '.neurodesk/memory.md', 'id_rsa', '..%2F..%2Fetc%2Fpasswd']) expect(() => previewFile(dir, `preview://p/${no}`), no).toThrow()
+    for (const no of ['.env', '.git/config', '.linkit/memory.md', 'id_rsa', '..%2F..%2Fetc%2Fpasswd']) expect(() => previewFile(dir, `preview://p/${no}`), no).toThrow()
     rmSync(dir, { recursive: true })
   })
 })

@@ -91,7 +91,7 @@ export interface Message {
   status: MessageStatus
   createdAt: number
   attachments: Attachment[]
-  /** The model that wrote it, for models NeuroDesk calls itself. */
+  /** The model that wrote it, for models Linkit calls itself. */
   model?: string | null
   /** Milliseconds until its first word. */
   firstWordMs?: number | null
@@ -193,7 +193,7 @@ export interface AgentCapabilities {
   approvals: boolean
   effort: boolean
   usage: boolean
-  /** NeuroDesk can choose a model for each message. */
+  /** Linkit can choose a model for each message. */
   autoModel?: boolean
 }
 
@@ -241,7 +241,7 @@ export interface Pull {
 }
 export interface LocalState {
   hardware: Hardware
-  /** Whether NeuroDesk can install Ollama itself here. */
+  /** Whether Linkit can install Ollama itself here. */
   canInstall: boolean
   /** Free disk space in GB. */
   free: number | null
@@ -437,8 +437,10 @@ export const MEMORY_LABELS: Record<MemoryCategory, string> = {
 }
 
 /** Shared memory lives in the project folder, as text. */
-export const MEMORY_FOLDER = '.neurodesk'
-export const MEMORY_FILE = '.neurodesk/MEMORY.md'
+export const MEMORY_FOLDER = '.linkit'
+/** The folder's name until 0.7.0. It is renamed the first time a project is used. */
+export const EARLIER_MEMORY_FOLDER = '.neurodesk'
+export const MEMORY_FILE = '.linkit/MEMORY.md'
 
 export interface Memory {
   id: string
@@ -588,7 +590,7 @@ export interface FreeLimit {
   flash: number
   lite: number
 }
-/** Free requests used today, counted by NeuroDesk. */
+/** Free requests used today, counted by Linkit. */
 export interface FreeUse {
   model: string
   used: number

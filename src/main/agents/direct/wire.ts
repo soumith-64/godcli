@@ -57,7 +57,7 @@ export interface Provider {
   /** Asks the service which models this key or server offers. Fails when the key is not accepted. */
   models(): Promise<AgentModel[]>
   pickDefault(models: AgentModel[]): string | null
-  /** The models to use when the person leaves the choice to NeuroDesk, best first. */
+  /** The models to use when the person leaves the choice to Linkit, best first. */
   route?(models: AgentModel[], quick: boolean, brief: boolean): Choice[]
   wire(options: WireOptions, previous: Wire | null): Wire
 }

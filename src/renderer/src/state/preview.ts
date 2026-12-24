@@ -72,6 +72,6 @@ export function subscribeToPreview(): void {
   })
   // Project files are read again when they change. A local server does this for its own pages.
   onFilesChanged((paths) => {
-    if (current().startsWith('preview:') && paths.some((p) => /\.(html?|css|m?js|json|svg|png|jpe?g|webp|gif|wasm)$/i.test(p) && !p.startsWith('.neurodesk/'))) usePreview.getState().reload()
+    if (current().startsWith('preview:') && paths.some((p) => /\.(html?|css|m?js|json|svg|png|jpe?g|webp|gif|wasm)$/i.test(p) && !p.startsWith('.linkit/'))) usePreview.getState().reload()
   })
 }

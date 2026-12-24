@@ -14,7 +14,7 @@ export function nodeProblem(current, wanted, platform) {
   const [needMajor, needMinor] = wanted.replace(/^\D+/, '').split('.').map(Number)
   if (major > needMajor || (major === needMajor && minor >= needMinor)) return null
   return [
-    `NeuroDesk AI needs Node.js ${needMajor}.${needMinor} or newer. This computer has ${current}.`,
+    `Linkit AI needs Node.js ${needMajor}.${needMinor} or newer. This computer has ${current}.`,
     '',
     '1. Get the new version.',
     ...(HOW[platform] || HOW.linux).map((line) => `   ${line}`),

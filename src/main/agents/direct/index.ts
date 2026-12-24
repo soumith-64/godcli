@@ -34,7 +34,7 @@ async function systemPrompt(cwd: string): Promise<string> {
   const guide = GUIDES.find((f) => existsSync(join(cwd, f)))
   const text = guide ? readFileSync(join(cwd, guide), 'utf8').slice(0, 24_000) : ''
   return [
-    'You are a coding agent inside NeuroDesk AI, a desktop app. You work in one project folder on the user\'s own computer, using the tools provided.',
+    'You are a coding agent inside Linkit AI, a desktop app. You work in one project folder on the user\'s own computer, using the tools provided.',
     `Project folder: ${cwd}\nOperating system: ${{ darwin: 'macOS', win32: 'Windows' }[process.platform as string] ?? 'Linux'}\nDate: ${new Date().toISOString().slice(0, 10)}`,
     [
       'When the message is only conversation or a general question, answer it straight away without using a tool.',
@@ -323,7 +323,7 @@ const fromCustom = (p: CustomProvider): DirectSpec => ({
   description: `Models from ${p.baseUrl}`, service: (_key, optionalKey) => compatibleProvider({ name: p.name, baseUrl: p.baseUrl, key: optionalKey })
 })
 
-/** Models NeuroDesk calls itself, with its own tools and permission checks, instead of running a coding agent. */
+/** Models Linkit calls itself, with its own tools and permission checks, instead of running a coding agent. */
 export function directAdapters(ctx: AdapterContext, kept: Map<string, Kept>, custom: CustomProvider[]): AgentAdapter[] {
   return [...SPECS, ...custom.map(fromCustom)].map((spec) => {
     const key = (): string => {

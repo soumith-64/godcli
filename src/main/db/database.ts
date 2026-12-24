@@ -25,7 +25,7 @@ export class Database {
   private migrate(migrations: string[]): void {
     const from = this.version
     if (from > migrations.length) {
-      throw new Error(`This database was created by a newer version of NeuroDesk AI (schema ${from}).`)
+      throw new Error(`This database was created by a newer version of Linkit AI (schema ${from}).`)
     }
     if (from === migrations.length) return
     if (from > 0 && this.path !== ':memory:') {

@@ -3,11 +3,11 @@ import { plainText } from '@shared/problems'
 
 declare global {
   interface Window {
-    neurodesk: Bridge
+    linkit: Bridge
   }
 }
-export const api = window.neurodesk.invoke
-export const on = window.neurodesk.on
+export const api = window.linkit.invoke
+export const on = window.linkit.on
 
 /** Electron prefixes errors from the main process, which writes the full text to its log. People see a plain sentence. */
 export const errorText = (error: unknown): string =>

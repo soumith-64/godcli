@@ -18,7 +18,7 @@ export class McpTools {
   static async connect(servers: McpLaunch[], cwd: string, env: NodeJS.ProcessEnv, log: (line: string) => void): Promise<McpTools> {
     const tools = new McpTools()
     await Promise.all(servers.map(async (server) => {
-      const client = new Client({ name: 'neurodesk-ai', version: '1.0.0' })
+      const client = new Client({ name: 'linkit-ai', version: '1.0.0' })
       try {
         const transport = server.url
           ? new StreamableHTTPClientTransport(new URL(server.url), { requestInit: { headers: server.headers } })

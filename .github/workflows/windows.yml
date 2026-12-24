@@ -21,9 +21,9 @@ jobs:
       - name: Install and open it
         shell: pwsh
         run: |
-          $installer = Get-ChildItem release/NeuroDesk-AI-*-windows-x64.exe | Select-Object -First 1
+          $installer = Get-ChildItem release/Linkit-AI-*-windows-x64.exe | Select-Object -First 1
           Start-Process $installer.FullName -ArgumentList '/S' -Wait
-          $app = Get-ChildItem "$env:LOCALAPPDATA/Programs" -Recurse -Filter 'NeuroDesk AI.exe' | Select-Object -First 1
+          $app = Get-ChildItem "$env:LOCALAPPDATA/Programs" -Recurse -Filter 'Linkit AI.exe' | Select-Object -First 1
           if (-not $app) { throw 'The installer did not put the app in place' }
           $env:E2E_APP = $app.FullName
           node tests/e2e/start.mjs
@@ -35,7 +35,7 @@ jobs:
         with:
           name: windows-installer
           path: |
-            release/NeuroDesk-AI-*-windows-x64.exe
+            release/Linkit-AI-*-windows-x64.exe
             release/SHA256SUMS.txt
           if-no-files-found: error
           retention-days: 7
@@ -53,6 +53,6 @@ jobs:
       - run: |
           version=$(node -p "require('./package.json').version")
           if gh release view "v$version" > /dev/null 2>&1; then echo "Version $version is already published"; exit 0; fi
-          gh release create "v$version" files/* --target "$GITHUB_SHA" --title "NeuroDesk AI $version" --notes-file .github/release-notes.md
+          gh release create "v$version" files/* --target "$GITHUB_SHA" --title "Linkit AI $version" --notes-file .github/release-notes.md
         env:
           GH_TOKEN: ${{ github.token }}

@@ -11,7 +11,7 @@ import { directServer } from '../fixtures/direct-server.ts'
 import { anthropicServer, FIXTURE_EXTENSION, openaiServer } from '../fixtures/model-servers.ts'
 
 const shots = process.env.E2E_SHOTS
-const dir = mkdtempSync(join(tmpdir(), 'neurodesk-e2e-'))
+const dir = mkdtempSync(join(tmpdir(), 'linkit-e2e-'))
 const project = join(dir, 'orbit-api')
 const home = join(dir, 'home')
 mkdirSync(join(project, 'src/routes'), { recursive: true })
@@ -46,7 +46,7 @@ const codex = await openaiServer([{ tool: 'apply_patch', input: { patch } }, { t
 writeFileSync(join(home, '.codex/config.toml'), `model = "gpt-6.3-astra"\nmodel_provider = "local"\n[model_providers.local]\nname = "local"\nbase_url = "${codex.url}/v1"\nwire_api = "responses"\n`)
 
 const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(CLAUDE|ANTHROPIC|OPENAI|XAI|OLLAMA|COPILOT|CODEX|GEMINI|GOOGLE|ELECTRON)/.test(k)))
-Object.assign(env, { HOME: home, SHELL: '/bin/bash', NEURODESK_DATA_DIR: join(dir, 'data'), CODEX_HOME: join(home, '.codex'), ANTHROPIC_BASE_URL: claude.url, ANTHROPIC_API_KEY: 'test-key-for-local-server', NO_PROXY: '127.0.0.1', DISABLE_AUTOUPDATER: '1', CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1', TZ: 'Asia/Kolkata' })
+Object.assign(env, { HOME: home, SHELL: '/bin/bash', LINKIT_DATA_DIR: join(dir, 'data'), CODEX_HOME: join(home, '.codex'), ANTHROPIC_BASE_URL: claude.url, ANTHROPIC_API_KEY: 'test-key-for-local-server', NO_PROXY: '127.0.0.1', DISABLE_AUTOUPDATER: '1', CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1', TZ: 'Asia/Kolkata' })
 
 // A free Google key: its quickest model is silent, as Google's were when this was reported.
 const google = await directServer([{ silent: true }, { text: 'Hello! What shall we build?' }, { text: 'Any time.' },
@@ -92,7 +92,7 @@ const button = (name, exact = false) => page.getByRole('button', { name, exact }
 
 try {
   step('first launch and onboarding')
-  await page.getByText('Welcome to NeuroDesk AI').waitFor()
+  await page.getByText('Welcome to Linkit AI').waitFor()
   await shot('01-welcome')
   for (let i = 0; i < 5; i++) {
     await button('Continue').click()
@@ -113,11 +113,11 @@ try {
   await page.locator('.monaco-editor .view-lines').waitFor()
   await page.locator('.monaco-editor .view-lines').click()
   await page.keyboard.press('Control+End')
-  await page.keyboard.type('Edited in NeuroDesk.')
+  await page.keyboard.type('Edited in Linkit.')
   await page.getByRole('tab', { name: /README.md ?, unsaved/ }).waitFor()
   await page.keyboard.press('Control+s')
   await page.getByRole('tab', { name: 'README.md', exact: true }).waitFor()
-  assert.match(readFileSync(join(project, 'README.md'), 'utf8'), /Edited in NeuroDesk\.$/)
+  assert.match(readFileSync(join(project, 'README.md'), 'utf8'), /Edited in Linkit\.$/)
 
   step('notice a change made outside the app')
   writeFileSync(join(project, 'README.md'), '# Changed elsewhere\n')
@@ -267,14 +267,14 @@ try {
   await page.getByLabel('API key', { exact: true }).fill('free-key-for-local-server')
   await button('Save key').click()
   await page.getByText('Gemini is connected, with 2 models.').waitFor()
-  await page.evaluate(() => window.neurodesk.invoke('settings:set', { defaultAgent: 'gemini-api', limitFallback: null, freeLimit: { on: true, flash: 2, lite: 1 } }))
+  await page.evaluate(() => window.linkit.invoke('settings:set', { defaultAgent: 'gemini-api', limitFallback: null, freeLimit: { on: true, flash: 2, lite: 1 } }))
   await page.reload()
   await button('New conversation').first().click()
   await page.getByRole('textbox', { name: 'Message' }).fill('hi')
   await button('Send').click()
   await page.getByRole('main').getByText('Waiting for gemini-3.5-flash-lite').waitFor()
   await page.getByText('What shall we build?').waitFor()
-  await page.getByText('Counted by NeuroDesk. Use of').waitFor()
+  await page.getByText('Counted by Linkit. Use of').waitFor()
   await shot('19-gemini')
   for (const text of ['thanks', 'ok']) {
     await page.getByRole('textbox', { name: 'Message' }).fill(text)
@@ -288,8 +288,8 @@ try {
   await button('I have added balance').click()
   await page.getByText('The free limit is off').waitFor()
   step('shared memory is in the project folder, and snow falls around the message box')
-  assert.match(readFileSync(join(project, '.neurodesk/MEMORY.md'), 'utf8'), /### Add a health check route/)
-  assert.ok(readdirSync(join(project, '.neurodesk/history')).some((f) => readFileSync(join(project, '.neurodesk/history', f), 'utf8').includes('The server now answers')))
+  assert.match(readFileSync(join(project, '.linkit/MEMORY.md'), 'utf8'), /### Add a health check route/)
+  assert.ok(readdirSync(join(project, '.linkit/history')).some((f) => readFileSync(join(project, '.linkit/history', f), 'utf8').includes('The server now answers')))
   await button('New conversation').first().click()
   await page.locator('[data-flurry=snow]').waitFor()
   await page.waitForTimeout(shots ? 12_000 : 500)
@@ -303,7 +303,7 @@ try {
   await page.locator('[data-flurry]').waitFor({ state: 'detached' })
   await button('Let it snow').click()
   await go('Shared memory')
-  await button('Open .neurodesk/MEMORY.md').click()
+  await button('Open .linkit/MEMORY.md').click()
   await page.getByRole('tab', { name: 'MEMORY.md' }).waitFor()
   await page.waitForTimeout(800)
   await shot('23-memory-file')
@@ -454,11 +454,11 @@ try {
   await page.getByText('Add a health check route that returns ok.').first().waitFor()
 
   step('the window has no Node access and refuses unknown calls')
-  const probe = await page.evaluate(async () => ({ node: typeof globalThis.require + typeof globalThis.process, unknown: await window.neurodesk.invoke('fs:readAnything').then(() => 'allowed', () => 'refused'), escape: await window.neurodesk.invoke('projects:list').then((p) => window.neurodesk.invoke('files:read', p[0].id, '../../etc/passwd')).then(() => 'allowed', () => 'refused') }))
+  const probe = await page.evaluate(async () => ({ node: typeof globalThis.require + typeof globalThis.process, unknown: await window.linkit.invoke('fs:readAnything').then(() => 'allowed', () => 'refused'), escape: await window.linkit.invoke('projects:list').then((p) => window.linkit.invoke('files:read', p[0].id, '../../etc/passwd')).then(() => 'allowed', () => 'refused') }))
   assert.deepEqual(probe, { node: 'undefinedundefined', unknown: 'refused', escape: 'refused' })
 
   if (shots) {
-    await page.evaluate(() => window.neurodesk.invoke('settings:set', { colorMode: 'light', season: 'monsoon' }))
+    await page.evaluate(() => window.linkit.invoke('settings:set', { colorMode: 'light', season: 'monsoon' }))
     await page.reload()
     await page.getByText('The server now answers').waitFor()
     await page.waitForTimeout(900)

@@ -12,7 +12,7 @@ const port = 9400 + (process.pid % 500)
 const packaged = process.env.E2E_APP
 const flags = `--remote-debugging-port=${port}${process.env.CI && process.platform === 'linux' ? ' --no-sandbox' : ''}`
 const child = spawn(packaged ? `"${packaged}" ${flags}` : `npm start -- -- ${flags}`, {
-  shell: true, detached: !windows, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, NEURODESK_DATA_DIR: mkdtempSync(join(tmpdir(), 'neurodesk-start-')) }
+  shell: true, detached: !windows, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, LINKIT_DATA_DIR: mkdtempSync(join(tmpdir(), 'linkit-start-')) }
 })
 let output = ''
 let ended = null
@@ -24,7 +24,7 @@ while (!shown && ended === null && Date.now() < deadline) {
   await new Promise((r) => setTimeout(r, 1000))
   const browser = await chromium.connectOverCDP(`http://127.0.0.1:${port}`).catch(() => null)
   if (!browser) continue
-  shown = await browser.contexts()[0]?.pages()[0]?.getByText('Welcome to NeuroDesk AI').waitFor({ timeout: 20_000 }).then(() => true, () => false)
+  shown = await browser.contexts()[0]?.pages()[0]?.getByText('Welcome to Linkit AI').waitFor({ timeout: 20_000 }).then(() => true, () => false)
   await browser.close().catch(() => {})
 }
 if (windows) spawnSync('taskkill', ['/pid', String(child.pid), '/t', '/f'])

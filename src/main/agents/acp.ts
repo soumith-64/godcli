@@ -87,7 +87,7 @@ async function start(ctx: AdapterContext, launch: AcpLaunch, cwd: string, log: (
   try {
     const init = await rpc.request<InitializeResponse>('initialize', {
       protocolVersion: 1,
-      clientInfo: { name: 'neurodesk-ai', title: 'NeuroDesk AI', version: ctx.version },
+      clientInfo: { name: 'linkit-ai', title: 'Linkit AI', version: ctx.version },
       clientCapabilities: { fs: { readTextFile: true, writeTextFile: true }, terminal: false }
     }, 60_000)
     if (init.protocolVersion !== 1) throw new Error(`${launch.name} speaks a newer protocol version (${init.protocolVersion}) than this app supports`)
@@ -126,7 +126,7 @@ class AcpSession implements AgentSession {
         ? { type: 'http', name: m.name, url: m.url, headers: pairs(m.headers) }
         : { name: m.name, command: m.command, args: m.args, env: pairs(m.env) }))
       if (options.resumeId && init.agentCapabilities?.loadSession) {
-        // Loading replays the whole conversation as updates; NeuroDesk already has it stored.
+        // Loading replays the whole conversation as updates; Linkit already has it stored.
         session.replaying = true
         response = await rpc.request<SessionResponse | null>('session/load', { sessionId: options.resumeId, cwd: options.cwd, mcpServers }, 60_000)
           .then((r) => r ?? {})

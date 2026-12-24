@@ -34,7 +34,7 @@ interface Listed {
 export const DEFAULT_GEMINI = 'gemini-flash-latest'
 const base = (): string => (process.env.GOOGLE_GEMINI_BASE_URL ?? 'https://generativelanguage.googleapis.com').replace(/\/$/, '')
 
-const GREETING = 'You are a coding agent in NeuroDesk AI, a desktop app, working in the user\'s project. Reply to this greeting in one or two short, friendly sentences.'
+const GREETING = 'You are a coding agent in Linkit AI, a desktop app, working in the user\'s project. Reply to this greeting in one or two short, friendly sentences.'
 
 class GeminiWire extends History<Content> implements Wire {
   constructor(private readonly key: string, private readonly options: WireOptions, previous: Wire | null) {

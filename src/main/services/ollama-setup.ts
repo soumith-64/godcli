@@ -22,7 +22,7 @@ async function must(file: string, args: string[], timeout: number, problem: stri
 const FAILED = 'Ollama could not be installed. Get it from ollama.com, then choose the model again.'
 
 async function windows(file: string): Promise<void> {
-  const signed = await run('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', '$s = Get-AuthenticodeSignature -LiteralPath $env:NEURODESK_FILE; "$($s.Status)|$($s.SignerCertificate.Subject)"'], { env: { ...process.env, NEURODESK_FILE: file }, timeout: 120_000 })
+  const signed = await run('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', '$s = Get-AuthenticodeSignature -LiteralPath $env:LINKIT_FILE; "$($s.Status)|$($s.SignerCertificate.Subject)"'], { env: { ...process.env, LINKIT_FILE: file }, timeout: 120_000 })
   const [status, subject = ''] = signed.stdout.trim().split('|')
   if (status !== 'Valid' || !/(^|, )O=Ollama Inc\.(,|$)/.test(subject)) throw new Error(NOT_GENUINE)
   // Tells Ollama to start without opening its window.
@@ -48,7 +48,7 @@ async function mac(file: string, dir: string): Promise<void> {
 export async function installOllama(signal: AbortSignal, progress: (status: string, done: number, total: number) => void): Promise<void> {
   const url = FILES[process.platform]
   if (!url) throw new Error('Install Ollama from ollama.com first, then choose the model again.')
-  const dir = await mkdtemp(join(tmpdir(), 'neurodesk-ollama-'))
+  const dir = await mkdtemp(join(tmpdir(), 'linkit-ollama-'))
   try {
     const response = await fetch(url, { signal })
     if (!response.ok || !response.body) throw new Error(`Ollama could not be downloaded. Its site answered with status ${response.status}.`)

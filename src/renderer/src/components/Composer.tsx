@@ -92,8 +92,8 @@ export function Composer({ conversation: c }: { conversation: Conversation }) {
       // What the person has begun to write is kept.
       if (id === c.id) setText((t) => (t.trim() ? `${t.trimEnd()}\n\n${next}` : next))
     }
-    window.addEventListener('neurodesk:draft', fill)
-    return () => window.removeEventListener('neurodesk:draft', fill)
+    window.addEventListener('linkit:draft', fill)
+    return () => window.removeEventListener('linkit:draft', fill)
   }, [c.id])
   // Keep the draft across restarts.
   useEffect(() => {

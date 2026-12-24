@@ -216,7 +216,7 @@ function AddAgent({ onClose }: { onClose: () => void }) {
     onClose()
   }
   return (
-    <Dialog open onClose={onClose} title="Add an agent" description="Works with any agent that supports the Agent Client Protocol, such as OpenCode. NeuroDesk runs this command on your computer, so only add programs you trust.">
+    <Dialog open onClose={onClose} title="Add an agent" description="Works with any agent that supports the Agent Client Protocol, such as OpenCode. Linkit runs this command on your computer, so only add programs you trust.">
       <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); void save() }}>
         <label className="block"><span className="mb-1 block text-text-2">Name</span><input autoFocus className="field" value={name} onChange={(e) => setName(e.target.value)} placeholder="OpenCode" /></label>
         <label className="block"><span className="mb-1 block text-text-2">Command that starts it in protocol mode</span><input className="field font-mono" value={command} onChange={(e) => setCommand(e.target.value)} placeholder="opencode acp" /></label>

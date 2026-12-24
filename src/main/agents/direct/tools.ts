@@ -10,14 +10,14 @@ import { isSensitivePath } from '../../services/redact'
 import type { SessionHost } from '../types'
 import type { McpTools } from './mcp'
 
-/** The tools NeuroDesk gives to a model it calls directly, because no coding agent sits in between. */
+/** The tools Linkit gives to a model it calls directly, because no coding agent sits in between. */
 const MAX_RESULT = 40_000
 const path = z.string().min(1).describe('Path relative to the project folder')
 
 const SCHEMAS = {
   list_files: { description: 'List the files and folders in one folder of the project.', input: z.object({ path: z.string().describe('Folder relative to the project, or an empty string for the project folder') }) },
   find_files: { description: 'Find files in the project whose path contains the given text. Dependency and build folders are skipped.', input: z.object({ query: z.string().min(1) }) },
-  search_text: { description: 'Search the text of the project files, ignoring case. Returns path, line number and line. Plain text only, not a regular expression.', input: z.object({ query: z.string().min(2), folder: z.string().optional().describe('Only look in this folder, relative to the project. Needed for folders that are normally skipped, such as .neurodesk/history') }) },
+  search_text: { description: 'Search the text of the project files, ignoring case. Returns path, line number and line. Plain text only, not a regular expression.', input: z.object({ query: z.string().min(2), folder: z.string().optional().describe('Only look in this folder, relative to the project. Needed for folders that are normally skipped, such as .linkit/history') }) },
   read_file: { description: 'Read a text file. Lines are numbered from 1. Use offset and limit for long files.', input: z.object({ path, offset: z.number().int().min(1).optional(), limit: z.number().int().min(1).max(5000).optional() }) },
   write_file: { description: 'Create a file, or replace all of its content. For a small change to an existing file use edit_file.', input: z.object({ path, content: z.string() }) },
   edit_file: { description: 'Replace one exact piece of text in a file. old_text must appear exactly once, so include enough lines around it. Do not include line numbers.', input: z.object({ path, old_text: z.string().min(1), new_text: z.string() }) },
