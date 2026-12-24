@@ -323,6 +323,7 @@ export const onFilesChanged = (fn: (paths: string[]) => void): (() => void) => {
 export function subscribeToMain(): void {
   const { getState: get, setState: set } = useApp
   on('agents:updated', (agents) => set({ agents }))
+  on('settings:changed', (settings) => set({ settings }))
   on('speech:status', (speech) => set({ speech }))
   on('approval:request', (request) => {
     set({ approvals: [...get().approvals, request] })

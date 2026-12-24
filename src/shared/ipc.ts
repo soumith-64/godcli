@@ -171,7 +171,7 @@ void _exhaustive
 
 export const PUSH_CHANNELS = [
   'message:upsert', 'message:delta', 'activity:upsert', 'conversation:upsert', 'turn:state', 'turn:plan', 'turn:waiting', 'turn:usage',
-  'turn:changes', 'speech:status', 'approval:request', 'approval:resolved', 'agents:updated', 'orchestra:run', 'activity:target', 'files:show', 'files:changed', 'local:pulls', 'preview:url', 'preview:problem', 'terminal:data',
+  'turn:changes', 'speech:status', 'approval:request', 'approval:resolved', 'agents:updated', 'orchestra:run', 'settings:changed', 'activity:target', 'files:show', 'files:changed', 'local:pulls', 'preview:url', 'preview:problem', 'terminal:data',
   'terminal:exit', 'log', 'notice', 'menu'
 ] as const satisfies readonly PushEvent[]
 

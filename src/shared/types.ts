@@ -1,3 +1,4 @@
+import type { Hardware } from './local-models'
 import type { ProblemKind } from './problems'
 
 export type ThemeId = 'claude' | 'codex' | 'gemini' | 'copilot' | 'ollama' | 'neurodesk'
@@ -239,8 +240,9 @@ export interface Pull {
   error: string | null
 }
 export interface LocalState {
-  /** In GB. */
-  memory: number
+  hardware: Hardware
+  /** Whether NeuroDesk can install Ollama itself here. */
+  canInstall: boolean
   /** Free disk space in GB. */
   free: number | null
   installed: boolean
@@ -721,6 +723,7 @@ export interface PushEvents {
   'approval:resolved': { id: string }
   'agents:updated': AgentInfo[]
   'orchestra:run': OrchestraRun
+  'settings:changed': Settings
   /** The conversation the activity window should show. */
   'activity:target': { conversationId: string }
   /** The person chose a file in the activity window. */

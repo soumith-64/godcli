@@ -63,6 +63,13 @@ describe('Agent Client Protocol', () => {
     await turn
     expect(h.store.messages(c.id).at(-1)!.status).toBe('cancelled')
   })
+  it('hands nothing over in a conversation that has not started', () => {
+    setup()
+    const c = h.conversation(ID, 'manual')
+    h.manager.switchAgent(c.id, 'codex', 'NOTE')
+    expect(h.store.messages(c.id)).toEqual([])
+    expect(h.store.conversation(c.id).agentId).toBe('codex')
+  })
   it('hands a conversation to another agent with its history', async () => {
     setup()
     const c = h.conversation(ID, 'manual')

@@ -43,6 +43,8 @@ Integration and end-to-end tests run the real `claude`, `codex` and `gemini` pro
 - Since 18 June 2026 Gemini CLI refuses personal Google accounts. It needs an API key or a business licence.
 - Google's free keys allow very few requests to Flash (about 20 a day) and far more to Flash-Lite (about 500). The count is for each project and starts again at midnight Pacific time. Google offers no way to read it.
 - Electron no longer downloads its program during `npm install`. `scripts/get-electron.mjs` does it after an install, and again before `npm start` and `npm run dev` if it is missing; without it electron-vite says "Electron uninstall".
+- Anthropic has no downloadable Claude. Never show another company's model as Claude or ChatGPT. OpenAI's downloadable models are called GPT-OSS.
+- `LIVE_OLLAMA=1 npx vitest run tests/live` really installs Ollama and downloads a model. It belongs in GitHub's checks, not on someone's computer.
 - npm only warns when Node is too old, then skips rolldown's native part, so the build fails with "Cannot find native binding". `scripts/check-node.mjs` stops first and says what to do. Installing again with a newer Node repairs the folder.
 - Codex types can be regenerated with `codex app-server generate-ts`.
 - node-pty ships its macOS helper without the executable bit; `scripts/fix-pty.mjs` corrects it on install and when packaging.
