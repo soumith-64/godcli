@@ -38,6 +38,14 @@ Launch, onboarding, project folders, file tree, editor, terminal, Claude Code, a
 - [x] Main pages checked against WCAG 2.1 AA with axe
 - [ ] A pass with a real screen reader
 
+## Phase 8: beyond an editor
+- [x] Web preview, background servers, and errors on a page handed to the agent
+- [x] Another model when one is busy, and a permission that lets commands run
+- [ ] Free ways to use each company's models, shown together; local models downloaded in the app
+- [ ] Agents that look at and click through their own page
+- [ ] A plan the person can comment on before work starts
+- [ ] Skills, scheduled tasks, several projects at once, completion while typing
+
 ## Phase 7: release
 - [x] Icon and packaging setup. The packaged Linux app passes the whole end-to-end run
 - [x] Contributor files and a check workflow for macOS, Windows and Linux

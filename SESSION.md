@@ -2,6 +2,19 @@
 
 Newest first. Update after every milestone.
 
+## 2026-12-24: web preview, busy models, commands without asking, Windows download
+
+**Asked for by the owner.** An in-app web preview, moving on when a model is busy, letting agents run commands, and an `.exe` people can download from GitHub.
+
+**Changed**
+- Web preview tab (`Preview.tsx`, `state/preview.ts`): project pages through the `preview:` protocol, and servers on this computer. It loads again when files change, has tablet and phone widths, and offers a page's errors to the agent. Hidden files and credentials are never served.
+- `run_command` takes `background`, for web servers (`services/servers.ts`). They are listed under Running and end with the app.
+- A Google model the person chose no longer has to answer alone: when it is busy or used up, another Google model answers and the app says so (`switchWhenBusy`). `limitFallback` now also covers an agent that is too busy.
+- "Allow commands" permission (`full`, stored as `automatic` with `run_all`), and "Allow all commands here" on an approval. Commands recognised as risky, blocked commands, credentials and files outside the project still ask.
+- `windows.yml` builds the installer, installs it, opens it, and publishes a release for a `v*` tag.
+
+**Not checked.** On a Mac, on Windows by hand, or with a real model.
+
 ## 2026-12-24: faster tasks, and files and commands shown live
 
 **Asked for by the owner.** Faster execution, a terminal that is easy to find, and the files an agent writes shown as it works.
