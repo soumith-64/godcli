@@ -309,7 +309,7 @@ An agent can change files and run commands, so it needs limits. This is what hap
 | **Your secrets** | Passwords and keys are removed before anything goes into logs, history or shared memory. |
 | **Your files** | Reading or changing something outside the project asks first. So does opening files that usually hold keys, such as `.env`. |
 | **Your computer** | Deleting folders, `sudo`, `git push`, publishing, and scripts straight from the internet always ask, even on **Allow commands**. |
-| **Your work** | A private copy is taken before each task, so changes can be shown and undone. Your own Git history is not touched. |
+| **Your work** | A private copy is taken before each task, so changes can be shown and undone. This is on unless you turn off checkpoints in Settings. Your own Git history is not touched. |
 | **Your privacy** | No Linkit account, no Linkit server, no tracking. Shared memory stays out of Git unless you choose otherwise. |
 
 <details>
@@ -356,7 +356,7 @@ Shared memory is in the `.linkit` folder inside each project:
 - `MEMORY.md` holds the notes agents can use, and `ARCHIVE.md` holds old ones.
 - `history/` has one file for each conversation.
 
-Git ignores this folder, so it isn't uploaded with your code unless you delete the `.gitignore` file inside it. If you send someone the whole project folder another way, such as a zip, delete `.linkit` from the copy first, because it contains your conversations.
+Git ignores this folder, so it isn't uploaded with your code unless you delete the `.gitignore` file inside it. Linkit adds that file when it makes the folder, so if you made a `.linkit` folder yourself, add a `.gitignore` with a single `*` in it. If you send someone the whole project folder another way, such as a zip, delete `.linkit` from the copy first, because it contains your conversations.
 
 Conversations, tasks, activity and settings are in the app's own folder:
 
