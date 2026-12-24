@@ -342,7 +342,7 @@ export function directAdapters(ctx: AdapterContext, kept: Map<string, Kept>, cus
       installHelp: { command: '', url: spec.url },
       loginCommand: null, apiKeyEnv: spec.keyEnv, runsOwnTools: true,
       async detect() {
-        if (spec.keyEnv) return { ...base, installed: spec.keyOptional || ctx.key(spec.id) !== null, auth: 'unknown' }
+        if (spec.keyEnv) return { ...base, installed: spec.keyOptional || ctx.hasKey(spec.id), auth: 'unknown' }
         const version = await fetch(`${ollamaBase()}/api/version`, { signal: AbortSignal.timeout(2500) }).then((r) => r.json() as Promise<{ version: string }>).catch(() => null)
         if (version) return { ...base, installed: true, version: version.version, executable: ollamaBase(), auth: 'signed-in', authDetail: 'Running on this computer' }
         const executable = ollamaProgram(ctx)

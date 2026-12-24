@@ -131,6 +131,8 @@ export interface AdapterContext {
   env(id: string, apiKeyEnv: string | null): NodeJS.ProcessEnv
   /** A stored API key, for agents Linkit calls directly. */
   key(id: string): string | null
+  /** Whether a key is saved, without reading it. */
+  hasKey(id: string): boolean
   /** Models the service listed when it was last connected. */
   models(id: string): AgentModel[]
   /** Counts requests, for a service with a free limit. */

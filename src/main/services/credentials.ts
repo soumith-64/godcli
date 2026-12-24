@@ -4,6 +4,8 @@ export interface Encryption {
   isEncryptionAvailable(): boolean
   encryptString(plain: string): Buffer
   decryptString(cipher: Buffer): string
+  /** Leaves the app free while the system asks the person whether the key may be used. */
+  decryptStringAsync(cipher: Buffer): Promise<{ result: string }>
 }
 
 /**
@@ -11,7 +13,11 @@ export interface Encryption {
  * Without OS encryption nothing is stored: there is no plaintext fallback.
  */
 export class Credentials {
-  constructor(private readonly file: string, private readonly crypto: Encryption) {}
+  /** What `unlock` has read, by its encrypted form, so that a changed key is never confused with the old one. */
+  private readonly unlocked = new Map<string, string>()
+
+  /** `waiting` is called when the system takes a while, which means it is probably asking the person. */
+  constructor(private readonly file: string, private readonly crypto: Encryption, private readonly waiting: () => void = () => {}, private readonly patience = 1500) {}
 
   get available(): boolean {
     return this.crypto.isEncryptionAvailable()
@@ -35,9 +41,28 @@ export class Credentials {
   has(name: string): boolean {
     return Object.hasOwn(this.load(), name)
   }
+  /**
+   * Reads saved keys ahead of `get`. After an update macOS asks for the password first, and `get` alone would stop
+   * the whole app until that is answered.
+   */
+  async unlock(names: string[]): Promise<void> {
+    const saved = this.load()
+    const locked = names.map((name) => saved[name]).filter((c): c is string => !!c && !this.unlocked.has(c))
+    if (locked.length === 0) return
+    const timer = setTimeout(this.waiting, this.patience)
+    try {
+      for (const cipher of locked) this.unlocked.set(cipher, (await this.crypto.decryptStringAsync(Buffer.from(cipher, 'base64'))).result)
+    } catch {
+      // `get` tries the other way, and treats a key it cannot read as missing.
+    } finally {
+      clearTimeout(timer)
+    }
+  }
   get(name: string): string | null {
     const cipher = this.load()[name]
     if (!cipher) return null
+    const known = this.unlocked.get(cipher)
+    if (known !== undefined) return known
     try {
       return this.crypto.decryptString(Buffer.from(cipher, 'base64'))
     } catch {

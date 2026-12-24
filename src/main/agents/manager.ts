@@ -128,6 +128,7 @@ export class AgentManager {
     return {
       version: this.version,
       key: (id) => this.credentials.get(id),
+      hasKey: (id) => this.credentials.has(id),
       models: (id) => this.info.get(id)?.models ?? [],
       quota: (id) => (id === 'gemini-api' ? this.googleQuota : null),
       resting: this.resting,
@@ -209,11 +210,15 @@ export class AgentManager {
     const { disconnected } = this.store.settings()
     const ready = this.list().filter((a) => a.installed && !a.connected && !a.error && a.auth !== 'signed-out' && !disconnected.includes(a.id))
     const heavy = ready.filter((a) => a.setup === 'program' && a.id !== 'ollama')
-    await Promise.all(ready.filter((a) => !heavy.includes(a)).map((a) => this.connect(a.id, true)))
+    const light = Promise.all(ready.filter((a) => !heavy.includes(a)).map((a) => this.connect(a.id, true)))
+    // Programs without a saved key do not wait for the system to unlock the others.
+    await Promise.race([light, new Promise((r) => setTimeout(r, 1500))])
+    heavy.sort((a, b) => Number(a.hasApiKey) - Number(b.hasApiKey))
     for (const a of heavy) {
       if (this.closing) return
       if (!this.info.get(a.id)?.connected) await this.connect(a.id, true)
     }
+    await light
   }
   /** Waits for the person to finish installing an agent or signing in, for up to ten minutes, and connects it. */
   expect(id: string): void {
@@ -268,6 +273,7 @@ export class AgentManager {
     const adapter = this.adapter(id)
     if (!byItself) this.keepAway(id, false)
     try {
+      await this.credentials.unlock([id])
       const probe = await adapter.probe()
       this.patchInfo(id, { ...probe, installed: true, connected: probe.auth !== 'signed-out', error: null })
       log.info(id, `Connected, ${probe.models?.length ?? 0} models reported`)
@@ -329,7 +335,8 @@ export class AgentManager {
     this.credentials.set(secretName(serverId, name), value)
     return this.mcpSecrets()
   }
-  private launch(server: McpServer): McpLaunch {
+  private async launch(server: McpServer): Promise<McpLaunch> {
+    await this.credentials.unlock(server.secrets.map((name) => secretName(server.id, name)))
     const values = Object.fromEntries(server.secrets.map((name) => [name, this.credentials.get(secretName(server.id, name))]).filter((e): e is [string, string] => e[1] !== null))
     return { name: server.name, command: server.url ? '' : (which(server.command) ?? server.command), args: server.args, url: server.url, env: server.url ? {} : values, headers: server.url ? values : {} }
   }
@@ -338,7 +345,7 @@ export class AgentManager {
     const server = this.store.settings().mcpServers.find((s) => s.id === serverId)
     if (!server) throw new Error('Save the extension first')
     let problem = ''
-    const tools = await McpTools.connect([this.launch(server)], homedir(), shellEnv(), (line) => (problem = redact(line)))
+    const tools = await McpTools.connect([await this.launch(server)], homedir(), shellEnv(), (line) => (problem = redact(line)))
     tools.close()
     if (problem) throw new Error(problem)
     return tools.specs.map((t) => t.name.replace(/^mcp__(.+?)__/, ''))
@@ -623,7 +630,8 @@ export class AgentManager {
 
   private async ensureSession(conversation: Conversation, cwd: string, adapter: AgentAdapter, settings: Settings): Promise<AgentSession> {
     // Extensions can act on their own, so a read-only conversation gets none.
-    const mcp = conversation.permission === 'read-only' ? [] : settings.mcpServers.filter((s) => s.enabled).map((s) => this.launch(s))
+    await this.credentials.unlock([adapter.id])
+    const mcp = conversation.permission === 'read-only' ? [] : await Promise.all(settings.mcpServers.filter((s) => s.enabled).map((s) => this.launch(s)))
     const signature = JSON.stringify([cwd, conversation.model, conversation.effort, conversation.permission, settings.switchWhenBusy, mcp])
     const current = this.live.get(conversation.id)
     if (current && current.agentId === adapter.id && current.signature === signature) return current.session
