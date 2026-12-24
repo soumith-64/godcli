@@ -37,7 +37,7 @@ on('terminal:exit', ({ id, exitCode }) => {
   useTerms.setState((s) => ({ list: s.list.map((t) => (t.id === id ? { ...t, exited: true } : t)) }))
 })
 
-export async function openTerminal(command?: string): Promise<void> {
+export async function openTerminal(command?: string, run = false): Promise<void> {
   const { project, settings, notify, setLayout } = useApp.getState()
   useApp.setState({ bottomView: 'terminal', focusMode: false })
   setLayout({ bottom: true })
@@ -53,8 +53,8 @@ export async function openTerminal(command?: string): Promise<void> {
     xterm.onData((data) => void api('terminal:write', info.id, data))
     xterm.onResize(({ cols, rows }) => void api('terminal:resize', info.id, cols, rows))
     useTerms.setState((s) => ({ list: [...s.list, { id: info.id, title: info.title, xterm, fit, search, element, exited: false }], active: info.id }))
-    // The command is typed but not run, so the person sees it first and presses Enter.
-    if (command) setTimeout(() => void api('terminal:write', info.id, command), 600)
+    // Unless the person has just pressed a button for this very command, it is typed but not run, so they see it first and press Enter.
+    if (command) setTimeout(() => void api('terminal:write', info.id, run ? `${command}\r` : command), 600)
   } catch (error) {
     xterm.dispose()
     notify('error', `The terminal could not start: ${errorText(error)}`)

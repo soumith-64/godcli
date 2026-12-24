@@ -6,7 +6,7 @@ import { useReducedMotion } from '@/lib/theme'
 import { bytes, cn, fuzzy } from '@/lib/utils'
 import { useApp } from '@/state/app'
 import { useChat, useChats } from '@/state/chat'
-import { AgentGlyph, missingText } from './marks'
+import { AgentGlyph } from './marks'
 import { Screenshot } from './Screenshot'
 import { Voice } from './Voice'
 import { IconButton, Menu, Tip } from './ui'
@@ -292,7 +292,7 @@ export function Composer({ conversation: c }: { conversation: Conversation }) {
           className="block placeholder-shown:overflow-hidden placeholder-shown:text-ellipsis placeholder-shown:whitespace-nowrap max-h-[260px] min-h-11 w-full resize-none bg-transparent px-4 pt-3 pb-1 text-base"
         />
         <div className="flex flex-wrap items-center gap-0.5 px-2 pb-2">
-          <Menu header={started ? 'Hand over to' : 'Agent'} trigger={<Pick label="Agent"><AgentGlyph id={c.agentId} size={15} /><span className="truncate">{agent?.name ?? c.agentId}</span></Pick>} items={agents.map((a) => ({ label: a.name, icon: <AgentGlyph id={a.id} size={18} />, checked: a.id === c.agentId, disabled: !a.installed || busy, ...(a.installed ? {} : { hint: missingText(a) }), onSelect: () => chooseAgent(a.id) }))} />
+          <Menu header={started ? 'Hand over to' : 'Agent'} trigger={<Pick label="Agent"><AgentGlyph id={c.agentId} size={15} /><span className="truncate">{agent?.name ?? c.agentId}</span></Pick>} items={agents.map((a) => ({ label: a.name, icon: <AgentGlyph id={a.id} size={18} />, checked: a.id === c.agentId, disabled: busy, ...(a.installed ? {} : { hint: a.setup === 'key' ? 'Add a key' : 'Set up' }), onSelect: () => (a.installed ? chooseAgent(a.id) : useApp.getState().openPage('agents')) }))} />
           {agent?.capabilities.models && (
             <Menu header="Model" trigger={<Pick label="Model"><span className="truncate">{model?.name ?? c.model ?? (automatic ? 'Automatic' : 'Default model')}</span></Pick>} items={[
               { label: automatic ? 'Automatic' : 'Default model', hint: automatic ? 'The fastest model for short messages, a stronger one for work' : `Whatever ${agent.name} is set to use`, checked: c.model === null, onSelect: () => void useApp.getState().patchConversation(c.id, { model: null, effort: null }) },

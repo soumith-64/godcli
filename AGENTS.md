@@ -16,6 +16,7 @@ Integration and end-to-end tests run the real `claude`, `codex` and `gemini` pro
 ## Rules from the owner
 
 - Never push, publish, deploy or release without explicit permission. Merging a new version number in `package.json` into `main` publishes a release.
+- Commits are in the owner's name only: no Claude author, committer, `Co-Authored-By` or session line. The owner asked for this on 24 December 2026.
 - Never show made-up activity, progress, usage or connections. Everything on screen must come from an event an agent or the system reported.
 - Never claim to show an agent's hidden reasoning.
 - Never read or copy provider login tokens or cookies, and never store a key in plain text, logs, SQLite or a repository.

@@ -15,7 +15,7 @@ import type { LocalState } from '@shared/types'
 import type { Store } from '../db/store'
 import type { Checkpoints } from '../services/checkpoints'
 import type { Credentials } from '../services/credentials'
-import { shellEnv, which } from '../services/exec'
+import { loadShellEnv, shellEnv, which } from '../services/exec'
 import { rankMemories } from '../services/embeddings'
 import { similarMemories } from '../services/instructions'
 import { log } from '../services/logger'
@@ -227,6 +227,8 @@ export class AgentManager {
         await new Promise((r) => setTimeout(r, known?.installed && known.auth === 'unknown' ? 15_000 : 4_000))
         const adapter = this.adapters.get(id)
         if (!adapter || this.closing) return
+        // An installer may have put the program in a folder that was not searched before.
+        if (!known?.installed) await loadShellEnv()
         const found = await adapter.detect().catch(() => null)
         if (!found) continue
         const before = this.info.get(id)
