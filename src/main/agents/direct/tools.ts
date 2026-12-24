@@ -228,8 +228,11 @@ export async function runTool(root: string, call: ToolCall, host: SessionHost, s
     return result(text, false)
   }
   if (signal.aborted) return result('Stopped by the user before this ran.', false)
+  const started = Date.now()
+  let waited = 0
   host.emit({ type: 'tool-start', callId: call.id, kind: tool.kind, title: tool.title, detail: tool.detail })
   const end = (text: string, ok: boolean, shown = text): ToolResult => {
+    host.log(`${call.name} ${ok ? 'took' : 'failed after'} ${Date.now() - started - waited} ms${waited > 50 ? `, and ${waited} ms waiting for approval` : ''}`)
     host.emit({ type: 'tool-end', callId: call.id, ok, detail: { output: shown.slice(-60_000) } })
     return result(text, ok)
   }
@@ -237,7 +240,9 @@ export async function runTool(root: string, call: ToolCall, host: SessionHost, s
     if (tool.action) {
       const name = tool.detail.files?.[0] ?? ''
       const title = { command: 'Run a command', edit: `${call.name === 'write_file' ? 'Write' : 'Edit'} ${name}`, read: `Read ${name}`, network: 'Use the network', tool: `Use ${tool.title}` }[tool.action.kind]
+      const asked = Date.now()
       const decision = await host.approve({ ...tool.action, title, detail: tool.preview })
+      waited = Date.now() - asked
       if (decision === 'reject') return end('The user declined this action.', false)
       if (decision === 'cancel' || signal.aborted) return end('Stopped by the user before this ran.', false)
     }
