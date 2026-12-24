@@ -25,7 +25,7 @@ import { codexAdapter } from './codex'
 import { directAdapters, type Kept } from './direct'
 import { McpTools } from './direct/mcp'
 import { FreeQuota } from './direct/quota'
-import { isQuick } from './direct/route'
+import { isGreeting, isQuick } from './direct/route'
 import type { AdapterContext, AgentAdapter, AgentEvent, AgentSession, ApprovalAsk, McpLaunch, SessionHost, TurnOutcome } from './types'
 
 export type Push = <E extends PushEvent>(event: E, payload: PushEvents[E]) => void
@@ -310,7 +310,8 @@ export class AgentManager {
         const roleNote = !live || live.role === roleText ? '' : roleText || 'The role you were given earlier no longer applies.'
         const prompt = [roleNote, handover, memoryBlock(memories), text, ...documents].filter(Boolean).join('\n\n')
         if (live) live.role = roleText
-        outcome = await session.send({ text: prompt, images, quick: !role && !handover && images.length === 0 && documents.length === 0 && isQuick(text) })
+        const plain = !role && !handover && images.length === 0 && documents.length === 0
+        outcome = await session.send({ text: prompt, images, quick: plain && isQuick(text), greeting: plain && isGreeting(text) })
         if (session.providerSessionId && outcome.status !== 'error') {
           this.store.saveSession(conversationId, adapter.id, session.providerSessionId, [...(known?.sentMemories ?? []), ...memoryIds])
           if (handover) this.store.setPendingHandover(conversationId, null)

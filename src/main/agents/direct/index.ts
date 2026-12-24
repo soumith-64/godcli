@@ -29,6 +29,7 @@ function systemPrompt(cwd: string): string {
     'You are a coding agent inside NeuroDesk AI, a desktop app. You work in one project folder on the user\'s own computer, using the tools provided.',
     `Project folder: ${cwd}\nOperating system: ${{ darwin: 'macOS', win32: 'Windows' }[process.platform as string] ?? 'Linux'}\nDate: ${new Date().toISOString().slice(0, 10)}`,
     [
+      'When the message is only conversation or a general question, answer it straight away without using a tool.',
       'Look at the relevant files before you change them, and keep to the style of the code that is there.',
       'Make the change the user asked for and no more. Then check it with the project\'s own tests or build when there are any.',
       'The app asks the user to approve edits and commands when needed. If one is declined, do not try to get the same effect another way; ask what they would prefer.',
@@ -54,7 +55,7 @@ class DirectSession implements AgentSession {
     this.resumed = before !== undefined
     this.providerSessionId = before ? options.resumeId! : randomUUID()
     const system = before?.system ?? systemPrompt(options.cwd)
-    this.wiring = { model: '', effort: null, system, tools: [...TOOLS, ...(extensions?.specs ?? [])] }
+    this.wiring = { model: '', effort: null, system, tools: [...TOOLS, ...(extensions?.specs ?? [])], greeting: false }
     this.wire = provider.wire(this.wiring, before?.wire ?? null)
     kept.set(this.providerSessionId, { wire: this.wire, system })
   }
@@ -145,6 +146,7 @@ class DirectSession implements AgentSession {
     let quick = prompt.quick
     try {
       this.wire.user(prompt)
+      this.wiring.greeting = prompt.greeting
       for (let step = 0; step < MAX_STEPS; step++) {
         let spoke = false
         const before = this.wire.length

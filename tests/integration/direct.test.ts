@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { PATIENCE } from '../../src/main/agents/direct'
 import { FreeQuota, nextDay, pacificDay } from '../../src/main/agents/direct/quota'
-import { isQuick } from '../../src/main/agents/direct/route'
+import { isGreeting, isQuick } from '../../src/main/agents/direct/route'
 import { directServer, type DirectStep } from '../fixtures/direct-server'
 import { harness, type Harness } from '../fixtures/harness'
 
@@ -157,6 +157,14 @@ describe('models called directly', () => {
     expect(last(c.id).model).toBe('gemini-3.8-flash')
     expect(asked()).toEqual(['gemini-3.5-flash-lite', 'gemini-3.8-flash'])
   })
+  it('does not let a greeting set off a search, but keeps the tools for everything else', async () => {
+    await setup([{ text: 'Hello.' }, { text: 'It is a shop.' }], {}, GOOGLE)
+    const c = h.conversation('gemini-api', 'manual')
+    await h.manager.send(c.id, 'hi', [])
+    await h.manager.send(c.id, 'What is this project?', [])
+    expect(server.requests[0]).toMatchObject({ toolConfig: { functionCallingConfig: { mode: 'NONE' } } })
+    expect(server.requests[1]).not.toHaveProperty('toolConfig')
+  })
   it('lets the full model decide when a quick one wants to change something', async () => {
     await setup([{ tool: 'write_file', input: { path: 'a.txt', content: 'quick' } }, { tool: 'write_file', input: { path: 'a.txt', content: 'full' } }, { text: 'Done.' }], {}, GOOGLE)
     const c = h.conversation('gemini-api', 'manual')
@@ -255,6 +263,10 @@ describe('choosing and counting', () => {
   it('tells conversation from work', () => {
     for (const text of ['hi', 'Thanks!', 'What is a closure?', 'Why is the sky blue?', 'Explain how this project works']) expect(isQuick(text), text).toBe(true)
     for (const text of ['Fix the login bug', 'What does server.ts do?', 'add dark mode', 'Refactor `parse()`', 'word '.repeat(60)]) expect(isQuick(text), text).toBe(false)
+  })
+  it('knows a greeting from an answer that may mean go ahead', () => {
+    for (const text of ['hi', 'Hiii!', 'hey there', 'Hello, how are you?', 'thanks a lot!', 'Good morning', 'what’s up']) expect(isGreeting(text), text).toBe(true)
+    for (const text of ['ok', 'yes', 'thanks, now do the next one', 'hi, what is this project?', 'high', 'sure', '']) expect(isGreeting(text), text).toBe(false)
   })
   it('keeps inside the limit for one minute, and starts again at midnight in California', () => {
     let now = Date.parse('2026-12-24T12:00:00Z')

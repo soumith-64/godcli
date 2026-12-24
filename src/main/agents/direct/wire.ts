@@ -47,6 +47,8 @@ export interface WireOptions {
   effort: string | null
   system: string
   tools: ToolSpec[]
+  /** The message is only a greeting, so the model should answer without looking at the project. */
+  greeting: boolean
 }
 
 export interface Provider {

@@ -54,6 +54,8 @@ export interface PromptInput {
   images: { path: string; mime: string; base64: string }[]
   /** Light enough for a small, fast model. */
   quick: boolean
+  /** Only a greeting or thanks: nothing in the project needs to be looked at. */
+  greeting: boolean
 }
 
 export interface TurnOutcome {
