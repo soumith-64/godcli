@@ -39,6 +39,7 @@ async function systemPrompt(cwd: string): Promise<string> {
       'When the message is only conversation or a general question, answer it straight away without using a tool.',
       'Look at the relevant files before you change them, and keep to the style of the code that is there.',
       'Every reply takes the user time, so use few of them. Ask for everything you can foresee in one reply: read several files at once, and put a new file and the command that checks it together. Calls run in the order you give them, and a command is skipped when a step before it fails.',
+      'The app shows web pages in its own preview: an HTML file you write is opened for the user by itself, and so is a web server you start with run_command and background set to true. Prefer plain HTML, CSS and JavaScript files over a server when either would do.',
       'Do not read a file again just to see that your edit worked; the result says so.',
       'Make the change the user asked for and no more. Then check it with the project\'s own tests or build when there are any.',
       'The app asks the user to approve edits and commands when needed. If one is declined, do not try to get the same effect another way; ask what they would prefer.',
@@ -59,6 +60,8 @@ class DirectSession implements AgentSession {
   private readonly wire: Wire
   private readonly wiring: WireOptions
   private abort: AbortController | null = null
+  /** Whether this message's change of model has been mentioned. */
+  private told = false
 
   constructor(private readonly name: string, private readonly provider: Provider, private readonly models: AgentModel[], private readonly resting: Map<string, number>, private readonly quota: FreeQuota | null, private readonly options: SessionOptions, private readonly host: SessionHost, kept: Kept, system: string, private readonly extensions: McpTools | null) {
     const before = options.resumeId ? kept.get(options.resumeId) : undefined
@@ -69,12 +72,16 @@ class DirectSession implements AgentSession {
     kept.set(this.providerSessionId, { wire: this.wire, system })
   }
 
-  /** The person's own choice of model is always kept. Otherwise a model that was just slow or busy goes to the back. */
+  /** The person's own choice of model comes first, but a model that was just slow or busy goes to the back. */
   private choices(quick: boolean, brief: boolean): Choice[] {
     const { model, effort } = this.options
+    const rests = (c: Choice): boolean => (this.resting.get(c.model) ?? 0) > Date.now() || (this.quota?.wait(c.model) ?? 0) > 0
+    const restedFirst = (list: Choice[]): Choice[] => [...list.filter((c) => !rests(c)), ...list.filter(rests)]
     if (model) {
-      if (this.quota?.spent(model)) throw new FreeLimitError(freeLimitText(Date.now(), this.label(model)))
-      return [{ model, effort }]
+      const others = this.options.switchWhenBusy ? (this.provider.route?.(this.models, false, brief) ?? []).filter((c) => c.model !== model && !this.quota?.spent(c.model)) : []
+      const mine = this.quota?.spent(model) ? [] : [{ model, effort }]
+      if (mine.length + others.length === 0) throw new FreeLimitError(freeLimitText(Date.now(), this.label(model)))
+      return restedFirst([...mine, ...others])
     }
     const found = this.provider.route?.(this.models, quick, brief) ?? []
     const fallback = this.provider.pickDefault(this.models)
@@ -82,8 +89,7 @@ class DirectSession implements AgentSession {
     if (all.length === 0) throw new Error(`Choose a model for ${this.name} below the message box first`)
     const left = all.filter((c) => !this.quota?.spent(c.model))
     if (left.length === 0) throw new FreeLimitError(freeLimitText(Date.now(), null))
-    const rests = (c: Choice): boolean => (this.resting.get(c.model) ?? 0) > Date.now() || (this.quota?.wait(c.model) ?? 0) > 0
-    return [...left.filter((c) => !rests(c)), ...left.filter(rests)]
+    return restedFirst(left)
   }
   private label(model: string): string {
     return this.models.find((m) => m.id === model)?.name ?? model
@@ -102,6 +108,11 @@ class DirectSession implements AgentSession {
         timer = setTimeout(() => late.abort(), ms)
       }
       Object.assign(this.wiring, choice)
+      const { model: chosen } = this.options
+      if (chosen && choice.model !== chosen && !this.told) {
+        this.told = true
+        this.host.emit({ type: 'notice', level: 'info', text: `${this.label(chosen)} cannot answer just now, so ${this.label(choice.model)} is answering.` })
+      }
       const name = this.label(choice.model)
       const full = this.quota?.wait(choice.model) ?? 0
       if (full > 0) {
@@ -110,7 +121,7 @@ class DirectSession implements AgentSession {
       }
       this.host.emit({ type: 'model', name, note: null })
       this.quota?.count(choice.model, name)
-      wait(next ? PATIENCE[quick ? 'quick' : 'full'] : PATIENCE.last)
+      wait(next ? PATIENCE[quick && !this.options.model ? 'quick' : 'full'] : PATIENCE.last)
       const asked = Date.now()
       try {
         const reply = await this.wire.reply({
@@ -138,7 +149,7 @@ class DirectSession implements AgentSession {
           this.resting.set(choice.model, Date.now() + PATIENCE.rest)
           continue
         }
-        if (late.signal.aborted) throw new Error(`${name} did not answer in time. Try again, or choose another model below the message box.`, { cause: error })
+        if (late.signal.aborted) throw new BusyError(`${name} did not answer in time. Try again, or choose another model below the message box.`, { cause: error })
         if (over) throw new FreeLimitError(freeLimitText(Date.now(), this.options.model ? name : null), { cause: error })
         throw error
       } finally {
@@ -151,6 +162,7 @@ class DirectSession implements AgentSession {
   async send(prompt: PromptInput): Promise<TurnOutcome> {
     const abort = new AbortController()
     this.abort = abort
+    this.told = false
     const total: Usage = { inputTokens: 0, outputTokens: 0, cachedTokens: 0 }
     let { quick, brief } = prompt
     const started = Date.now()
@@ -235,6 +247,7 @@ class DirectSession implements AgentSession {
   }
 }
 
+class BusyError extends Error {}
 const statusOf = (error: unknown): number | undefined => (error instanceof ApiError || error instanceof Anthropic.APIError ? error.status : undefined)
 const messageOf = (error: unknown): string => {
   const inner = error instanceof Anthropic.APIError ? (error.error as { error?: { message?: string } } | undefined)?.error?.message : undefined
@@ -245,7 +258,7 @@ function failure(name: string, error: unknown): TurnOutcome {
   const text = messageOf(error)
   if (error instanceof FreeLimitError) return { status: 'error', error: text, limit: true, freeLimitOver: true }
   if (isKeyError(error)) return { status: 'error', error: `${name} did not accept the API key. ${text}` }
-  return { status: 'error', error: text, limit: statusOf(error) === 429 || isLimitError(text) }
+  return { status: 'error', error: text, busy: error instanceof BusyError || [500, 502, 503, 529].includes(statusOf(error) ?? 0), limit: statusOf(error) === 429 || isLimitError(text) }
 }
 
 interface DirectSpec {

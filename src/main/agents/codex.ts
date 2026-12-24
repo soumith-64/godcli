@@ -23,9 +23,10 @@ const POLICY: Record<PermissionProfile, { sandbox: string; approvalPolicy: strin
   'read-only': { sandbox: 'read-only', approvalPolicy: 'never' },
   // The read-only sandbox makes Codex ask before every write or command that needs more.
   manual: { sandbox: 'read-only', approvalPolicy: 'on-request' },
-  automatic: { sandbox: 'workspace-write', approvalPolicy: 'on-request' }
+  automatic: { sandbox: 'workspace-write', approvalPolicy: 'on-request' },
+  full: { sandbox: 'workspace-write', approvalPolicy: 'on-request' }
 }
-const DECISION: Record<ApprovalDecision, string> = { once: 'accept', session: 'acceptForSession', reject: 'decline', cancel: 'cancel' }
+const DECISION: Record<ApprovalDecision, string> = { once: 'accept', session: 'acceptForSession', commands: 'accept', reject: 'decline', cancel: 'cancel' }
 
 export function describeItem(item: Item): { kind: ActivityKind; title: string; detail: ActivityDetail } | null {
   switch (item.type) {

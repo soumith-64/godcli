@@ -48,7 +48,9 @@ Object.assign(env, { HOME: home, SHELL: '/bin/bash', NEURODESK_DATA_DIR: join(di
 // A free Google key: its quickest model is silent, as Google's were when this was reported.
 const google = await directServer([{ silent: true }, { text: 'Hello! What shall we build?' }, { text: 'Any time.' },
   { tool: 'write_file', input: { path: 'site/index.html', content: '<!doctype html>\n<html lang="en">\n  <head>\n    <title>Orbit</title>\n  </head>\n  <body>\n    <h1>Satellites above you</h1>\n    <p>Aryabhata and Rohini.</p>\n  </body>\n</html>\n' } },
-  { tool: 'run_command', input: { command: 'for i in 1 2 3; do echo "check $i passed"; sleep 0.4; done' } }, { text: 'The page is ready.' }
+  { tool: 'run_command', input: { command: 'for i in 1 2 3; do echo "check $i passed"; sleep 0.4; done' } }, { text: 'The page is ready.' },
+  { tool: 'write_file', input: { path: 'serve.mjs', content: "import { createServer } from 'node:http'\nconst page = '<title>Pass times</title><h1>Next pass at 21:40</h1><script>missingFunction()</script>'\ncreateServer((_, res) => res.setHeader('Content-Type', 'text/html').setHeader('X-Frame-Options', 'DENY').end(page)).listen(0, '127.0.0.1', function () { console.log(`Ready on http://127.0.0.1:${this.address().port}/`) })\n" } },
+  { tool: 'run_command', input: { command: 'node serve.mjs', background: true } }, { text: 'The server is running.' }
 ], ['gemini-3.8-flash', 'gemini-3.5-flash-lite'])
 env.GOOGLE_GEMINI_BASE_URL = google.url
 
@@ -316,6 +318,16 @@ try {
   await live.getByText('check 1 passed').waitFor()
   await shot('25-live-command')
   await page.getByText('The page is ready.').waitFor()
+  const frame = live.frameLocator('iframe')
+  await frame.getByRole('heading', { name: 'Satellites above you' }).waitFor()
+  await shot('27-preview-page')
+  await live.getByRole('button', { name: 'Phone, 390 wide' }).click()
+  assert.equal((await live.locator('iframe').boundingBox()).width, 390)
+  writeFileSync(join(project, 'site/index.html'), '<title>Orbit</title><h1>Changed on disk</h1>')
+  await frame.getByRole('heading', { name: 'Changed on disk' }).waitFor()
+  await live.getByRole('button', { name: 'Full width' }).click()
+  await button('Close the right side').click()
+  await button('Show files and commands').click()
   await live.getByText('Finished').waitFor()
   await live.getByRole('button', { name: 'index.html' }).click()
   await live.getByText('Saved', { exact: true }).waitFor()
@@ -325,6 +337,23 @@ try {
   await button('Show files and commands').click()
   await live.getByText('Finished').waitFor()
   await button('Close the right side').click()
+
+  step('leave a web server running, show it, and hand an error on the page to the agent')
+  await page.getByRole('textbox', { name: 'Message' }).fill('Serve the pass times')
+  await page.getByRole('textbox', { name: 'Message' }).press('Enter')
+  await button('Approve once').click()
+  await button('Allow all commands here').click()
+  await frame.getByRole('heading', { name: 'Next pass at 21:40' }).waitFor()
+  await live.getByText('missingFunction is not defined').waitFor()
+  await page.getByText('The server is running.').waitFor()
+  await accessible('Web preview')
+  await shot('28-preview-server')
+  await live.getByRole('button', { name: 'Ask the agent to fix it' }).click()
+  assert.match(await page.getByRole('textbox', { name: 'Message' }).inputValue(), /missingFunction is not defined/)
+  await page.getByRole('textbox', { name: 'Message' }).fill('')
+  await button('Close the right side').click()
+  // The scripted page is wrong on purpose.
+  errors.splice(0, errors.length, ...errors.filter((e) => !e.includes('missingFunction')))
 
   step('memory, tasks, history, agents and settings')
   for (const [name, text] of [['Shared memory', 'Add a health check route'], ['Tasks', 'To do'], ['History', 'Switched from Claude Code to Codex'], ['Agents', 'Claude Code'], ['Settings', 'Follow agent']]) {

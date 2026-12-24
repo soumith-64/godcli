@@ -1,7 +1,8 @@
-import { execFile, spawn } from 'node:child_process'
+import { execFile, spawn, type ChildProcessByStdio } from 'node:child_process'
 import { accessSync, constants, existsSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { delimiter, join } from 'node:path'
+import type { Readable } from 'node:stream'
 
 export interface ExecResult {
   code: number
@@ -30,6 +31,19 @@ export function run(file: string, args: string[], options: { cwd?: string; env?:
 }
 
 let cached: NodeJS.ProcessEnv | null = null
+/** Runs a command line in a shell. `stop` also ends everything the command started. */
+export function spawnShell(cwd: string, command: string): { child: ChildProcessByStdio<null, Readable, Readable>; stop(): void } {
+  const child = spawn(command, { cwd, env: shellEnv(), shell: true, detached: !isWindows, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] })
+  return {
+    child,
+    stop() {
+      if (!child.pid || child.exitCode !== null) return
+      if (isWindows) spawn('taskkill', ['/pid', String(child.pid), '/t', '/f'], { windowsHide: true })
+      else try { process.kill(-child.pid, 'SIGKILL') } catch { child.kill('SIGKILL') }
+    }
+  }
+}
+
 export const shellEnv = (): NodeJS.ProcessEnv => cached ?? process.env
 
 const EXTRA_DIRS = isWindows

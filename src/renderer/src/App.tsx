@@ -1,4 +1,4 @@
-import { Columns2, FilePen, Plus, X } from 'lucide-react'
+import { Columns2, FilePen, Globe, Plus, X } from 'lucide-react'
 import { MotionConfig } from 'motion/react'
 import { Component, lazy, Suspense, useEffect, useRef, useState, type ErrorInfo, type ReactNode } from 'react'
 import { Bottom } from '@/components/Bottom'
@@ -23,6 +23,7 @@ import Chat from '@/features/Chat'
 import Home from '@/features/Home'
 
 const Editor = lazy(() => import('@/features/Editor'))
+const Preview = lazy(() => import('@/features/Preview'))
 const Live = lazy(() => import('@/features/Live'))
 const Diff = lazy(() => import('@/features/Diff'))
 const Comparison = lazy(() => import('@/features/Compare').then((m) => ({ default: m.Comparison })))
@@ -135,6 +136,7 @@ function Content({ tab }: { tab: Tab }) {
     if (tab.type === 'chat') return <Chat key={tab.id} conversationId={tab.conversationId} />
     if (tab.type === 'file') return <Editor key={tab.id} path={tab.path} />
     if (tab.type === 'diff') return <Diff key={tab.id} tab={tab} />
+    if (tab.type === 'preview') return <Preview url={tab.url} />
     if (tab.type === 'live') return <Live key={tab.id} conversationId={tab.conversationId} />
     if (tab.type === 'compare') return <Comparison key={tab.id} groupId={tab.groupId} />
     const Page = PAGES[tab.page]
@@ -151,6 +153,7 @@ function Tabs() {
   const icon = (t: Tab): ReactNode => {
     if (t.type === 'chat') return <AgentGlyph id={conversations.find((c) => c.id === t.conversationId)?.agentId ?? ''} size={15} />
     if (t.type === 'file' || t.type === 'diff') return <FileGlyph path={t.type === 'file' ? t.path : t.title} />
+    if (t.type === 'preview') return <Globe size={14} className="shrink-0" />
     if (t.type === 'live') return <FilePen size={14} className="shrink-0" />
     return null
   }

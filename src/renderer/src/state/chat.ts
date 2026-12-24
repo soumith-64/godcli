@@ -3,6 +3,7 @@ import type { ActivityEvent, FileChange, Message, PendingAttachment, PlanStep, U
 import { api, errorText, on } from '@/lib/api'
 import { useApp } from './app'
 import { follow } from './live'
+import { previewAfter } from './preview'
 
 export interface Chat {
   loaded: boolean
@@ -99,6 +100,7 @@ export function subscribeToChats(): void {
   })
   on('turn:state', ({ conversationId, startedAt }) => {
     update(conversationId, { runningSince: startedAt, waiting: null, ...(startedAt ? { plan: [] } : {}) })
+    if (!startedAt) previewAfter(conversationId, useChats.getState().chats[conversationId]?.events ?? [])
   })
   on('turn:plan', ({ conversationId, steps }) => update(conversationId, { plan: steps }))
   on('turn:waiting', ({ conversationId, text }) => update(conversationId, { waiting: text }))

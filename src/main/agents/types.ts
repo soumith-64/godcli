@@ -25,6 +25,8 @@ export interface SessionHost {
   /** Applies the permission profile and, when it says to ask, waits for the person. */
   approve(ask: ApprovalAsk): Promise<ApprovalDecision>
   log(message: string): void
+  /** Leaves a command running after the turn, such as a web server, and returns what it printed first. */
+  serve(command: string): Promise<string>
   /** The provider process ended outside a turn. */
   closed(): void
 }
@@ -34,6 +36,8 @@ export interface SessionOptions {
   model: string | null
   effort: string | null
   permission: PermissionProfile
+  /** Another model of the same company may answer when the chosen one is busy. */
+  switchWhenBusy: boolean
   resumeId: string | null
   /** Extension servers the person set up, ready to start. */
   mcp: McpLaunch[]
@@ -65,6 +69,8 @@ export interface TurnOutcome {
   error?: string
   /** True when the provider reported a usage or rate limit. */
   limit?: boolean
+  /** The service was too busy to answer, or never did. */
+  busy?: boolean
   /** The free requests of the day are gone. */
   freeLimitOver?: boolean
 }

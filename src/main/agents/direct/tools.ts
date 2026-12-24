@@ -1,10 +1,9 @@
-import { spawn } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname, relative } from 'node:path'
 import { z } from 'zod'
 import type { ActivityDetail, ActivityKind, PlanStep } from '@shared/types'
-import { shellEnv } from '../../services/exec'
+import { spawnShell } from '../../services/exec'
 import { indexFiles, listDir, resolveInside, searchFiles } from '../../services/files'
 import type { ProposedAction } from '../../services/policy'
 import { isSensitivePath } from '../../services/redact'
@@ -22,7 +21,7 @@ const SCHEMAS = {
   read_file: { description: 'Read a text file. Lines are numbered from 1. Use offset and limit for long files.', input: z.object({ path, offset: z.number().int().min(1).optional(), limit: z.number().int().min(1).max(5000).optional() }) },
   write_file: { description: 'Create a file, or replace all of its content. For a small change to an existing file use edit_file.', input: z.object({ path, content: z.string() }) },
   edit_file: { description: 'Replace one exact piece of text in a file. old_text must appear exactly once, so include enough lines around it. Do not include line numbers.', input: z.object({ path, old_text: z.string().min(1), new_text: z.string() }) },
-  run_command: { description: 'Run a shell command in the project folder and return its output. Commands that wait for input or never end are stopped after the time limit.', input: z.object({ command: z.string().min(1), timeout_seconds: z.number().int().min(1).max(1800).optional() }) },
+  run_command: { description: 'Run a shell command in the project folder and return its output. Commands that wait for input or never end are stopped after the time limit, so set background to true for a web server or a watcher: it keeps running, and you get its first output. Calling it again with the same command returns the latest output.', input: z.object({ command: z.string().min(1), background: z.boolean().optional(), timeout_seconds: z.number().int().min(1).max(1800).optional() }) },
   update_plan: { description: 'Show the user your plan for work with several steps. Send every step each time, and update it as steps start and finish.', input: z.object({ steps: z.array(z.object({ text: z.string().min(1), status: z.enum(['pending', 'running', 'done']) })).min(1).max(40) }) }
 }
 export type ToolName = keyof typeof SCHEMAS
@@ -62,7 +61,7 @@ interface Prepared {
   run(signal: AbortSignal, output: (text: string) => void): Promise<string>
 }
 
-function prepare(root: string, name: ToolName, raw: unknown): Prepared {
+function prepare(root: string, name: ToolName, raw: unknown, host: SessionHost): Prepared {
   const at = (p: string): { file: string; paths: string[] } => {
     const file = resolveInside(root, p)
     return { file, paths: [file] }
@@ -140,7 +139,7 @@ function prepare(root: string, name: ToolName, raw: unknown): Prepared {
       const input = SCHEMAS.run_command.input.parse(raw)
       return {
         kind: 'command', title: input.command, detail: { command: input.command }, action: { kind: 'command', command: input.command }, preview: input.command,
-        run: (signal, output) => runCommand(root, input.command, (input.timeout_seconds ?? 300) * 1000, signal, output)
+        run: (signal, output) => (input.background ? host.serve(input.command) : runCommand(root, input.command, (input.timeout_seconds ?? 300) * 1000, signal, output))
       }
     }
     case 'update_plan':
@@ -160,17 +159,14 @@ async function readText(file: string, name: string): Promise<string> {
 class CommandFailed extends Error {}
 
 function runCommand(cwd: string, command: string, timeout: number, signal: AbortSignal, output: (text: string) => void): Promise<string> {
-  const windows = process.platform === 'win32'
   return new Promise((done, fail) => {
-    const child = spawn(command, { cwd, env: shellEnv(), shell: true, detached: !windows, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] })
+    const { child, stop: end } = spawnShell(cwd, command)
     let text = ''
     let why = ''
     // The shell's own children must stop as well, so the whole group is ended.
     const stop = (reason: string): void => {
       why ||= reason
-      if (!child.pid) return
-      if (windows) spawn('taskkill', ['/pid', String(child.pid), '/t', '/f'], { windowsHide: true })
-      else try { process.kill(-child.pid, 'SIGKILL') } catch { child.kill('SIGKILL') }
+      end()
     }
     const cancel = (): void => stop('Stopped by the user')
     const timer = setTimeout(() => stop(`Stopped after ${timeout / 1000} seconds`), timeout)
@@ -217,7 +213,7 @@ export async function runTool(root: string, call: ToolCall, host: SessionHost, s
     } else {
       if (!Object.hasOwn(SCHEMAS, call.name)) throw new Error(`There is no tool called ${call.name}`)
       const input = parseInput(call.input)
-      tool = prepare(root, call.name as ToolName, input)
+      tool = prepare(root, call.name as ToolName, input, host)
       if (call.name === 'update_plan') {
         host.emit({ type: 'plan', steps: (input as { steps: PlanStep[] }).steps })
         return result('The plan is shown to the user.', true)

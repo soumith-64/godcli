@@ -19,6 +19,7 @@ import { buildHandover, INTRODUCED, memoryBlock, memoryGuide, selectMemories, st
 import { evaluate, isInside } from '../services/policy'
 import type { ProjectMemory } from '../services/project-memory'
 import { redact } from '../services/redact'
+import { Servers } from '../services/servers'
 import type { Workspaces } from '../services/workspaces'
 import { acpAdapter, ANTIGRAVITY, COPILOT, GEMINI } from './acp'
 import { claudeAdapter } from './claude'
@@ -57,6 +58,8 @@ interface Turn {
   before: Promise<string | null>
 }
 
+const ALL_COMMANDS = 'command:every'
+
 export class AgentManager {
   private adapters = new Map<string, AgentAdapter>()
   private info = new Map<string, AgentInfo>()
@@ -71,6 +74,8 @@ export class AgentManager {
   private readonly sessionGrants = new Map<string, Set<string>>()
   /** Conversations whose separate copy is being made or applied. */
   private readonly copying = new Set<string>()
+
+  readonly servers = new Servers((conversationId, url) => this.push('preview:url', { conversationId, url }))
 
   constructor(
     private readonly store: Store,
@@ -242,10 +247,10 @@ export class AgentManager {
 
   // Processes ------------------------------------------------------------
   processes(): RunningProcess[] {
-    return [...this.live].map(([conversationId, live]) => ({
+    return [...this.servers.list(), ...[...this.live].map(([conversationId, live]): RunningProcess => ({
       id: conversationId, kind: 'agent', title: this.store.conversation(conversationId).title, agentId: live.agentId, conversationId,
       busy: this.turns.has(conversationId), startedAt: live.startedAt
-    }))
+    }))]
   }
   /** Ends an agent's session. The conversation stays, and the next message starts a new session. */
   async endSession(conversationId: string): Promise<void> {
@@ -328,17 +333,17 @@ export class AgentManager {
       await this.finishTurn(turn, adapter, text, outcome, await turn.before, settings)
     }
     // One takeover for each request, so two limited agents cannot pass it back and forth.
-    if (outcome.limit && !turn.cancelled && !takingOver) await this.takeOver(conversationId, adapter, settings.limitFallback)
+    if ((outcome.limit || outcome.busy) && !turn.cancelled && !takingOver) await this.takeOver(conversationId, adapter, settings.limitFallback, outcome.limit ? 'reached a usage limit' : 'is too busy')
   }
 
-  private async takeOver(conversationId: string, from: AgentAdapter, to: string | null): Promise<void> {
+  private async takeOver(conversationId: string, from: AgentAdapter, to: string | null, why: string): Promise<void> {
     if (!to || to === from.id || !this.adapters.has(to)) return
     const info = this.list().find((a) => a.id === to)!
     if (!info.installed || info.auth === 'signed-out') {
-      this.push('notice', { level: 'warn', text: `${from.name} reached a usage limit, and ${info.name} is not ready to take over.` })
+      this.push('notice', { level: 'warn', text: `${from.name} ${why}, and ${info.name} is not ready to take over.` })
       return
     }
-    this.push('notice', { level: 'info', text: `${from.name} reached a usage limit. ${info.name} is carrying on.` })
+    this.push('notice', { level: 'info', text: `${from.name} ${why}. ${info.name} is carrying on.` })
     this.switchAgent(conversationId, to, this.handover(conversationId).text)
     await this.send(conversationId, CONTINUE_PROMPT, [], true)
   }
@@ -451,7 +456,7 @@ export class AgentManager {
   private async ensureSession(conversation: Conversation, cwd: string, adapter: AgentAdapter, settings: Settings): Promise<AgentSession> {
     // Extensions can act on their own, so a read-only conversation gets none.
     const mcp = conversation.permission === 'read-only' ? [] : settings.mcpServers.filter((s) => s.enabled).map((s) => this.launch(s))
-    const signature = JSON.stringify([cwd, conversation.model, conversation.effort, conversation.permission, mcp])
+    const signature = JSON.stringify([cwd, conversation.model, conversation.effort, conversation.permission, settings.switchWhenBusy, mcp])
     const current = this.live.get(conversation.id)
     if (current && current.agentId === adapter.id && current.signature === signature) return current.session
     if (current) {
@@ -461,7 +466,7 @@ export class AgentManager {
     const saved = this.store.session(conversation.id, adapter.id)
     let opened: AgentSession | null = null
     const session = await adapter.open(
-      { cwd, model: conversation.model, effort: conversation.effort, permission: conversation.permission, resumeId: saved?.providerSessionId ?? null, mcp },
+      { cwd, model: conversation.model, effort: conversation.effort, permission: conversation.permission, switchWhenBusy: settings.switchWhenBusy, resumeId: saved?.providerSessionId ?? null, mcp },
       this.host(conversation.id, adapter, () => {
         if (this.live.get(conversation.id)?.session === opened) this.live.delete(conversation.id)
         this.announce()
@@ -486,6 +491,11 @@ export class AgentManager {
       },
       approve: (ask) => this.approve(conversationId, adapter.id, ask),
       log: (line) => { if (line.trim()) log.info(adapter.id, line) },
+      serve: (command) => {
+        const turn = this.turns.get(conversationId)
+        if (!turn) throw new Error('The conversation has ended')
+        return this.servers.start(conversationId, turn.root, command)
+      },
       closed
     }
   }
@@ -584,7 +594,8 @@ export class AgentManager {
     }
     // Session approval covers all edits inside the project, or one exact command; high-risk actions always ask.
     const grant = ask.kind === 'edit' ? 'edit' : `${ask.kind}:${ask.command ?? ask.title}`
-    if (verdict.risk === 'normal' && this.sessionGrants.get(conversationId)?.has(grant)) return 'once'
+    const granted = this.sessionGrants.get(conversationId)
+    if (verdict.risk === 'normal' && (granted?.has(grant) || (ask.kind === 'command' && granted?.has(ALL_COMMANDS)))) return 'once'
 
     const request: ApprovalRequest = {
       id: randomUUID(), conversationId, projectId: turn.conversation.projectId, agentId, kind: ask.kind, title: ask.title, detail: ask.detail,
@@ -598,12 +609,12 @@ export class AgentManager {
         resolve: (chosen) => {
           this.approvals.delete(request.id)
           this.push('approval:resolved', { id: request.id })
-          const decision = chosen === 'session' && verdict.risk === 'high' ? 'once' : chosen
-          if (decision === 'session') this.sessionGrants.set(conversationId, (this.sessionGrants.get(conversationId) ?? new Set()).add(grant))
+          const decision = (chosen === 'session' || chosen === 'commands') && verdict.risk === 'high' ? 'once' : chosen
+          if (decision === 'session' || decision === 'commands') this.sessionGrants.set(conversationId, (this.sessionGrants.get(conversationId) ?? new Set()).add(decision === 'commands' ? ALL_COMMANDS : grant))
           const e = turn.events.get(key)!
           this.saveEvent({ ...e, status: decision === 'reject' || decision === 'cancel' ? 'cancelled' : 'done', endedAt: Date.now() }, turn, key)
           // The provider is told "once" so that every later action still passes through this policy.
-          resolve(decision === 'session' ? 'once' : decision)
+          resolve(decision === 'session' || decision === 'commands' ? 'once' : decision)
           if (decision === 'cancel') void this.interrupt(conversationId)
         }
       })
@@ -787,6 +798,7 @@ export class AgentManager {
     this.live.get(conversationId)?.session.close()
     this.live.delete(conversationId)
     this.sessionGrants.delete(conversationId)
+    this.servers.stopFor(conversationId)
     await this.workspaces.remove(conversationId)
     for (const [agentId, kept] of this.keptWires) {
       const saved = this.store.session(conversationId, agentId)
@@ -833,6 +845,7 @@ export class AgentManager {
 
   closeAll(): void {
     this.closing = true
+    this.servers.stopAll()
     for (const { session } of this.live.values()) session.close()
     this.live.clear()
   }

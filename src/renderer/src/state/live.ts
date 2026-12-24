@@ -36,7 +36,7 @@ useApp.subscribe((s, prev) => {
     useApp.setState({ splitTab: null })
   } else if (prev.splitTab?.startsWith('live:') && s.splitTab !== prev.splitTab) {
     const id = prev.splitTab.slice(5)
-    if (!aside.has(id)) closed.add(id)
+    if (!aside.has(id) && !s.splitTab) closed.add(id)
   } else if (s.activeTab !== prev.activeTab && !s.splitTab && s.activeTab.startsWith('chat:')) {
     const id = s.activeTab.slice(5)
     if (aside.delete(id) && s.tabs.some((t) => t.id === `live:${id}`)) useApp.setState({ splitTab: `live:${id}` })
