@@ -8,13 +8,15 @@ import { create } from 'zustand'
 import { api, errorText, on } from '@/lib/api'
 import { useTokens } from '@/lib/theme'
 import type { RunningProcess } from '@shared/types'
+import { localUrl } from '@shared/preview'
 import { cn, duration } from '@/lib/utils'
 import { useApp, type BottomView } from '@/state/app'
+import { openPreview } from '@/state/preview'
 import { AgentGlyph } from './marks'
 import { useClock } from './Steps'
 import { Button, IconButton } from './ui'
 
-interface Term { id: string; title: string; xterm: Terminal; fit: FitAddon; search: SearchAddon; element: HTMLDivElement; exited: boolean }
+interface Term { id: string; title: string; xterm: Terminal; fit: FitAddon; search: SearchAddon; element: HTMLDivElement; exited: boolean; url?: string }
 interface Terms {
   list: Term[]
   active: string | null
@@ -24,13 +26,18 @@ interface Terms {
 export const useTerms = create<Terms>()(() => ({ list: [], active: null, side: null }))
 const find = (id: string): Term | undefined => useTerms.getState().list.find((t) => t.id === id)
 
-on('terminal:data', ({ id, data }) => find(id)?.xterm.write(data))
+on('terminal:data', ({ id, data }) => {
+  const term = find(id)
+  term?.xterm.write(data)
+  const url = localUrl(data)
+  if (term && url && url !== term.url) useTerms.setState((s) => ({ list: s.list.map((t) => (t.id === id ? { ...t, url } : t)) }))
+})
 on('terminal:exit', ({ id, exitCode }) => {
   find(id)?.xterm.write(`\r\n\x1b[2mProcess ended with code ${exitCode}\x1b[0m\r\n`)
   useTerms.setState((s) => ({ list: s.list.map((t) => (t.id === id ? { ...t, exited: true } : t)) }))
 })
 
-export async function openTerminal(command?: string): Promise<void> {
+export async function openTerminal(command?: string, run = false): Promise<void> {
   const { project, settings, notify, setLayout } = useApp.getState()
   useApp.setState({ bottomView: 'terminal', focusMode: false })
   setLayout({ bottom: true })
@@ -46,8 +53,8 @@ export async function openTerminal(command?: string): Promise<void> {
     xterm.onData((data) => void api('terminal:write', info.id, data))
     xterm.onResize(({ cols, rows }) => void api('terminal:resize', info.id, cols, rows))
     useTerms.setState((s) => ({ list: [...s.list, { id: info.id, title: info.title, xterm, fit, search, element, exited: false }], active: info.id }))
-    // The command is typed but not run, so the person sees it first and presses Enter.
-    if (command) setTimeout(() => void api('terminal:write', info.id, command), 600)
+    // Unless the person has just pressed a button for this very command, it is typed but not run, so they see it first and press Enter.
+    if (command) setTimeout(() => void api('terminal:write', info.id, run ? `${command}\r` : command), 600)
   } catch (error) {
     xterm.dispose()
     notify('error', `The terminal could not start: ${errorText(error)}`)
@@ -88,7 +95,7 @@ export function Bottom() {
   const ask = (): void => {
     const text = current?.xterm.getSelection().trim()
     if (!text) useApp.getState().notify('info', 'Select some terminal output first.')
-    else void useApp.getState().newConversation(undefined, `Explain this terminal output and suggest a fix if something failed.\n\n\`\`\`\n${text}\n\`\`\``)
+    else void useApp.getState().continueChat({ text: `Explain this terminal output and suggest a fix if something failed.\n\n\`\`\`\n${text}\n\`\`\`` })
   }
   return (
     <div className="flex h-full flex-col">
@@ -109,6 +116,7 @@ export function Bottom() {
                 </span>
               ))}
             </div>
+            {current?.url && !current.exited && <Button size="sm" variant="ghost" onClick={() => openPreview(current.url!)}>Preview {current.url.replace('http://', '')}</Button>}
             <IconButton label="New terminal" onClick={() => void openTerminal()}><Plus size={14} /></IconButton>
             <IconButton label={side ? 'Show one terminal' : 'Split terminal'} active={side !== null} onClick={() => void splitTerminal()}><Columns2 size={13} /></IconButton>
             <IconButton label="Search output" active={searching} onClick={() => setSearching(!searching)}><Search size={13} /></IconButton>
@@ -156,7 +164,7 @@ function TerminalPane({ term, focus = false }: { term: Term; focus?: boolean }) 
   return <div ref={host} className="size-full" />
 }
 
-/** Everything NeuroDesk has started and not yet ended. */
+/** Everything Linkit has started and not yet ended. */
 function Processes() {
   const [list, setList] = useState<RunningProcess[] | null>(null)
   const agents = useApp((s) => s.agents)
@@ -169,7 +177,7 @@ function Processes() {
   }, [])
   const stop = async (p: RunningProcess): Promise<void> => {
     if (p.kind === 'terminal') closeTerminal(p.id)
-    else await api('processes:stop', 'agent', p.id).catch((e: unknown) => useApp.getState().notify('error', errorText(e)))
+    else await api('processes:stop', p.kind, p.id).catch((e: unknown) => useApp.getState().notify('error', errorText(e)))
     load()
   }
   if (!list) return null
@@ -180,8 +188,9 @@ function Processes() {
         <li key={p.id} className="flex h-9 items-center gap-2.5 rounded-md px-2 hover:bg-text/5">
           {p.agentId ? <AgentGlyph id={p.agentId} size={17} /> : <SquareTerminal size={15} className="w-[17px] text-text-3" />}
           <span className="min-w-0 truncate">{p.title}</span>
-          <span className="shrink-0 text-xs text-text-3">{p.agentId ? `${agents.find((a) => a.id === p.agentId)?.name ?? p.agentId}, ${p.busy ? 'working' : 'waiting for your next message'}` : 'Terminal'}, {duration(now - p.startedAt)}</span>
+          <span className="shrink-0 text-xs text-text-3">{p.agentId ? `${agents.find((a) => a.id === p.agentId)?.name ?? p.agentId}, ${p.busy ? 'working' : 'waiting for your next message'}` : p.kind === 'server' ? 'Left running by an agent' : 'Terminal'}, {duration(now - p.startedAt)}</span>
           <span className="flex-1" />
+          {p.url && <Button size="sm" variant="ghost" onClick={() => openPreview(p.url!)}>Preview</Button>}
           <Button size="sm" variant="ghost" onClick={() => void stop(p)}>End</Button>
         </li>
       ))}

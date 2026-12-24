@@ -4,6 +4,7 @@ import { MEMORY_CATEGORIES, MEMORY_FILE, MEMORY_FOLDER, MEMORY_LABELS, type Memo
 import { api, errorText } from '@/lib/api'
 import { ago, cn } from '@/lib/utils'
 import { onFilesChanged, useApp } from '@/state/app'
+import { MemoryFlow } from '@/components/MemoryFlow'
 import { Button, Dialog, Empty, IconButton, Menu, Page, Select, Switch, useConfirm } from '@/components/ui'
 
 const fail = (e: unknown): void => useApp.getState().notify('error', errorText(e))
@@ -32,7 +33,7 @@ export default function Memory() {
   const counts = Map.groupBy(items ?? [], (m) => m.category)
   const shown = (items ?? []).filter((m) => (!category || m.category === category) && (!archived || m.archived))
   return (
-    <Page title="Shared memory" description={`What NeuroDesk remembers about ${project.name}. It is kept as text in the project folder, and every agent gets the relevant notes by itself.`} actions={<>
+    <Page title="Shared memory" description={`What one agent learns about ${project.name}, every agent knows. The notes are text files in the project folder, and each agent gets the ones it needs by itself.`} actions={<>
       <Menu align="end" trigger={<button type="button" aria-label="Import" className="grid size-8 place-items-center rounded-md text-text-3 hover:bg-text/8 hover:text-text"><Upload size={15} /></button>} items={[
         { label: 'From the project’s instruction files', hint: 'AGENTS.md, CLAUDE.md, GEMINI.md and similar', icon: <FileText size={14} />, onSelect: () => void api('memory:importInstructions', project.id).then(({ files, added, updated }) => {
           useApp.getState().notify(files.length ? 'success' : 'info', files.length === 0 ? 'This project has no instruction files.' : added + updated === 0 ? `Memory already matches ${files.join(' and ')}.` : `Read ${files.join(' and ')}: ${added} added, ${updated} updated.`)
@@ -43,6 +44,7 @@ export default function Memory() {
       <IconButton label="Export" className="size-8" onClick={() => void api('memory:export', project.id).then((ok) => { if (ok) useApp.getState().notify('success', 'Memories exported.') }).catch(fail)}><Download size={15} /></IconButton>
       <Button variant="primary" onClick={() => setEditing('new')}><Plus size={14} />Add memory</Button>
     </>}>
+      <MemoryFlow projectId={project.id} count={(items ?? []).filter((m) => !m.archived).length} />
       <section className="mb-6 flex flex-wrap items-center gap-x-6 gap-y-2 border-y border-line py-3">
         <label className="flex items-center gap-2"><Switch label="Remember everything automatically" checked={settings.automaticMemory} onChange={(v) => void useApp.getState().setSettings({ automaticMemory: v })} />Remember everything automatically</label>
         <span className="flex flex-wrap items-center gap-x-4 gap-y-1 text-text-2">Share with

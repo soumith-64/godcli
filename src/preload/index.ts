@@ -17,4 +17,4 @@ const bridge: Bridge = {
   }
 }
 
-contextBridge.exposeInMainWorld('neurodesk', bridge)
+contextBridge.exposeInMainWorld('linkit', bridge)

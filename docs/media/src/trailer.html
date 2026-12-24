@@ -53,7 +53,7 @@ const token = (i, parent, x, y) => {
   const [letters, name, color] = AGENTS[i]
   return el(`<div class="tok" style="left:${x - 75}px;top:${y - 75}px;color:${color};border-color:${color}bb;background:color-mix(in srgb,${color} 22%,#0c0c11)">${letters}<small>${name}</small></div>`, parent)
 }
-const LOGO = '<svg viewBox="2.5 2.5 18.5 19" fill="none" stroke-linecap="round" stroke-width="2.3" style="overflow:visible"><path class="wire" pathLength="1" stroke-dasharray="1" d="M6.2 17.4V8.3c0-2.6 3-3.7 4.6-1.7l2.4 3 2.4 3.2c1.5 1.9 2.2 3.6 2.2 3.6" stroke="#8b7cf6"/><path class="dot" d="M17.8 6.6v5.2" stroke="#7db2ff"/><circle class="dot" cx="6.2" cy="18" r="2.9" fill="#8b7cf6"/><circle class="dot" cx="17.8" cy="5.6" r="2.4" fill="#7db2ff"/><circle class="dot" cx="17.8" cy="17.6" r="2.4" fill="#5b6bf0"/></svg>'
+const LOGO = '<svg viewBox="2.5 2.5 18.5 19" fill="none" stroke-linecap="round" stroke-width="2.3" style="overflow:visible"><path class="wire" pathLength="1" stroke-dasharray="1" d="M6.4 6.4v7.8c0 2.4 1.4 3.8 3.8 3.8h7" stroke="#8b7cf6"/><path class="dot" d="M11.6 12.4l5-5" stroke="#7db2ff"/><circle class="dot" cx="6.4" cy="5.8" r="2.9" fill="#8b7cf6"/><circle class="dot" cx="17.4" cy="6.6" r="2.4" fill="#7db2ff"/><circle class="dot" cx="17.8" cy="18" r="2.4" fill="#5b6bf0"/></svg>'
 const drawLogo = (svg, t, from) => {
   svg.querySelector('.wire').style.strokeDashoffset = 1 - inOut(on(t, from, 1.1))
   svg.querySelectorAll('.dot').forEach((d, i) => { const k = spring(on(t, from + 0.35 + i * 0.12, 0.8)); d.style.transformBox = 'fill-box'; d.style.transformOrigin = 'center'; d.style.transform = `scale(${k})` })
@@ -174,7 +174,7 @@ function build() {
   // 2. The answer.
   scene(5.2, 'base', (node) => {
     const mark = el(`<div style="left:810px;top:170px;width:300px;height:300px">${LOGO}</div>`, node)
-    const name = words(el('<h1 style="left:0;right:0;top:530px;text-align:center;font-size:150px">NeuroDesk AI</h1>', node))
+    const name = words(el('<h1 style="left:0;right:0;top:530px;text-align:center;font-size:150px">Linkit AI</h1>', node))
     const line = words(el('<p style="left:0;right:0;top:740px;text-align:center;font-size:54px;color:#dcdaf0">Many AI agents. One shared memory.</p>', node))
     return (t) => {
       drawLogo(mark, t, 0.1)
@@ -190,6 +190,8 @@ function build() {
   footage(4.8, 'claude', { title: 'As plain text you can edit.', sub: 'The file sits in your own project folder.', cuts: [[B('text', -0.05), M('second', -0.1), 4.8]], shots: [[0, WHOLE, 1300], [1.1, { x: 177, y: 200, width: 640, height: 200 }, 760]], rings: [[2.2, 'text']] })
   footage(8.6, 'codex', { title: 'Codex already knows.', sub: 'A different AI, in a new conversation.', cuts: [[M('second', 2.8), M('second', 5.4), 2.4], [B('shared', -3.2), B('shared', 2.2), 6.2]], shots: [[0, { x: 177, y: 780, width: 700, height: 100 }, 900], [2.2, 'shared', 620], [5.6, 'chutney', 560]], rings: [[3.6, 'shared', 5.4], [6.6, 'chutney']] })
   footage(6.4, 'gemini', { title: 'So does Gemini.', sub: 'Every agent gets the notes that matter for the question.', cuts: [[M('third', 3.2), B('handful', 2.2), 6.4]], shots: [[0, { x: 177, y: 780, width: 700, height: 100 }, 900], [2.7, 'handful', 800]], rings: [[4.1, 'handful']] })
+
+  footage(5.4, 'gemini', { title: 'See who learned what.', sub: 'And which agent used it. Every link is a real event.', cuts: [[B('flow', -0.6), B('flow', 3), 5.4]], shots: [[0, { x: 139, y: 0, width: 1301, height: 900 }, 1301], [0.9, 'flow', 840]] })
 
   // 4. What that means.
   scene(5.4, 'base', (node) => {
@@ -208,8 +210,22 @@ function build() {
   })
 
   // 5. Agents together, and the person in charge.
+  scene(4.4, 'codex', (node) => {
+    const line = words(el('<h1 style="left:0;right:0;top:150px;text-align:center;font-size:150px">Orchestra mode</h1>', node))
+    const sub = words(el('<p style="left:0;right:0;top:340px;text-align:center;font-size:50px;color:#fff">One task. A whole team.</p>', node))
+    const jobs = [[2, 'plans'], [0, 'builds'], [1, 'checks']].map(([i, job], n) => { const x = 480 + n * 480; const t = token(i, node, x, 660); t.querySelector('small').textContent = AGENTS[i][1]; return [t, el(`<p style="left:${x - 200}px;width:400px;top:830px;text-align:center;font-size:44px;font-weight:650;color:${AGENTS[i][2]}">${job}</p>`, node)] })
+    const wires = el('<svg width="1920" height="1080" fill="none" stroke="#fff" stroke-opacity=".55" stroke-width="6" stroke-linecap="round"><path pathLength="1" d="M590 660H845"/><path pathLength="1" d="M1070 660H1325"/></svg>', node)
+    return (t) => {
+      line(t, 0.1, 0.16)
+      sub(t, 0.7)
+      jobs.forEach(([n, job], i) => { const k = spring(on(t, 0.9 + i * 0.5, 0.9)); put(n, { s: k * (1 + 0.04 * Math.sin(t * 5 - i)), o: clamp(k * 2) }); const j = out(on(t, 1.2 + i * 0.5, 0.6)); put(job, { y: (1 - j) * 30, o: j }) })
+      ;[...wires.children].forEach((w, i) => { w.style.strokeDasharray = 1; w.style.strokeDashoffset = 1 - inOut(on(t, 1.2 + i * 0.5, 0.6)) })
+    }
+  })
+  footage(5.4, 'codex', { title: 'Pick who does what.', sub: 'Use a ready-made team and rules, or write your own.', cuts: [[M('orchestra', 2.4), B('team', 0.2), 3.4], [M('rules', 0.4), M('rules', 2.4), 2]], shots: [[0, { x: 139, y: 0, width: 900, height: 900 }, 1301], [0.9, { x: 177, y: 90, width: 640, height: 620 }, 820]] })
+  footage(9.6, 'codex', { title: 'Watch them build it.', sub: 'Your page changes beside them as they work.', cuts: [[M('team', -0.6), B('checked', 2.2), 9.6]], shots: [[0, { x: 139, y: 0, width: 1301, height: 900 }, 1301], [1.6, 'members', 800], [6.2, { x: 139, y: 0, width: 1301, height: 900 }, 1301]], rings: [[8, 'checked']] })
   footage(7.4, 'codex', { side: 'right', title: 'Swap agents in the middle of a job.', sub: 'The next one gets a note you can read and edit first.', cuts: [[B('handover', -2), B('handover', 2.4), 3.8], [M('undo', -3.6), M('undo', -0.1), 3.6]], shots: [[0, WHOLE, 1300], [1.1, 'handover', 880], [3.9, { x: 177, y: 200, width: 700, height: 500 }, 1000]] })
-  footage(8, 'base', { side: 'right', title: 'Ask three at once.', sub: 'Each works in its own copy of your project. Keep the answer you like.', cuts: [[M('compare', 1.2), M('compare', 4.4), 2.2], [B('columns', -3), M('memory', -0.2), 5.8]], shots: [[0, { x: 139, y: 0, width: 1301, height: 900 }, 1301]] })
+  footage(8, 'base', { side: 'right', title: 'Ask three at once.', sub: 'Each works in its own copy of your project. Keep the answer you like.', cuts: [[M('compare', 3.6), M('compare', 6.4), 2.2], [B('columns', -3), M('orchestra', -0.2), 5.8]], shots: [[0, { x: 139, y: 0, width: 1301, height: 900 }, 1301]] })
   footage(4.8, 'claude', { side: 'left', title: 'Nothing changes until you say yes.', sub: 'On the normal setting, you see the exact text first.', cuts: [[M('approve', -0.4), M('approve', 3.6), 4.8]], shots: [[0, WHOLE, 1300], [0.9, 'approval', 700]], rings: [[1.9, 'approval']] })
   footage(4.2, 'claude', { side: 'left', title: 'See every change.', sub: 'Green lines are new.', cuts: [[B('diff', 0.3), B('diff', 2.2), 4.2]], shots: [[0, WHOLE, 1300], [0.9, { x: 177, y: 100, width: 963, height: 200 }, 900]] })
   footage(4.6, 'codex', { side: 'left', title: 'Take any of it back.', sub: 'Undo one file and keep the rest.', cuts: [[B('undone', -2.6), B('undone', 1.2), 4.6]], shots: [[0, WHOLE, 1300], [0.8, 'undone', 700]], rings: [[3.2, 'undone']] })
@@ -227,7 +243,7 @@ function build() {
       const card = el(`<div class="card" style="left:880px;top:${y}px;width:920px;height:132px;display:flex;align-items:center">${demo}</div>`, node)
       return [label, card]
     })
-    const foot = words(el('<p style="left:120px;top:900px;font-size:58px;color:#fff;font-weight:650">No NeuroDesk account, server or tracking.</p>', node))
+    const foot = words(el('<p style="left:120px;top:900px;font-size:58px;color:#fff;font-weight:650">No Linkit account, server or tracking.</p>', node))
     const [a, b, ask, keys] = ['.a', '.b', '.ask', '.keys'].map((q) => node.querySelector(q))
     return (t) => {
       head(t, 0.2)

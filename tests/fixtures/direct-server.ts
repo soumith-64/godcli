@@ -2,10 +2,10 @@ import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import type { ModelServer, Step } from './model-servers'
 
-export type DirectStep = Step | { status: number; body: unknown } | { silent: true }
+export type DirectStep = Step | { tools: Extract<Step, { tool: string }>[] } | { status: number; body: unknown } | { silent: true }
 type Data = Record<string, unknown>
 
-/** Speaks the four interfaces NeuroDesk calls directly, so its own agent loop runs without an account. */
+/** Speaks the four interfaces Linkit calls directly, so its own agent loop runs without an account. */
 export async function directServer(steps: DirectStep[], google = ['gemini-flash-latest']): Promise<ModelServer & { headers: Record<string, unknown>[] }> {
   const requests: Data[] = []
   const headers: Record<string, unknown>[] = []
@@ -30,6 +30,19 @@ export async function directServer(steps: DirectStep[], google = ['gemini-flash-
     }
     if (url.startsWith('/v1/models/')) return json(claude)
     if (url.startsWith('/v1/models')) return json(req.headers['anthropic-version'] ? { data: [claude], has_more: false, first_id: claude.id, last_id: claude.id } : { data: [{ id: 'gpt-6', created: 2 }, { id: 'gpt-5', created: 1 }, { id: 'gpt-6-audio', created: 3 }, { id: 'grok-5', created: 4 }] })
+    if (url === '/router/models') {
+      const tools = { supported_parameters: ['tools'], context_length: 131_072 }
+      const price = (each: string): Data => ({ pricing: { prompt: each, completion: each } })
+      return json({ data: [
+        { id: 'big/paid', name: 'Paid', created: 9, ...tools, ...price('0.01') }, { id: 'a/chat:free', name: 'Chat (free)', created: 8, ...tools, ...price('0') },
+        { id: 'b/coder:free', name: 'Coder (free)', created: 2, ...tools, ...price('0') }, { id: 'c/no-tools:free', name: 'No tools (free)', created: 7, context_length: 131_072, ...price('0') }
+      ] })
+    }
+    if (url === '/api/pull') {
+      res.writeHead(200, { 'content-type': 'application/x-ndjson' })
+      const lines = data.model === 'missing:1b' ? [{ error: 'pull model manifest: file does not exist' }] : [{ status: 'pulling manifest' }, { status: 'pulling abc', digest: 'abc', total: 1000, completed: 400 }, { status: 'pulling abc', digest: 'abc', total: 1000, completed: 1000 }, { status: 'success' }]
+      return void res.end(lines.map((l) => JSON.stringify(l)).join('\n'))
+    }
     if (url === '/api/version') return json({ version: '0.20.0' })
     if (url === '/api/tags') return json({ models: [{ name: 'talker:1b' }, { name: 'worker:8b', details: { parameter_size: '8B' } }] })
     if (url === '/api/show') return json({ capabilities: data.model === 'worker:8b' ? ['completion', 'tools'] : ['completion'], model_info: { 'x.context_length': 32_768 } })
@@ -44,6 +57,11 @@ export async function directServer(steps: DirectStep[], google = ['gemini-flash-
     const step = steps[turn++] ?? { text: 'Done.' }
     if ('silent' in step) return
     if ('status' in step) return json(step.body, step.status)
+    if ('tools' in step) {
+      // Several calls in one reply, in Google's format.
+      const parts = step.tools.map((t) => ({ functionCall: { name: t.tool, args: t.input } }))
+      return void res.writeHead(200, { 'content-type': 'text/event-stream' }).end(`data: ${JSON.stringify({ candidates: [{ content: { role: 'model', parts }, finishReason: 'STOP' }] })}\n\n`)
+    }
     const words = 'text' in step ? step.text.split(/(?<= )/) : []
     const event = (value: Data): void => void res.write(`data: ${JSON.stringify(value)}\n\n`)
     if (url === '/api/chat') {
@@ -60,7 +78,7 @@ export async function directServer(steps: DirectStep[], google = ['gemini-flash-
       for (const w of words) event({ candidates: [{ content: { role: 'model', parts: [{ text: w }] } }], usageMetadata })
       const parts = 'tool' in step ? [{ functionCall: { name: step.tool, args: step.input }, thoughtSignature: `signed-${turn}` }] : []
       event({ candidates: [{ content: { role: 'model', parts }, finishReason: 'STOP' }], usageMetadata })
-    } else if (url === '/v1/chat/completions') {
+    } else if (url.endsWith('/chat/completions')) {
       const delta = (d: Data): void => event({ choices: [{ index: 0, delta: d, finish_reason: null }] })
       for (const w of words) delta({ content: w })
       if ('tool' in step) {
@@ -95,6 +113,6 @@ export async function directServer(steps: DirectStep[], google = ['gemini-flash-
   })
   await new Promise<void>((done) => server.listen(0, '127.0.0.1', done))
   const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
-  Object.assign(process.env, { GOOGLE_GEMINI_BASE_URL: url, OPENAI_BASE_URL: `${url}/v1`, XAI_BASE_URL: `${url}/v1`, ANTHROPIC_BASE_URL: url, OLLAMA_HOST: url })
+  Object.assign(process.env, { GOOGLE_GEMINI_BASE_URL: url, OPENAI_BASE_URL: `${url}/v1`, XAI_BASE_URL: `${url}/v1`, GROQ_BASE_URL: `${url}/v1`, OPENROUTER_BASE_URL: `${url}/router`, ANTHROPIC_BASE_URL: url, OLLAMA_HOST: url })
   return { url, requests, headers, close: () => new Promise((done) => { server.closeAllConnections(); server.close(() => done()) }) }
 }

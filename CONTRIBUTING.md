@@ -37,7 +37,7 @@ Good places to start:
 ## Three rules that are never relaxed
 
 1. The screen shows only what really happened. No invented progress, activity or usage.
-2. Sign-in belongs to each provider's own program. NeuroDesk never reads its tokens or cookies, and never works around a usage limit.
-3. Apart from shared memory in `.neurodesk`, which Git ignores, nothing is written into a person's project unless they or their agent asked for it.
+2. Sign-in belongs to each provider's own program. Linkit never reads its tokens or cookies, and never works around a usage limit.
+3. Apart from shared memory in `.linkit`, which Git ignores, nothing is written into a person's project unless they or their agent asked for it.
 
 By contributing you agree that your work is released under the [MIT licence](LICENSE).

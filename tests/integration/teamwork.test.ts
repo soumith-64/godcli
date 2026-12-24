@@ -51,7 +51,7 @@ describe('Working together', () => {
 
   it('gives one prompt to several agents without letting them meet', async () => {
     await setup([{ text: 'Same answer.' }, { text: 'Same answer.' }])
-    const made = await h.manager.compare(h.projectId, 'Explain the project', ['ollama', 'ollama'])
+    const made = await h.manager.compare(h.projectId, 'Explain the project', [{ agentId: 'ollama', model: null }, { agentId: 'ollama', model: null }])
     expect(new Set(made.map((c) => c.workspace)).size).toBe(2)
     expect(new Set(made.map((c) => c.groupId)).size).toBe(1)
     while (h.manager.running().length) await new Promise((r) => setTimeout(r, 20))

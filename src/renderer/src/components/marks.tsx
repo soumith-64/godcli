@@ -3,21 +3,21 @@ import { useApp } from '@/state/app'
 import type { AgentSetup } from '@shared/types'
 import { paletteFor } from '@shared/themes'
 
-/** NeuroDesk's mark: two linked cells, one signal passing between them. */
+/** Linkit's mark: an L whose ends are linked cells, with a signal passing between them. */
 export function Logo({ size = 20, className }: { size?: number; className?: string }) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" className={className} aria-hidden="true">
-      <path d="M6.2 17.4V8.3c0-2.6 3-3.7 4.6-1.7l2.4 3 2.4 3.2c1.5 1.9 2.2 3.6 2.2 3.6" stroke="var(--primary)" strokeWidth="2.3" strokeLinecap="round" />
-      <path d="M17.8 6.6v5.2" stroke="var(--accent)" strokeWidth="2.3" strokeLinecap="round" />
-      <circle cx="6.2" cy="18" r="2.9" fill="var(--primary)" />
-      <circle cx="17.8" cy="5.6" r="2.4" fill="var(--accent)" />
-      <circle cx="17.8" cy="17.6" r="2.4" fill="var(--secondary)" />
+      <path d="M6.4 6.4v7.8c0 2.4 1.4 3.8 3.8 3.8h7" stroke="var(--primary)" strokeWidth="2.3" strokeLinecap="round" />
+      <path d="M11.6 12.4l5-5" stroke="var(--accent)" strokeWidth="2.3" strokeLinecap="round" />
+      <circle cx="6.4" cy="5.8" r="2.9" fill="var(--primary)" />
+      <circle cx="17.4" cy="6.6" r="2.4" fill="var(--accent)" />
+      <circle cx="17.8" cy="18" r="2.4" fill="var(--secondary)" />
     </svg>
   )
 }
 
 /**
- * NeuroDesk's own glyph for an agent. Provider logos are trademarks, so agents are told apart by
+ * Linkit's own glyph for an agent. Provider logos are trademarks, so agents are told apart by
  * letters and their theme colour instead.
  */
 export function AgentGlyph({ id, size = 18, className }: { id: string; size?: number; className?: string }) {

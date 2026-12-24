@@ -15,7 +15,7 @@ const out = resolve(process.argv[2])
 // Extra sharpness for the parts the trailer moves close to.
 const SCALE = 1.5
 mkdirSync(out, { recursive: true })
-const dir = mkdtempSync(join(tmpdir(), 'neurodesk-film-'))
+const dir = mkdtempSync(join(tmpdir(), 'linkit-film-'))
 const project = join(dir, 'recipe-site')
 const home = join(dir, 'home')
 mkdirSync(join(project, 'recipes'), { recursive: true })
@@ -34,8 +34,41 @@ put('index.html', `<!doctype html>
   </body>
 </html>
 `)
-put('style.css', 'body {\n  color: #222;\n  background: #fff;\n  font-family: sans-serif;\n}\n')
-put('recipes/dosa.html', '<h1>Masala dosa</h1>\n<ul>\n  <li>Rice</li>\n  <li>Urad dal</li>\n  <li>Potatoes</li>\n</ul>\n')
+put('style.css', `h1 {
+  color: #b4431f;
+  font: 700 38px Georgia, serif;
+}
+a {
+  display: block;
+  margin: 12px 0;
+  padding: 16px 20px;
+  border-radius: 14px;
+  background: #f6ddc4;
+  color: #5b2410;
+  text-decoration: none;
+}
+[hidden] {
+  display: none;
+}
+button, input {
+  margin: 6px 0;
+  padding: 10px 14px;
+  border: 1px solid #d9a988;
+  border-radius: 10px;
+  font: inherit;
+}
+li {
+  margin: 10px 0;
+}
+body {
+  margin: 28px;
+  line-height: 1.5;
+  color: #3d2417;
+  background: #fff6ea;
+  font-family: sans-serif;
+}
+`)
+put('recipes/dosa.html', '<link rel="stylesheet" href="../style.css">\n<h1>Masala dosa</h1>\n<ul>\n  <li>Rice</li>\n  <li>Urad dal</li>\n  <li>Potatoes</li>\n</ul>\n')
 put('recipes/payasam.html', '<h1>Payasam</h1>\n')
 const git = (...args) => execFileSync('git', ['-c', 'user.name=Demo', '-c', 'user.email=demo@example.com', '-c', 'commit.gpgsign=false', ...args], { cwd: project })
 git('init', '-q', '-b', 'main')
@@ -45,7 +78,7 @@ git('commit', '-qm', 'Start')
 const RULE = 'Always write amounts by the handful, never in grams.'
 const claudeModel = await anthropicServer([
   { tool: 'Read', input: { file_path: join(project, 'recipes/dosa.html') } },
-  { tool: 'Write', input: { file_path: join(project, 'recipes/lemon-rice.html'), content: '<h1>Lemon rice</h1>\n<ul>\n  <li>4 handfuls of cooked rice</li>\n  <li>1 handful of peanuts</li>\n  <li>Juice of one lemon</li>\n</ul>\n' } },
+  { tool: 'Write', input: { file_path: join(project, 'recipes/lemon-rice.html'), content: '<link rel="stylesheet" href="../style.css">\n<h1>Lemon rice</h1>\n<ul>\n  <li>4 handfuls of cooked rice</li>\n  <li>1 handful of peanuts</li>\n  <li>Juice of one lemon</li>\n</ul>\n' } },
   { text: 'I added the lemon rice recipe, with every amount **by the handful**.' },
   { tool: 'TaskCreate', input: { subject: 'Look at the page', description: 'Read the page and its styles' } },
   { tool: 'TaskCreate', input: { subject: 'Add a dark mode button', description: 'A small script the page can load' } },
@@ -57,7 +90,10 @@ const claudeModel = await anthropicServer([
   { tool: 'TaskUpdate', input: { taskId: '2', status: 'completed' } },
   { text: 'I made the dark mode button in `dark-mode.js`.\n\nTwo small things are left:\n\n1. Load it from `index.html`.\n2. Add the dark colours to `style.css`.' },
   { tool: 'Write', input: { file_path: '{{folder}}/about.html', content: '<h1>About Grandma</h1>\n<p>She cooked for eleven people every Sunday, and never once used a measuring cup.</p>\n<a href="index.html">Back to the recipes</a>\n' } },
-  { text: 'I wrote `about.html`. It opens with **a story** about Sunday lunches, then links back to the recipes.' }
+  { text: 'I wrote `about.html`. It opens with **a story** about Sunday lunches, then links back to the recipes.' },
+  { tool: 'Write', input: { file_path: join(project, 'search.js'), content: "const box = document.createElement('input')\nbox.placeholder = 'Search recipes'\nbox.setAttribute('aria-label', 'Search recipes')\nbox.oninput = () => {\n  for (const link of document.querySelectorAll('a')) {\n    link.hidden = !link.textContent.toLowerCase().includes(box.value.toLowerCase())\n  }\n}\ndocument.querySelector('h1').after(box)\n" } },
+  { tool: 'Edit', input: { file_path: join(project, 'index.html'), old_string: '    <script src="dark-mode.js"></script>', new_string: '    <script src="dark-mode.js"></script>\n    <script src="search.js"></script>' } },
+  { text: 'The home page has a search box. Typing hides the recipes that do not match.' }
 ])
 const claude = await slowly(claudeModel)
 const patch = `*** Begin Patch
@@ -86,6 +122,7 @@ const about = `*** Begin Patch
 *** End Patch`
 const chutney = `*** Begin Patch
 *** Add File: recipes/tomato-chutney.html
++<link rel="stylesheet" href="../style.css">
 +<h1>Tomato chutney</h1>
 +<ul>
 +  <li>2 handfuls of tomatoes</li>
@@ -95,16 +132,18 @@ const chutney = `*** Begin Patch
 *** End Patch`
 const codexModel = await openaiServer([{ tool: 'apply_patch', input: { patch: chutney } }, { text: 'The tomato chutney recipe is ready. The amounts are in handfuls, as you asked before.' },
   { tool: 'apply_patch', input: { patch } }, { text: 'Done. The page now loads the button, and dark mode has its own colours.' },
-  { tool: 'apply_patch', input: { patch: about } }, { text: 'I wrote `about.html`. It is **a short list** of facts, so visitors can read it at a glance.' }])
+  { tool: 'apply_patch', input: { patch: about } }, { text: 'I wrote `about.html`. It is **a short list** of facts, so visitors can read it at a glance.' },
+  { text: 'OK. The search box works from the keyboard, has a name for screen readers, and ignores capital letters.' }])
 const codex = await slowly(codexModel)
 const googleModel = await directServer([{ text: 'By the handful, never in grams. The lemon rice and tomato chutney recipes already follow that.' },
   { tool: 'write_file', input: { path: 'about.html', content: '<h1>Cook with us</h1>\n<p>Which dish did your grandmother make best? Send us the recipe.</p>\n' } },
-  { text: 'I wrote `about.html`. It **asks a question**, so visitors want to join in.' }], ['gemini-3.8-flash', 'gemini-3.5-flash-lite'])
+  { text: 'I wrote `about.html`. It **asks a question**, so visitors want to join in.' },
+  { text: '1. Builder: Add a search box to the home page. Put it in search.js and load it from index.html.' }], ['gemini-3.8-flash', 'gemini-3.5-flash-lite'])
 const google = await slowly(googleModel, { before: 400, perEvent: 0 })
 writeFileSync(join(home, '.codex/config.toml'), `model = "gpt-6.3-astra"\nmodel_provider = "local"\n[model_providers.local]\nname = "local"\nbase_url = "${codex.url}/v1"\nwire_api = "responses"\n`)
 
 const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(CLAUDE|ANTHROPIC|OPENAI|XAI|OLLAMA|COPILOT|CODEX|GEMINI|GOOGLE|ELECTRON)/.test(k)))
-Object.assign(env, { HOME: home, SHELL: '/bin/bash', NEURODESK_DATA_DIR: join(dir, 'data'), CODEX_HOME: join(home, '.codex'), ANTHROPIC_BASE_URL: claude.url, ANTHROPIC_API_KEY: 'test-key-for-local-server', NO_PROXY: '127.0.0.1', GOOGLE_GEMINI_BASE_URL: google.url, DISABLE_AUTOUPDATER: '1', CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1' })
+Object.assign(env, { HOME: home, SHELL: '/bin/bash', LINKIT_DATA_DIR: join(dir, 'data'), CODEX_HOME: join(home, '.codex'), ANTHROPIC_BASE_URL: claude.url, ANTHROPIC_API_KEY: 'test-key-for-local-server', NO_PROXY: '127.0.0.1', GOOGLE_GEMINI_BASE_URL: google.url, DISABLE_AUTOUPDATER: '1', CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1' })
 
 const app = await electron.launch({ args: [resolve('.'), `--force-device-scale-factor=${SCALE}`, ...(process.getuid?.() === 0 ? ['--no-sandbox'] : [])], env })
 await app.evaluate(({ dialog }, path) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [path] }) }, project)
@@ -150,7 +189,7 @@ const look = async (name, locator) => {
 const mark = (name) => { marks.push({ name, at: now() }); console.log(name) }
 
 try {
-  await page.getByText('Welcome to NeuroDesk AI').waitFor()
+  await page.getByText('Welcome to Linkit AI').waitFor()
   const cdp = await page.context().newCDPSession(page)
   cdp.on('Page.screencastFrame', ({ data, metadata, sessionId }) => {
     const file = `${String(frames.length).padStart(5, '0')}.jpg`
@@ -176,7 +215,7 @@ try {
 
   mark('keys')
   await click(page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Agents', exact: true }))
-  const byKey = page.getByRole('region', { name: 'With an API key' })
+  const byKey = page.getByRole('region', { name: 'Free to use' })
   await byKey.waitFor()
   await wait(1700)
   await click(byKey.getByRole('button', { name: 'Add key' }).first(), 300)
@@ -185,7 +224,14 @@ try {
   await wait(500)
   await click(page.getByRole('button', { name: 'Save key' }), 200)
   await page.getByText(/Gemini is connected/).waitFor()
-  await wait(1400)
+  await wait(1200)
+  mark('local')
+  await click(button('Download models').first())
+  await page.getByRole('dialog').getByText('Qwen 3, 4B').waitFor()
+  await look('models', page.getByRole('dialog'))
+  await wait(2600)
+  await page.keyboard.press('Escape')
+  await wait(500)
 
   // The heart of the app: one agent is told something once, and two others know it.
   const message = page.getByRole('textbox', { name: 'Message' })
@@ -220,11 +266,12 @@ try {
   await wait(2200)
   mark('note')
   await go('Shared memory')
+  await click(button('Close the right side'))
   await page.getByRole('main').getByText(RULE).last().waitFor()
   await look('note', page.getByRole('main').getByText(RULE, { exact: true }))
   await wait(2200)
   mark('file')
-  await click(button('Open .neurodesk/MEMORY.md'))
+  await click(button('Open .linkit/MEMORY.md'))
   await page.getByRole('tab', { name: 'MEMORY.md' }).waitFor()
   const written = page.locator('.view-line', { hasText: '### Always write amounts' }).first()
   await written.waitFor()
@@ -251,6 +298,15 @@ try {
   told(googleModel, 'Gemini')
   await look('handful', page.getByText('already follow that'))
   await wait(2600)
+
+  mark('flow')
+  await go('Shared memory')
+  await click(button('Close the right side'))
+  const flow = page.getByRole('region', { name: 'How agents share what they learn' })
+  await flow.getByText('Gemini').first().waitFor()
+  await wait(500)
+  await look('flow', flow)
+  await wait(3200)
 
   mark('ask')
   await click(button('New conversation').first())
@@ -302,6 +358,7 @@ try {
 
   mark('compare')
   await click(button('Agent panel'))
+  if (await button('Close the right side').isVisible()) await click(button('Close the right side'))
   await click(page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Compare agents', exact: true }))
   const task = page.getByRole('textbox', { name: 'Task' })
   await click(task)
@@ -318,6 +375,46 @@ try {
   await first.getByText('the same as your project').waitFor()
   await wait(1500)
 
+  mark('orchestra')
+  await go('Orchestra')
+  await click(page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Web preview', exact: true }))
+  await go('Orchestra')
+  await page.getByRole('radiogroup', { name: 'Team' }).waitFor()
+  await wait(1500)
+  await click(button('Teams', true))
+  await wait(700)
+  await click(button('Edit Build and check'))
+  for (const [at, name] of [[1, 'Gemini'], [2, 'Claude Code'], [3, 'Codex']]) {
+    await click(page.getByRole('combobox', { name: `Agent of member ${at}` }), 60)
+    await click(page.getByRole('option', { name, exact: true }), 60)
+  }
+  await wait(600)
+  await look('team', page.getByRole('list').last())
+  await click(button('Save team'))
+  mark('rules')
+  await click(button('Rules', true))
+  await wait(1900)
+  await click(button('Play', true))
+  const goal = page.getByLabel('Task for the team')
+  await click(goal)
+  await goal.pressSequentially('Add a search box to the recipe website', { delay: 36 })
+  await wait(500)
+  mark('team')
+  await click(button('Start the team'), 300)
+  const members = page.getByRole('list', { name: 'Team members' })
+  await members.waitFor()
+  await look('members', members)
+  for (let i = 0; i < 2; i++) {
+    await button('Approve once').waitFor()
+    await wait(1300)
+    await click(button('Approve once'), 200)
+    await wait(300)
+  }
+  await page.getByText('Build and check. Finished').waitFor({ timeout: 40_000 })
+  await page.getByText('ignores capital letters').waitFor()
+  await look('checked', page.getByText('ignores capital letters'))
+  await wait(2400)
+
   mark('memory')
   for (const [name, text] of [['Shared memory', 'Add a dark mode'], ['Tasks', 'To do'], ['History', 'Switched from Claude Code to Codex']]) {
     await click(page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name, exact: true }))
@@ -333,7 +430,7 @@ try {
   await page.evaluate(() => document.getElementById('film-pointer')?.remove())
   await page.getByRole('tab', { name: /Add a dark mode/ }).click()
   for (const theme of ['neurodesk', 'claude', 'codex', 'gemini', 'copilot', 'ollama']) {
-    await page.evaluate((theme) => window.neurodesk.invoke('settings:set', { theme }), theme)
+    await page.evaluate((theme) => window.linkit.invoke('settings:set', { theme }), theme)
     await page.reload()
     await page.getByText('dark mode has its own colours').waitFor()
     await wait(900)

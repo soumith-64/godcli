@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>NeuroDesk AI tour</title>
-<meta name="description" content="A scrolling tour of NeuroDesk AI, a desktop app that puts AI coding agents in one window with one shared memory.">
+<title>Linkit AI tour</title>
+<meta name="description" content="A scrolling tour of Linkit AI, a desktop app that puts AI coding agents in one window with one shared memory.">
 <style>
 @font-face{font-family:Instrument;src:url(media/instrument-sans.woff2) format("woff2");font-weight:400 700;font-display:swap}
 @property --glow{syntax:"<color>";inherits:true;initial-value:#5b6bf0}
@@ -77,40 +77,44 @@ footer{border-top:1px solid var(--line);padding:28px 0 48px;font-size:15px;color
 <body>
 <main>
 <header class="hero wrap">
-  <svg viewBox="2.5 2.5 18.5 19" fill="none" stroke-linecap="round" stroke-width="2.3" aria-hidden="true"><path class="wire" pathLength="1" d="M6.2 17.4V8.3c0-2.6 3-3.7 4.6-1.7l2.4 3 2.4 3.2c1.5 1.9 2.2 3.6 2.2 3.6" stroke="#8b7cf6"/><path d="M17.8 6.6v5.2" stroke="#7db2ff"/><circle cx="6.2" cy="18" r="2.9" fill="#8b7cf6"/><circle cx="17.8" cy="5.6" r="2.4" fill="#7db2ff"/><circle cx="17.8" cy="17.6" r="2.4" fill="#5b6bf0"/></svg>
-  <h1>NeuroDesk AI</h1>
+  <svg viewBox="2.5 2.5 18.5 19" fill="none" stroke-linecap="round" stroke-width="2.3" aria-hidden="true"><path class="wire" pathLength="1" d="M6.4 6.4v7.8c0 2.4 1.4 3.8 3.8 3.8h7" stroke="#8b7cf6"/><path d="M11.6 12.4l5-5" stroke="#7db2ff"/><circle cx="6.4" cy="5.8" r="2.9" fill="#8b7cf6"/><circle cx="17.4" cy="6.6" r="2.4" fill="#7db2ff"/><circle cx="17.8" cy="18" r="2.4" fill="#5b6bf0"/></svg>
+  <h1>Linkit AI</h1>
   <p>Tell one AI something once. Every AI you use knows it. Ask for a change in normal words, and it asks you before it touches a file.</p>
   <small>Scroll to play the film. Scroll back to rewind it.</small>
 </header>
 
 <div class="film">
   <div class="stage"><div>
-    <div class="screen"><video src="media/tour.mp4" poster="media/poster.webp" muted playsinline preload="auto" aria-label="Screen recording of NeuroDesk AI. Claude Code is told a rule, and Codex and Gemini both know it. Then the agents add a dark mode button to a recipe website. The text beside it describes each part."></video></div>
+    <div class="screen"><video src="media/tour.mp4" poster="media/poster.webp" muted playsinline preload="auto" aria-label="Screen recording of Linkit AI. Claude Code is told a rule, and Codex and Gemini both know it. Then the agents add a dark mode button to a recipe website. The text beside it describes each part."></video></div>
     <div class="bar" aria-hidden="true"><i></i></div>
   </div></div>
   <!-- data-from and data-to are seconds in tour.mp4. Take them from marks.json after filming again. -->
   <ol class="steps">
-    <li data-from="0" data-to="11.1" style="--h:150svh"><div><h3>It finds your AI helpers</h3><p>They are called coding agents: AIs that can work on your files as well as chat. If you have installed one, NeuroDesk finds it.</p></div></li>
-    <li data-from="11.1" data-to="20"><div><h3>Or you paste a key</h3><p>Gemini, Claude, OpenAI and Grok each have a place for their own key. Local models that run on your computer work too.</p></div></li>
-    <li data-from="20" data-to="35.8" data-tone="claude" style="--h:180svh"><div><h3>You tell one AI how you like things</h3><p>“Always write amounts by the handful, never in grams.” Claude Code follows it, and NeuroDesk writes it down.</p></div></li>
-    <li data-from="35.8" data-to="43.1" data-tone="claude" style="--h:150svh"><div><h3>The memory is yours to read</h3><p>It is ordinary text in your own project. Open it, change it or delete it.</p></div></li>
-    <li data-from="43.1" data-to="58.6" data-tone="codex" style="--h:180svh"><div><h3>A different AI already knows</h3><p>This is Codex, in a new conversation. Nobody repeated the rule, and the new recipe is in handfuls.</p></div></li>
-    <li data-from="58.6" data-to="67.2" data-tone="gemini"><div><h3>And so does the next</h3><p>Gemini gets the same note, because the question is about amounts.</p></div></li>
-    <li data-from="67.2" data-to="71.6" data-tone="claude"><div><h3>You ask in normal words</h3><p>“Add a dark mode button to my recipe website.” There are no commands to learn.</p></div></li>
-    <li data-from="71.6" data-to="76.5" data-tone="claude"><div><h3>You watch it work</h3><p>Each step appears as it happens. Here Claude Code reads the page before it touches anything.</p></div></li>
-    <li data-from="76.5" data-to="84.2" data-tone="claude"><div><h3>It stops and asks</h3><p>This is the exact text it wants to write. Nothing is saved until you choose Approve.</p></div></li>
-    <li data-from="84.2" data-to="89.5" data-tone="claude"><div><h3>You see what changed</h3><p>Green lines are new. NeuroDesk compares your files before and after, so it doesn’t rely on the AI’s own account.</p></div></li>
-    <li data-from="89.5" data-to="102.6" data-tone="codex" style="--h:180svh"><div><h3>A second AI takes over</h3><p>Claude Code hands the job to Codex with a note you can read and edit. The window turns green, so you always know who is working.</p></div></li>
-    <li data-from="102.6" data-to="107.2" data-tone="codex"><div><h3>You change your mind</h3><p>Undo one file and keep the rest.</p></div></li>
-    <li data-from="107.2" data-to="121.9" data-tone="claude" style="--h:180svh"><div><h3>Three AIs, side by side</h3><p>All get the same task, each in its own copy of the project. You read the answers and apply the one you like.</p></div></li>
-    <li data-from="121.9" data-to="130.2" data-tone="claude" style="--h:150svh"><div><h3>Everything is on record</h3><p>What was remembered, what is left to do, and who did what.</p></div></li>
+    <li data-from="0.0" data-to="11.4" style="--h:150svh"><div><h3>It finds your AI helpers</h3><p>They are called coding agents: AIs that can work on your files as well as chat. If you have installed one, Linkit finds it.</p></div></li>
+    <li data-from="11.4" data-to="19.5"><div><h3>Or you paste a key</h3><p>Gemini, Claude, OpenAI and Grok each have a place for their own key.</p></div></li>
+    <li data-from="19.5" data-to="24.4"><div><h3>Or you run one yourself</h3><p>Free models that run on your own computer. Linkit shows which ones fit it, and downloads the one you pick.</p></div></li>
+    <li data-from="24.4" data-to="40.4" data-tone="claude" style="--h:180svh"><div><h3>You tell one AI how you like things</h3><p>“Always write amounts by the handful, never in grams.” Claude Code follows it, and Linkit writes it down.</p></div></li>
+    <li data-from="40.4" data-to="48.3" data-tone="claude" style="--h:150svh"><div><h3>The memory is yours to read</h3><p>It is ordinary text in your own project. Open it, change it or delete it.</p></div></li>
+    <li data-from="48.3" data-to="64.7" data-tone="codex" style="--h:180svh"><div><h3>A different AI already knows</h3><p>This is Codex, in a new conversation. Nobody repeated the rule, and the new recipe is in handfuls.</p></div></li>
+    <li data-from="64.7" data-to="73.4" data-tone="gemini"><div><h3>And so does the next</h3><p>Gemini gets the same note, because the question is about amounts.</p></div></li>
+    <li data-from="73.4" data-to="78.8" data-tone="gemini"><div><h3>You see who learned what</h3><p>Which AI wrote each note, and which ones used it. Every line is something that really happened.</p></div></li>
+    <li data-from="78.8" data-to="83.6" data-tone="claude"><div><h3>You ask in normal words</h3><p>“Add a dark mode button to my recipe website.” There are no commands to learn.</p></div></li>
+    <li data-from="83.6" data-to="88.5" data-tone="claude"><div><h3>You watch it work</h3><p>Each step appears as it happens. Here Claude Code reads the page before it touches anything.</p></div></li>
+    <li data-from="88.5" data-to="96.1" data-tone="claude"><div><h3>It stops and asks</h3><p>This is the exact text it wants to write. Nothing is saved until you choose Approve.</p></div></li>
+    <li data-from="96.1" data-to="101.5" data-tone="claude"><div><h3>You see what changed</h3><p>Green lines are new. Linkit compares your files before and after, so it doesn’t rely on the AI’s own account.</p></div></li>
+    <li data-from="101.5" data-to="114.6" data-tone="codex" style="--h:180svh"><div><h3>A second AI takes over</h3><p>Claude Code hands the job to Codex with a note you can read and edit. The window turns green, so you always know who is working.</p></div></li>
+    <li data-from="114.6" data-to="119.3" data-tone="codex"><div><h3>You change your mind</h3><p>Undo one file and keep the rest.</p></div></li>
+    <li data-from="119.3" data-to="136.2" data-tone="claude" style="--h:180svh"><div><h3>Three AIs, side by side</h3><p>All get the same task, each in its own copy of the project. You read the answers and apply the one you like.</p></div></li>
+    <li data-from="136.2" data-to="154.5" data-tone="codex" style="--h:180svh"><div><h3>Or they work as a team</h3><p>This is Orchestra mode. Pick a team and the rules it follows, or write your own.</p></div></li>
+    <li data-from="154.5" data-to="168.5" data-tone="codex" style="--h:180svh"><div><h3>One plans, one builds, one checks</h3><p>Gemini plans a search box, Claude Code builds it and Codex checks it. The website beside them changes as they work.</p></div></li>
+    <li data-from="168.5" data-to="176.8" data-tone="claude" style="--h:150svh"><div><h3>Everything is on record</h3><p>What was remembered, what is left to do, and who did what.</p></div></li>
   </ol>
 </div>
 
 <section class="band"><div class="wrap">
   <h2>One memory for every AI</h2>
-  <p>Notes are saved as text in your own project. For each message, NeuroDesk picks the ones that fit and gives them to whichever AI you are using.</p>
-  <img src="media/shared-memory.svg" alt="You say something once. It is saved as text in the .neurodesk folder of your project, with passwords and keys taken out. Every agent is told the notes that fit the question.">
+  <p>Notes are saved as text in your own project. For each message, Linkit picks the ones that fit and gives them to whichever AI you are using.</p>
+  <img src="media/shared-memory.svg" alt="You say something once. It is saved as text in the .linkit folder of your project, with passwords and keys taken out. Every agent is told the notes that fit the question.">
 </div></section>
 
 <section class="band" style="padding-top:0"><div class="wrap">
@@ -121,7 +125,7 @@ footer{border-top:1px solid var(--line);padding:28px 0 48px;font-size:15px;color
 
 <section class="band" style="padding-top:0"><div class="wrap">
   <h2>Your work stays on your computer</h2>
-  <p>There is no NeuroDesk account, server or tracking. Your messages, and the files the AI reads, go to the AI company you chose. With a local model, they don’t leave your computer.</p>
+  <p>There is no Linkit account, server or tracking. Your messages, and the files the AI reads, go to the AI company you chose. With a local model, they don’t leave your computer.</p>
   <img src="media/your-computer.svg" alt="Files, chats, memories, history, settings and encrypted keys stay on your computer. Your message goes to the AI company you chose, and the answer comes back.">
 </div></section>
 
@@ -145,10 +149,12 @@ footer{border-top:1px solid var(--line);padding:28px 0 48px;font-size:15px;color
 
 <section class="band start" style="padding-top:0"><div class="wrap">
   <h2>Try it</h2>
-  <p>This is an early build. It works on Linux. On a Mac with an Apple chip it installs, starts and has answered a short message using a real Google key. On Windows, GitHub’s automatic checks install it and open the first page, but nobody has clicked through it there yet. Real coding tasks and other companies’ keys and accounts have not been tried.</p>
+  <p>This is an early version. It works on Linux. On a Mac with an Apple chip it installs, starts and has answered short messages using a real Google key. On Windows, GitHub’s automatic checks install it and open the first page, but nobody has clicked through it there yet. Tasks that change files, and Orchestra mode, have only been tried with scripted AI replies.</p>
+  <p><b>On Windows</b>, <a href="https://github.com/soumith-64/godcli/releases/latest">download the installer</a> and open it. It isn’t signed with a paid certificate, so Windows may warn you first. Install <a href="https://git-scm.com/download/win">Git</a> too.</p>
+  <p><b>On a Mac</b>, or to run it from the code:</p>
   <ol>
-    <li><b>Install two free tools</b><p><a href="https://nodejs.org">Node.js</a> 22.12 or higher, and <a href="https://git-scm.com/downloads">Git</a>. Check with <code>node --version</code>. On Windows, <code>winget install OpenJS.NodeJS.LTS</code> updates an old one.</p></li>
-    <li><b>Choose one AI</b><p>A key from <a href="https://aistudio.google.com/apikey">Google AI Studio</a> is the quickest start. If you already pay for Claude or ChatGPT, install <a href="https://code.claude.com/docs/en/setup">Claude Code</a> or <a href="https://developers.openai.com/codex/cli">Codex</a>.</p></li>
+    <li><b>Install two free tools</b><p><a href="https://nodejs.org">Node.js</a> 22.12 or higher, and <a href="https://git-scm.com/downloads">Git</a>. Check with <code>node --version</code>.</p></li>
+    <li><b>Choose one AI</b><p>A key from <a href="https://aistudio.google.com/apikey">Google AI Studio</a> is the quickest start. If you already pay for Claude or ChatGPT, sign in to Claude Code or Codex from the app’s Agents page.</p></li>
     <li><b>Paste these into a terminal</b><pre>git clone https://github.com/soumith-64/godcli.git
 cd godcli
 npm install
@@ -157,7 +163,7 @@ npm start</pre><p><code>npm install</code> downloads a little over 100 MB, so it
   <p>The <a href="https://github.com/soumith-64/godcli#install-it-step-by-step">full guide</a> explains every step for beginners.</p>
 </div></section>
 </main>
-<footer><div class="wrap">Filmed in the real app with the real Claude Code and Codex programs. The AI’s replies were written in advance. NeuroDesk AI is not affiliated with Anthropic, OpenAI, Google or xAI.</div></footer>
+<footer><div class="wrap">Filmed in the real app with the real Claude Code, Codex and Gemini programs. The AI’s replies were written in advance. Linkit AI is not affiliated with Anthropic, OpenAI, Google or xAI.</div></footer>
 <script>
 {
   const root = document.documentElement

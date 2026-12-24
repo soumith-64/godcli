@@ -32,6 +32,33 @@ export function ollamaBase(): string {
   return parsed.origin
 }
 
+/** One local answer at a time: several at once would share the same memory and each become slower. */
+let queue: Promise<void> = Promise.resolve()
+async function turn(ask: Ask): Promise<() => void> {
+  const before = queue
+  let leave = (): void => {}
+  queue = before.then(() => new Promise<void>((done) => (leave = done)))
+  let waiting = true
+  void before.then(() => (waiting = false))
+  await Promise.resolve()
+  const say = (): void => { if (waiting) ask.onWait('Waiting for another local answer to finish') }
+  say()
+  const timer = setInterval(say, 60_000)
+  const stopped = new Promise<never>((_, fail) => ask.signal.addEventListener('abort', () => fail(new Error('Stopped')), { once: true }))
+  try {
+    await Promise.race([before, stopped])
+  } catch (error) {
+    // Whoever is next still waits for the answer that is under way.
+    void queue.catch(() => {})
+    void before.then(() => queueMicrotask(() => leave()))
+    throw error
+  } finally {
+    clearInterval(timer)
+  }
+  ask.onWait(null)
+  return () => leave()
+}
+
 class OllamaWire extends History<ChatMessage> implements Wire {
   constructor(private readonly options: WireOptions, private readonly context: number, previous: Wire | null) {
     super()
@@ -45,6 +72,14 @@ class OllamaWire extends History<ChatMessage> implements Wire {
     for (const r of results) this.history.push({ role: 'tool', tool_name: r.name, content: (r.ok ? r.text : `Error: ${r.text}`).slice(0, 12_000) })
   }
   async reply(ask: Ask): Promise<Reply> {
+    const leave = await turn(ask)
+    try {
+      return await this.answer(ask)
+    } finally {
+      leave()
+    }
+  }
+  private async answer(ask: Ask): Promise<Reply> {
     const messages: ChatMessage[] = [{ role: 'system', content: this.options.system }, ...trimmed(this.history, this.context * 2.5, (m) => m.role === 'user')]
     const response = await request(`${ollamaBase()}/api/chat`, {
       method: 'POST', signal: ask.signal, headers: { 'content-type': 'application/json' },

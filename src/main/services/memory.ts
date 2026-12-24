@@ -26,7 +26,7 @@ export const INTRODUCED = 'introduced'
 export function memoryGuide(others: Memory[]): string {
   const titles = others.slice(0, 20).map((m) => `- ${clip(redact(m.title), 100)}`)
   return [
-    `Everything remembered about this project is in ${MEMORY_FILE}, and past conversations with every agent are in ${MEMORY_FOLDER}/history, one file each. NeuroDesk AI writes both, so you do not need to.`,
+    `Everything remembered about this project is in ${MEMORY_FILE}, and past conversations with every agent are in ${MEMORY_FOLDER}/history, one file each. Linkit AI writes both, so you do not need to.`,
     'Look there only when the user refers to earlier work that is not covered here. Do not mention these files unless asked.',
     ...(titles.length ? ['Other recent notes in the file:', ...titles] : [])
   ].join('\n')

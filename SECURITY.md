@@ -13,13 +13,13 @@ There are no published releases yet, so fixes go to the main branch.
 - File access from the window stays inside the open project.
 - Risky commands, such as deleting folders or pushing, always ask first, whatever the permission level.
 - Keys are removed from logs, stored events and memories. The filter knows common key formats and cannot catch every secret.
-- Shared memory and a copy of each conversation are plain text in the project's `.neurodesk` folder. It has its own `.gitignore`, so Git leaves it out unless you delete that file. Any program that can read the project can read them.
-- A project from someone else can come with its own `.neurodesk` folder, and agents would read its notes. Look at it first, as you would at an AGENTS.md file.
+- Shared memory and a copy of each conversation are plain text in the project's `.linkit` folder. It has its own `.gitignore`, so Git leaves it out unless you delete that file. Any program that can read the project can read them.
+- A project from someone else can come with its own `.linkit` folder, and agents would read its notes. Look at it first, as you would at an AGENTS.md file.
 - There is no telemetry.
 
 ## What it cannot protect
 
-- An installed agent such as Claude Code runs as you, with your access. NeuroDesk passes on the permission questions the agent asks, and it cannot stop something the agent does without asking.
+- An installed agent such as Claude Code runs as you, with your access. Linkit passes on the permission questions the agent asks, and it cannot stop something the agent does without asking.
 - Extensions (MCP servers) are programs that you choose to run. Add only those you trust.
 - What you send to a provider is handled under that provider's terms. Local models keep everything on your machine.
 - Removing secrets works on known patterns, so an unusual one may be missed.
