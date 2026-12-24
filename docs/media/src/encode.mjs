@@ -16,12 +16,14 @@ const end = at.end
 
 const CAPTIONS = [
   ['welcome', 'A short setup finds the AI helpers already on your computer.'],
+  ['keys', 'Or paste one key and start, with nothing else to install.'],
   ['ask', 'Ask for what you want in plain words.'],
   ['work', 'Watch each step as it happens.'],
   ['approve', 'Nothing is written until you say yes.'],
   ['review', 'See exactly what changed. Green lines are new.'],
   ['handover', 'Hand the job to a different AI, with notes included.'],
   ['undo', 'Changed your mind? Undo a single file.'],
+  ['compare', 'Ask two AIs at once and keep the answer you like.'],
   ['memory', 'Everything is remembered, on your own computer.']
 ]
 
@@ -52,11 +54,13 @@ const tour = run('ffmpeg', ['-v', 'error', '-y', ...source, ...CAPTIONS.flatMap(
 
 // Looping clips for the README: [name, from, to, crop, width]
 const CLIPS = [
+  ['keys', at.keys + 1.1, at.ask, '1122:700:318:44', 1000],
   ['ask', at.ask + 2, at.review, '1122:856:318:44', 1000],
   ['review', at.review, at.handover, '1122:630:318:44', 1000],
   ['handover', at.handover, at.undo, '1440:900:0:0', 1200],
-  ['undo', at.undo, at.memory, '1122:470:318:430', 1000],
-  ['memory', at.memory, end, '1122:700:318:44', 1000]
+  ['undo', at.undo, at.compare, '1122:470:318:430', 1000],
+  ['compare', at.compare + 1.1, at.memory, '1122:856:318:44', 1000],
+  ['memory', at.memory + 1.1, end, '1122:700:318:44', 1000]
 ]
 const clips = CLIPS.map(([name, from, to, crop, width]) => run('ffmpeg', ['-v', 'error', '-y', ...source, '-ss', (from - start).toFixed(2), '-t', (to - from).toFixed(2),
   '-vf', `fps=12,crop=${crop},scale=${width}:-2:flags=lanczos`, '-c:v', 'libwebp_anim', '-quality', '72', '-compression_level', '4', '-loop', '0', join(media, `${name}.webp`)]))
