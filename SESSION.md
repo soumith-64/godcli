@@ -2,6 +2,13 @@
 
 Newest first. Update after every milestone.
 
+## 2026-12-24: Mac and Linux downloads with each release (0.8.2)
+
+**Asked for by the owner.** `installers.yml` replaces `windows.yml`. It builds the Windows `.exe`, a `.dmg` each for Apple and Intel Macs, and a `.deb` and an AppImage for Linux on Intel and AMD processors. Each is installed and opened on GitHub's machines, and a release is only published when all of them open.
+
+- The Mac app has no Developer ID signature, so macOS asks people to allow it in System Settings.
+- The Linux files are built on Ubuntu 22.04 so that they start on older systems too. Where the system forbids Electron's sandbox to an AppImage, as Ubuntu 24.04 does, the AppImage runs without it; the `.deb` keeps it.
+
 ## 2026-12-24: empty answers are asked again (0.8.1)
 
 - A model that ends without a word is asked once more, and then an error says so. A small local model did this in GitHub's Windows check and it had counted as a finished answer.

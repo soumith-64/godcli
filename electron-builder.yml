@@ -20,6 +20,8 @@ asarUnpack: ["node_modules/node-pty/**", "node_modules/sherpa-onnx/**", "node_mo
 npmRebuild: false
 afterPack: scripts/fix-pty.mjs
 publish: null
+# This version of the AppImage tools does not need an old library (libfuse2) on the person's computer.
+toolsets: { appimage: 1.0.3 }
 mac:
   category: public.app-category.developer-tools
   target: dmg
@@ -36,4 +38,12 @@ win:
   target: [{ target: nsis, arch: [x64, arm64] }]
   artifactName: Linkit-AI-${version}-windows-${arch}.${ext}
 nsis: { oneClick: false, perMachine: false, allowToChangeInstallationDirectory: true, deleteAppDataOnUninstall: false }
-linux: { target: dir, category: Development }
+# node-pty has no ready-made Linux binary, so it is built during `npm install`, for that computer's processor only.
+linux:
+  category: Development
+  target: [{ target: deb, arch: [x64] }, { target: AppImage, arch: [x64] }]
+  executableName: linkit-ai
+  syncDesktopName: true
+  synopsis: Coding agents in one window, with shared project memory
+  maintainer: Soumith <141291462+soumith-64@users.noreply.github.com>
+  artifactName: Linkit-AI-${version}-linux-x64.${ext}

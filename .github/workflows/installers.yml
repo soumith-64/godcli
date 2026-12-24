@@ -1,0 +1,112 @@
+name: Installers
+on:
+  pull_request:
+  push: { branches: [main] }
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  # A build on main may be publishing a release, so only pull requests start over.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  # Each file is installed the way a person would do it, and opened, on the kind of computer it is for.
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: npm run dist:win -- --x64
+      - name: Install and open it
+        shell: pwsh
+        run: |
+          $installer = Get-ChildItem release/Linkit-AI-*-windows-x64.exe | Select-Object -First 1
+          Start-Process $installer.FullName -ArgumentList '/S' -Wait
+          $app = Get-ChildItem "$env:LOCALAPPDATA/Programs" -Recurse -Filter 'Linkit AI.exe' | Select-Object -First 1
+          if (-not $app) { throw 'The installer did not put the app in place' }
+          $env:E2E_APP = $app.FullName
+          node tests/e2e/start.mjs
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - uses: actions/upload-artifact@v4
+        with: { name: installer-windows, path: release/Linkit-AI-*-windows-x64.exe, if-no-files-found: error, retention-days: 7 }
+  mac:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-latest, arch: arm64 }
+          - { os: macos-15-intel, arch: x64 }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: npm run dist:mac -- --${{ matrix.arch }}
+      - name: Install and open it
+        run: |
+          hdiutil attach release/Linkit-AI-*-mac-${{ matrix.arch }}.dmg -nobrowse -mountpoint /tmp/linkit
+          ditto "/tmp/linkit/Linkit AI.app" "/Applications/Linkit AI.app"
+          hdiutil detach /tmp/linkit
+          codesign --verify --deep --strict "/Applications/Linkit AI.app"
+          E2E_APP="/Applications/Linkit AI.app/Contents/MacOS/Linkit AI" node tests/e2e/start.mjs
+      - uses: actions/upload-artifact@v4
+        with: { name: 'installer-mac-${{ matrix.arch }}', path: 'release/Linkit-AI-*-mac-${{ matrix.arch }}.dmg', if-no-files-found: error, retention-days: 7 }
+  linux:
+    # The oldest Ubuntu there is here, because what is built on a new one does not start on older ones.
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: npm run dist:linux
+      - uses: actions/upload-artifact@v4
+        with: { name: installer-linux, path: release/Linkit-AI-*-linux-x64.*, if-no-files-found: error, retention-days: 7 }
+  linux-open:
+    needs: linux
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - uses: actions/download-artifact@v4
+        with: { name: installer-linux, path: release }
+      # Electron's own protection stays on here, as it does for a person.
+      - name: Install and open the .deb
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y ./release/Linkit-AI-*-linux-x64.deb
+          E2E_SANDBOX=1 E2E_APP=/usr/bin/linkit-ai xvfb-run -a node tests/e2e/start.mjs
+      - name: Open the AppImage
+        run: |
+          chmod +x release/*.AppImage
+          E2E_SANDBOX=1 E2E_APP="$(ls "$PWD"/release/*.AppImage)" xvfb-run -a node tests/e2e/start.mjs
+  release:
+    # Merging a new version number into main publishes it, and only the files that were installed and opened above.
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [windows, mac, linux-open]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { pattern: installer-*, path: files, merge-multiple: true }
+      - run: |
+          version=$(node -p "require('./package.json').version")
+          if gh release view "v$version" > /dev/null 2>&1; then echo "Version $version is already published"; exit 0; fi
+          (cd files && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt)
+          gh release create "v$version" files/* --target "$GITHUB_SHA" --title "Linkit AI $version" --notes-file .github/release-notes.md
+        env:
+          GH_TOKEN: ${{ github.token }}
