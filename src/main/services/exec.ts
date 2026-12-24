@@ -57,7 +57,7 @@ const EXTRA_DIRS = isWindows
 export async function loadShellEnv(): Promise<void> {
   let path = process.env.PATH ?? ''
   if (!isWindows && process.env.SHELL) {
-    const marker = '__NEURODESK_PATH__'
+    const marker = '__LINKIT_PATH__'
     const found = await new Promise<string>((done) => {
       const child = spawn(process.env.SHELL!, ['-ilc', `printf '${marker}%s${marker}' "$PATH"`], { stdio: ['ignore', 'pipe', 'ignore'] })
       let out = ''

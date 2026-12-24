@@ -1,6 +1,6 @@
 <div align="center">
 
-<p><img src="docs/media/hero.svg" alt="NeuroDesk AI. Your agents. Your memory. Your machine. Three AI helpers take turns writing in one shared notebook." width="100%"></p>
+<p><img src="docs/media/hero.svg" alt="Linkit AI. Your agents. Your memory. Your machine. Three AI helpers take turns writing in one shared notebook." width="100%"></p>
 
 **Several AI coding helpers. One friendly window. One shared memory.**
 
@@ -31,9 +31,9 @@ A **coding agent** is an AI that can also *do* things. It can open the files in 
 
 There are several of these agents, made by different companies. Each normally lives in a **terminal**, the plain black window where you type commands. And each one starts out knowing nothing about what you did with the others.
 
-**NeuroDesk AI is the site office for all your builders:**
+**Linkit AI is the site office for all your builders:**
 
-| At a building site | In NeuroDesk AI |
+| At a building site | In Linkit AI |
 | --- | --- |
 | You explain what you want built | You type a message in normal words |
 | Different builders have different strengths | Gemini, Claude, ChatGPT's models, Grok and others |
@@ -61,17 +61,17 @@ Paste a key from Google AI Studio, Claude, OpenAI or Grok and start. There is no
 
 With a key you don't have to choose a model either. On **Automatic**, short messages go to a fast model and real work goes to a stronger one. If a model is slow or busy, the next one takes over, and each answer shows which model wrote it.
 
-On Google's free tier, NeuroDesk counts your requests and warns you before the day's limit. The count is an estimate, because Google doesn't share the exact number.
+On Google's free tier, Linkit counts your requests and warns you before the day's limit. The count is an estimate, because Google doesn't share the exact number.
 
 ### See every change, in colour
 
-Green lines were added. Red lines were removed. NeuroDesk works this out by comparing your files before and after, so it does not depend on the AI telling the truth about what it did.
+Green lines were added. Red lines were removed. Linkit works this out by comparing your files before and after, so it does not depend on the AI telling the truth about what it did.
 
 <p><img src="docs/media/review.webp" alt="Opening a changed file. The four new lines are highlighted in green." width="100%"></p>
 
 ### Swap helpers in the middle of a job
 
-One agent is stuck, or has reached its usage limit? Choose **Switch agent**. NeuroDesk writes a handover note with the goal, the files changed and what is left. You can read and edit the note before it is sent. Then the next agent carries on.
+One agent is stuck, or has reached its usage limit? Choose **Switch agent**. Linkit writes a handover note with the goal, the files changed and what is left. You can read and edit the note before it is sent. Then the next agent carries on.
 
 The whole window changes colour too, so you always know who you are talking to.
 
@@ -91,9 +91,9 @@ Undo one file and keep the rest. This works even if you have never used Git.
 
 ### Never explain it twice
 
-NeuroDesk writes down what was done and what you decided, by itself. There is nothing to set up. The next time you ask for something related, whichever agent you use gets the notes that matter.
+Linkit writes down what was done and what you decided, by itself. There is nothing to set up. The next time you ask for something related, whichever agent you use gets the notes that matter.
 
-The notes are ordinary text files in your project, in a folder called `.neurodesk`. You can open them, change them, delete them, or hide a note from the agents. There is also a task list, and a history of everything the agents did.
+The notes are ordinary text files in your project, in a folder called `.linkit`. You can open them, change them, delete them, or hide a note from the agents. There is also a task list, and a history of everything the agents did.
 
 <p><img src="docs/media/memory.webp" alt="The Shared memory page, the Tasks page and the History page, each showing the recipe website work." width="100%"></p>
 
@@ -131,7 +131,7 @@ Risky things need your yes even on **Automatic**: deleting folders, publishing, 
 
 <p><img src="docs/media/your-computer.svg" alt="Your files, chats, memories, history, settings and encrypted keys stay on your computer. Your message, and files the AI reads, go to the AI company you chose, and the answer comes back." width="100%"></p>
 
-- There is **no NeuroDesk account, no NeuroDesk server and no tracking**.
+- There is **no Linkit account, no Linkit server and no tracking**.
 - With an online AI, the model runs at the company that makes it. Your messages, the files the agent reads, and any memories or handover notes you share go to that company under its own terms.
 - With a local model, the AI runs on your computer too.
 - API keys are encrypted using your computer's own secure storage.
@@ -139,17 +139,17 @@ Risky things need your yes even on **Automatic**: deleting folders, publishing, 
 <details>
 <summary>The exact folder</summary>
 
-Shared memory is in the `.neurodesk` folder inside each project:
+Shared memory is in the `.linkit` folder inside each project:
 
 - `MEMORY.md` holds the notes agents can use, and `ARCHIVE.md` holds old ones.
 - `history/` has one file for each conversation.
 
-Git ignores this folder, so it isn't uploaded with your code unless you delete the `.gitignore` file inside it. If you send someone the whole project folder another way, such as a zip, delete `.neurodesk` from the copy first, because it contains your conversations.
+Git ignores this folder, so it isn't uploaded with your code unless you delete the `.gitignore` file inside it. If you send someone the whole project folder another way, such as a zip, delete `.linkit` from the copy first, because it contains your conversations.
 
 Conversations, tasks, activity and settings are in the app's own folder:
 
-- macOS: `~/Library/Application Support/NeuroDesk AI`
-- Windows: `%APPDATA%\NeuroDesk AI`
+- macOS: `~/Library/Application Support/Linkit AI`
+- Windows: `%APPDATA%\Linkit AI`
 
 Notes you keep from the agents are stored there too, outside the project.
 </details>
@@ -189,7 +189,7 @@ Then open a new terminal and check again.
 
 ### 3. Choose how to connect an AI
 
-NeuroDesk does not contain an AI. It connects to one you choose. **You only need one of these.**
+Linkit does not contain an AI. It connects to one you choose. **You only need one of these.**
 
 | | Good if | What you do |
 | --- | --- | --- |
@@ -208,7 +208,7 @@ An **API key** is a long password that lets a program use an AI service. Never s
 
 You can also add OpenRouter, Groq, Mistral, DeepSeek, LM Studio or any other service that uses the OpenAI format.
 
-### 4. Download and start NeuroDesk AI
+### 4. Download and start Linkit AI
 
 Paste these one at a time. The third can take a few minutes.
 
@@ -221,7 +221,7 @@ npm start
 
 `npm install` also downloads Electron, the program that shows the app's window, which is a little over 100 MB. If your Node.js is too old, it stops and tells you how to update.
 
-`npm start` prepares the app and opens the NeuroDesk AI window.
+`npm start` prepares the app and opens the Linkit AI window.
 
 Next time you only need the `cd godcli` and `npm start` lines.
 
@@ -247,7 +247,7 @@ The tool is not installed, or the terminal was open while you installed it. Clos
 <details>
 <summary><b>"Cannot find native binding" or "ERR_REQUIRE_ESM"</b></summary>
 
-Your Node.js is too old. Newer copies of NeuroDesk AI say this in plain words when you run `npm install`.
+Your Node.js is too old. Newer copies of Linkit AI say this in plain words when you run `npm install`.
 
 1. Install the LTS version from [nodejs.org](https://nodejs.org). On Windows you can use `winget install OpenJS.NodeJS.LTS`.
 2. Close the terminal, open a new one, and check that `node --version` shows 22.12 or higher.
@@ -268,7 +268,7 @@ npm start
 <details>
 <summary><b>The app can't find Claude Code or Codex</b></summary>
 
-Type `claude --version` or `codex --version` in the terminal. If you see a version number, open the **Agents** page in NeuroDesk and choose **Look again**. If not, install it again from step 3.
+Type `claude --version` or `codex --version` in the terminal. If you see a version number, open the **Agents** page in Linkit and choose **Look again**. If not, install it again from step 3.
 </details>
 
 <details>
@@ -280,7 +280,7 @@ Copy the key again without spaces, and check that it is from the right company. 
 <details>
 <summary><b>The agent says "Signed out"</b></summary>
 
-Open the **Agents** page and choose **Sign in**, or run `claude` or `codex` in the terminal and sign in there. NeuroDesk never sees your password.
+Open the **Agents** page and choose **Sign in**, or run `claude` or `codex` in the terminal and sign in there. Linkit never sees your password.
 </details>
 
 <details>
@@ -316,7 +316,7 @@ Open the **Agents** page and choose **Sign in**, or run `claude` or `codex` in t
 Not to try it. You can ask for changes in normal words and ask the agent to explain them. For anything important, have someone who can read the code check it. AI makes mistakes, and it can sound sure while it is wrong.
 
 **Is it free?**
-NeuroDesk AI is free and open source under the [MIT licence](LICENSE). The AI companies may charge you, depending on your plan or key. Local models are free.
+Linkit AI is free and open source under the [MIT licence](LICENSE). The AI companies may charge you, depending on your plan or key. Local models are free.
 
 **Can it break my project?**
 An agent can make a bad change, like a person can. That is why **Ask first** shows you each one and why you can undo it. Undo covers files in your project. It can't reverse what a command did elsewhere, so read commands before you approve them.
@@ -325,7 +325,7 @@ An agent can make a bad change, like a person can. That is why **Ask first** sho
 The app opens and your files, chats and memories are there. Online AIs need the internet to answer. A local model doesn't, once it is downloaded.
 
 **Why not use each agent's own app?**
-If one agent does everything you need, that may be the better choice. NeuroDesk helps when you use more than one, or want one place to see, approve and undo what they do.
+If one agent does everything you need, that may be the better choice. Linkit helps when you use more than one, or want one place to see, approve and undo what they do.
 
 ## Words you will meet
 
@@ -379,5 +379,5 @@ To change code, start with [CONTRIBUTING.md](CONTRIBUTING.md). It has the setup,
 ---
 
 <div align="center">
-NeuroDesk AI is not affiliated with Anthropic, OpenAI, Google or xAI. Product names belong to their owners.
+Linkit AI is not affiliated with Anthropic, OpenAI, Google or xAI. Product names belong to their owners.
 </div>

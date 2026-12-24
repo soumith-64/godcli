@@ -6,7 +6,7 @@ import { isInside } from './policy'
 
 export const IGNORED_DIRS = new Set([
   'node_modules', '.git', '.hg', '.svn', 'dist', 'build', 'out', 'release', 'coverage', '.next', '.nuxt', '.turbo',
-  '.cache', '.venv', 'venv', '__pycache__', '.pytest_cache', 'target', 'Pods', 'DerivedData', '.gradle', '.idea', '.neurodesk'
+  '.cache', '.venv', 'venv', '__pycache__', '.pytest_cache', 'target', 'Pods', 'DerivedData', '.gradle', '.idea', '.linkit', '.neurodesk'
 ])
 const MAX_TEXT = 5_000_000
 const MAX_IMAGE = 20_000_000
@@ -175,7 +175,7 @@ export class ProjectWatcher {
     this.watcher = watch(root, { recursive: true }, (_event, file) => {
       if (!file) return
       const path = toPosix(relative(root, resolve(root, file.toString())))
-      if (path.split('/').some((part) => IGNORED_DIRS.has(part)) && !/^(\.git\/(HEAD|index)|\.neurodesk\/(MEMORY|ARCHIVE)\.md)$/.test(path)) return
+      if (path.split('/').some((part) => IGNORED_DIRS.has(part)) && !/^(\.git\/(HEAD|index)|\.linkit\/(MEMORY|ARCHIVE)\.md)$/.test(path)) return
       this.pending.add(path)
       this.timer ??= setTimeout(() => {
         this.timer = null

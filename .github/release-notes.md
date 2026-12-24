@@ -1,4 +1,4 @@
-NeuroDesk AI puts your coding agents in one window, with memory they share. This is an early version.
+Linkit AI puts your coding agents in one window, with memory they share. This is an early version.
 
 ## Install on Windows
 

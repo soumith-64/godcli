@@ -64,7 +64,7 @@ export function Intel() {
               <div className="h-1 overflow-hidden rounded-full bg-text/12"><div className={cn('h-full rounded-full', f.used / f.limit >= 0.85 ? 'bg-warn' : 'bg-primary')} style={{ width: `${Math.min(100, (f.used / f.limit) * 100)}%` }} /></div>
             </div>
           ))}
-          <p className="text-xs text-text-3">Counted by NeuroDesk. Use of the same key elsewhere is not included. Starts again at {new Date(agent.freeUse[0]!.resetsAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.</p>
+          <p className="text-xs text-text-3">Counted by Linkit. Use of the same key elsewhere is not included. Starts again at {new Date(agent.freeUse[0]!.resetsAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.</p>
         </Section>
       )}
       {u && (

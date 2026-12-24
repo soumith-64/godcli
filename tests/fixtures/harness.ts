@@ -19,7 +19,7 @@ export const fakeCrypto: Encryption = {
 }
 
 export function harness(options: { onApproval?: (r: ApprovalRequest) => ApprovalDecision } = {}) {
-  const dir = mkdtempSync(join(tmpdir(), 'neurodesk-'))
+  const dir = mkdtempSync(join(tmpdir(), 'linkit-'))
   const project = join(dir, 'project')
   const home = join(dir, 'home')
   mkdirSync(project)

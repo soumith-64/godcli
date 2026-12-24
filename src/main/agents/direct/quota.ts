@@ -61,8 +61,8 @@ export class FreeQuota {
     if (!limit) return
     const share = (n: number): number => (n / limit.day) * 100
     const passed = WARN_AT.find((w) => share(before) < w && share(before + 1) >= w)
-    if (passed && before + 1 < limit.day) this.warn(`You have used about ${passed}% of today's free requests for ${name}: ${before + 1} of ${limit.day}, as counted by NeuroDesk.`)
-    if (before + 1 === limit.day) this.warn(`That was the last free request for ${name} today, as counted by NeuroDesk.`)
+    if (passed && before + 1 < limit.day) this.warn(`You have used about ${passed}% of today's free requests for ${name}: ${before + 1} of ${limit.day}, as counted by Linkit.`)
+    if (before + 1 === limit.day) this.warn(`That was the last free request for ${name} today, as counted by Linkit.`)
   }
   /** Learns from Google's refusal. Returns true when the free requests for the day are gone. */
   refused(model: string, body: string): boolean {
@@ -85,5 +85,5 @@ export class FreeQuota {
 export class FreeLimitError extends Error {}
 export const freeLimitText = (now: number, one: string | null): string => {
   const time = new Date(nextDay(now)).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
-  return `${one ? `The free requests for ${one}` : 'The free requests for every Gemini model NeuroDesk picks'} are used up for today. They start again at ${time}.\n\nTo carry on now, add balance in Google AI Studio (at least $5, and then Google charges for what you use)${one ? ', choose Automatic below the message box,' : ''} or switch to another agent.`
+  return `${one ? `The free requests for ${one}` : 'The free requests for every Gemini model Linkit picks'} are used up for today. They start again at ${time}.\n\nTo carry on now, add balance in Google AI Studio (at least $5, and then Google charges for what you use)${one ? ', choose Automatic below the message box,' : ''} or switch to another agent.`
 }

@@ -5,7 +5,7 @@ import type { ModelServer, Step } from './model-servers'
 export type DirectStep = Step | { tools: Extract<Step, { tool: string }>[] } | { status: number; body: unknown } | { silent: true }
 type Data = Record<string, unknown>
 
-/** Speaks the four interfaces NeuroDesk calls directly, so its own agent loop runs without an account. */
+/** Speaks the four interfaces Linkit calls directly, so its own agent loop runs without an account. */
 export async function directServer(steps: DirectStep[], google = ['gemini-flash-latest']): Promise<ModelServer & { headers: Record<string, unknown>[] }> {
   const requests: Data[] = []
   const headers: Record<string, unknown>[] = []

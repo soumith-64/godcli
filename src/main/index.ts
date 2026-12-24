@@ -8,6 +8,7 @@ import { AgentManager } from './agents/manager'
 import { Orchestra } from './agents/orchestra'
 import { openDatabase } from './db/database'
 import { Store } from './db/store'
+import { DATABASE, HOST, NAME } from './home'
 import { registerIpc } from './ipc'
 import { buildMenu } from './menu'
 import { Checkpoints } from './services/checkpoints'
@@ -26,10 +27,7 @@ import createMediaWorker from './media/worker?nodeWorker'
 const here = dirname(fileURLToPath(import.meta.url))
 const rendererDir = join(here, '../renderer')
 const devUrl = app.isPackaged ? undefined : process.env.ELECTRON_RENDERER_URL
-const isTrustedUrl = (url: string): boolean => url.startsWith('app://neurodesk/') || (devUrl !== undefined && url.startsWith(`${devUrl}/`))
-
-// Tests and side-by-side development copies use their own data folder.
-if (!app.isPackaged && process.env.NEURODESK_DATA_DIR) app.setPath('userData', process.env.NEURODESK_DATA_DIR)
+const isTrustedUrl = (url: string): boolean => url.startsWith(`app://${HOST}/`) || (devUrl !== undefined && url.startsWith(`${devUrl}/`))
 
 protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true, codeCache: true } }, { scheme: 'preview', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } }])
 
@@ -59,7 +57,7 @@ function guard(w: BrowserWindow, zoom: () => number): void {
     if (details.reason !== 'clean-exit' && !w.isDestroyed()) w.reload()
   })
 }
-const pageUrl = (query = ''): string => `${devUrl ? `${devUrl}/index.html` : 'app://neurodesk/index.html'}${query}`
+const pageUrl = (query = ''): string => `${devUrl ? `${devUrl}/index.html` : `app://${HOST}/index.html`}${query}`
 
 /** The window that shows only what an agent is doing. */
 const activity = (zoom: () => number) => ({
@@ -92,7 +90,7 @@ const activity = (zoom: () => number) => ({
 function createWindow(zoom: () => number): void {
   const isMac = process.platform === 'darwin'
   window = new BrowserWindow({
-    width: 1440, height: 900, minWidth: 880, minHeight: 560, show: false, backgroundColor: '#0c0c11', title: 'NeuroDesk AI',
+    width: 1440, height: 900, minWidth: 880, minHeight: 560, show: false, backgroundColor: '#0c0c11', title: 'Linkit AI',
     titleBarStyle: isMac ? 'hiddenInset' : 'hidden',
     ...(isMac ? { trafficLightPosition: { x: 16, y: 15 } } : { titleBarOverlay: { color: '#00000000', symbolColor: '#a1a1aa', height: 44 } }),
     webPreferences: PREFERENCES
@@ -110,6 +108,7 @@ function createWindow(zoom: () => number): void {
 }
 
 async function main(): Promise<void> {
+  app.setName(NAME)
   const dataDir = app.getPath('userData')
   mkdirSync(dataDir, { recursive: true })
   log.writeTo(join(dataDir, 'logs'))
@@ -118,7 +117,7 @@ async function main(): Promise<void> {
   protocol.handle('app', async (request) => {
     const url = new URL(request.url)
     const file = normalize(join(rendererDir, decodeURIComponent(url.pathname)))
-    if (url.host !== 'neurodesk' || !isInside(rendererDir, file)) return new Response('Not found', { status: 404 })
+    if (url.host !== HOST || !isInside(rendererDir, file)) return new Response('Not found', { status: 404 })
     const response = await net.fetch(pathToFileURL(file).toString())
     const headers = new Headers(response.headers)
     headers.set('Content-Security-Policy', CSP)
@@ -137,7 +136,7 @@ async function main(): Promise<void> {
   })
   session.defaultSession.setPermissionCheckHandler((_contents, permission, _origin, details) => permission === 'media' && details.mediaType === 'audio' && Date.now() < microphoneUntil)
 
-  const { db, recoveredFrom } = openDatabase(join(dataDir, 'neurodesk.db'))
+  const { db, recoveredFrom } = openDatabase(join(dataDir, DATABASE))
   const store = new Store(db)
   const memory = new ProjectMemory(store, join(dataDir, 'private-memory'))
   store.closeInterrupted()
@@ -211,7 +210,7 @@ else {
   })
   app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit() })
   app.whenReady().then(main).catch((error: Error) => {
-    dialog.showErrorBox('NeuroDesk AI could not start', error.message)
+    dialog.showErrorBox('Linkit AI could not start', error.message)
     app.exit(1)
   })
 }

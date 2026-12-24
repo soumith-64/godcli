@@ -261,7 +261,7 @@ export const useApp = create<AppState>()((set, get) => ({
     get().openChat(chat.id)
     if (agentId && agentId !== chat.agentId) set({ switching: { conversationId: chat.id, agentId } })
     // The message box may only appear with the next frame.
-    if (text) setTimeout(() => window.dispatchEvent(new CustomEvent('neurodesk:draft', { detail: { id: chat.id, text } })), 60)
+    if (text) setTimeout(() => window.dispatchEvent(new CustomEvent('linkit:draft', { detail: { id: chat.id, text } })), 60)
   },
   async patchConversation(id, patch) {
     try {

@@ -92,14 +92,14 @@ describe('models called directly', () => {
   })
   it('keeps every path inside the project, and credentials out of searches', async () => {
     await setup([
-      { tool: 'read_file', input: { path: '../home/secret.txt' } }, { tool: 'write_file', input: { path: '/tmp/neurodesk-escape.txt', content: 'x' } },
+      { tool: 'read_file', input: { path: '../home/secret.txt' } }, { tool: 'write_file', input: { path: '/tmp/linkit-escape.txt', content: 'x' } },
       { tool: 'search_text', input: { query: 'hunter2' } }, { tool: 'read_file', input: { path: '.env' } }, { tool: 'nonsense', input: {} }, { text: 'ok' }
     ], { onApproval: () => 'reject' })
     writeFileSync(join(h.home, 'secret.txt'), 'top secret')
     writeFileSync(join(h.project, '.env'), 'PASSWORD=hunter2')
     const c = h.conversation('ollama', 'automatic')
     await h.manager.send(c.id, 'Go', [])
-    expect(existsSync('/tmp/neurodesk-escape.txt')).toBe(false)
+    expect(existsSync('/tmp/linkit-escape.txt')).toBe(false)
     const sent = JSON.stringify(server.requests.at(-1))
     expect(sent).not.toContain('top secret')
     expect(sent).not.toContain('PASSWORD')

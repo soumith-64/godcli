@@ -164,7 +164,7 @@ function TerminalPane({ term, focus = false }: { term: Term; focus?: boolean }) 
   return <div ref={host} className="size-full" />
 }
 
-/** Everything NeuroDesk has started and not yet ended. */
+/** Everything Linkit has started and not yet ended. */
 function Processes() {
   const [list, setList] = useState<RunningProcess[] | null>(null)
   const agents = useApp((s) => s.agents)

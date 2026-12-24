@@ -113,7 +113,7 @@ export interface AgentAdapter {
   readonly free?: string | null
   readonly apiKeyEnv: string | null
   readonly notice: string | null
-  /** NeuroDesk runs this agent's tools itself, so nothing can change before `approve` is called. */
+  /** Linkit runs this agent's tools itself, so nothing can change before `approve` is called. */
   readonly runsOwnTools?: boolean
   detect(): Promise<Detection>
   /** Starts the provider, completes its handshake and returns what it reports. Uses no model tokens. */
@@ -129,7 +129,7 @@ export interface AdapterContext {
   executable(id: string, name: string): string | null
   /** Environment for the child process, including a stored API key when the person saved one. */
   env(id: string, apiKeyEnv: string | null): NodeJS.ProcessEnv
-  /** A stored API key, for agents NeuroDesk calls directly. */
+  /** A stored API key, for agents Linkit calls directly. */
   key(id: string): string | null
   /** Models the service listed when it was last connected. */
   models(id: string): AgentModel[]

@@ -180,7 +180,7 @@ const one = z.tuple([id])
       s.watcher.start(projectId, dir)
     } catch (error) {
       log.error('watcher', error)
-      push('notice', { level: 'warn', text: 'Changes made outside NeuroDesk will not show up until you refresh.' })
+      push('notice', { level: 'warn', text: 'Changes made outside Linkit will not show up until you refresh.' })
     }
     agents.adoptProject(projectId)
     return project(projectId)
@@ -303,16 +303,16 @@ const one = z.tuple([id])
     const { filePath } = await dialog.showSaveDialog(s.window()!, { defaultPath: `${project(p).name}-memory.json` })
     if (!filePath) return false
     const memories = s.memory.list(p, '', true).map(({ category, title, content, pinned, archived, outdated, shared, createdAt }) => ({ category, title, content, pinned, archived, outdated, shared, createdAt }))
-    await writeFile(filePath, JSON.stringify({ format: 'neurodesk-memory', version: 1, memories }, null, 2))
+    await writeFile(filePath, JSON.stringify({ format: 'linkit-memory', version: 1, memories }, null, 2))
     return true
   })
   handle('memory:import', one, async (p) => {
-    const { filePaths } = await dialog.showOpenDialog(s.window()!, { filters: [{ name: 'NeuroDesk memory', extensions: ['json'] }], properties: ['openFile'] })
+    const { filePaths } = await dialog.showOpenDialog(s.window()!, { filters: [{ name: 'Linkit memory', extensions: ['json'] }], properties: ['openFile'] })
     if (!filePaths[0]) return 0
     if (statSync(filePaths[0]).size > 20_000_000) throw new Error('That file is too large to import')
-    const schema = z.object({ format: z.literal('neurodesk-memory'), memories: z.array(memoryInput).max(10_000) })
+    const schema = z.object({ format: z.enum(['linkit-memory', 'neurodesk-memory']), memories: z.array(memoryInput).max(10_000) })
     const parsed = schema.safeParse(JSON.parse(await readFile(filePaths[0], 'utf8')))
-    if (!parsed.success) throw new Error('That is not a NeuroDesk memory export')
+    if (!parsed.success) throw new Error('That is not a Linkit memory export')
     s.memory.edit(p, (all) => {
       for (const m of parsed.data.memories) all.push(newMemory(p, m, 'import'))
     })
@@ -405,13 +405,13 @@ const one = z.tuple([id])
     }
   })
   handle('privacy:export', none, async () => {
-    const { filePath } = await dialog.showSaveDialog(s.window()!, { defaultPath: 'neurodesk-export.json' })
+    const { filePath } = await dialog.showSaveDialog(s.window()!, { defaultPath: 'linkit-export.json' })
     if (!filePath) return false
     const data = store.projects().map((p) => ({
       project: p, memories: existsSync(p.path) ? s.memory.list(p.id, '', true) : store.databaseMemories(p.id), tasks: store.tasks(p.id),
       conversations: store.conversations(p.id).map((c) => ({ ...c, messages: store.messages(c.id, null, 1_000_000), events: store.conversationEvents(c.id, 1_000_000), changes: store.changes(c.id) }))
     }))
-    await writeFile(filePath, JSON.stringify({ format: 'neurodesk-export', version: 1, exportedAt: new Date().toISOString(), settings: store.settings(), data }, null, 2))
+    await writeFile(filePath, JSON.stringify({ format: 'linkit-export', version: 1, exportedAt: new Date().toISOString(), settings: store.settings(), data }, null, 2))
     return true
   })
 }
