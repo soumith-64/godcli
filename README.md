@@ -9,7 +9,7 @@
 </div>
 
 > [!NOTE]
-> **This is an early build (0.1.0).** It works on Linux, where it is developed and tested. It has not been run on macOS or Windows yet, or with a real AI account or key. [What works today](#what-works-today) has the honest list.
+> **This is an early build (0.1.0).** It works on Linux, where it is developed and tested. On a Mac with an Apple chip it installs and starts, but it hasn't been tried out fully there. It has not been run on Windows, and no answer from a real AI account or key has been seen yet. [What works today](#what-works-today) has the honest list.
 
 ## See it work
 
@@ -58,6 +58,10 @@ There are several of these agents, made by different companies. Each normally li
 Paste a key from Google AI Studio, Claude, OpenAI or Grok and start. There is nothing else to install. If you already pay for Claude or ChatGPT, use Claude Code or Codex with that plan instead. If you want everything to stay on your computer, use a free local model through Ollama.
 
 <p><img src="docs/media/keys.webp" alt="The Agents page lists Gemini, Claude, OpenAI and Grok, each with its own Add key button. Choosing one opens a box to paste the key into." width="100%"></p>
+
+With a key you don't have to choose a model either. On **Automatic**, short messages go to a fast model and real work goes to a stronger one. If a model is slow or busy, the next one takes over, and each answer shows which model wrote it.
+
+On Google's free tier, NeuroDesk counts your requests and warns you before the day's limit. The count is an estimate, because Google doesn't share the exact number.
 
 ### See every change, in colour
 
@@ -262,10 +266,11 @@ The project is private until its owner opens it. You need to be invited before y
 | Shared memory, tasks, history, handover between agents | Works |
 | Comparing agents, roles, rules, extensions, split view | Works |
 | Documents, text from pictures, speech to text | Works |
-| Gemini, Claude, OpenAI, Grok and local models used directly | Built. No real key or local model tried yet |
+| Gemini, Claude, OpenAI, Grok and local models used directly | Built. A real Google key connects, but no answer from a real model has been seen yet |
 | GitHub Copilot and Antigravity | Built. Not tried with a real account |
 | Taking screenshots | Built. Not tried on a real screen |
-| macOS and Windows | Built for. Not run yet |
+| macOS | Installs and starts on an Apple chip. Not tried out fully yet |
+| Windows | Built for. Not run yet |
 | Ready-made installers and updates | Not yet |
 
 [ROADMAP.md](ROADMAP.md) has the full plan.
