@@ -46,7 +46,10 @@ const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(C
 Object.assign(env, { HOME: home, SHELL: '/bin/bash', NEURODESK_DATA_DIR: join(dir, 'data'), CODEX_HOME: join(home, '.codex'), ANTHROPIC_BASE_URL: claude.url, ANTHROPIC_API_KEY: 'test-key-for-local-server', NO_PROXY: '127.0.0.1', DISABLE_AUTOUPDATER: '1', CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1', TZ: 'Asia/Kolkata' })
 
 // A free Google key: its quickest model is silent, as Google's were when this was reported.
-const google = await directServer([{ silent: true }, { text: 'Hello! What shall we build?' }], ['gemini-3.8-flash', 'gemini-3.5-flash-lite'])
+const google = await directServer([{ silent: true }, { text: 'Hello! What shall we build?' }, { text: 'Any time.' },
+  { tool: 'write_file', input: { path: 'site/index.html', content: '<!doctype html>\n<html lang="en">\n  <head>\n    <title>Orbit</title>\n  </head>\n  <body>\n    <h1>Satellites above you</h1>\n    <p>Aryabhata and Rohini.</p>\n  </body>\n</html>\n' } },
+  { tool: 'run_command', input: { command: 'for i in 1 2 3; do echo "check $i passed"; sleep 0.4; done' } }, { text: 'The page is ready.' }
+], ['gemini-3.8-flash', 'gemini-3.5-flash-lite'])
 env.GOOGLE_GEMINI_BASE_URL = google.url
 
 // With a real speech model at hand, the microphone is replaced by a recording and the whole path is tested.
@@ -295,6 +298,33 @@ try {
   await page.getByRole('tab', { name: 'MEMORY.md' }).waitFor()
   await page.waitForTimeout(800)
   await shot('23-memory-file')
+
+  step('watch files and commands beside the conversation as the agent works')
+  await button('New conversation').first().click()
+  await page.getByRole('textbox', { name: 'Message' }).fill('Create a page with a heading')
+  await page.getByRole('textbox', { name: 'Message' }).press('Enter')
+  const live = page.getByRole('region', { name: 'Right side' })
+  await live.getByText('Proposed. Not saved until you approve').waitFor()
+  await live.getByRole('region', { name: 'Text of index.html' }).getByText('Satellites above you').waitFor()
+  assert.equal(existsSync(join(project, 'site/index.html')), false)
+  await page.waitForTimeout(400)
+  await accessible('Live files')
+  await shot('24-live-file')
+  await button('Approve once').click()
+  await live.getByText('Not run until you approve').waitFor()
+  await button('Approve once').click()
+  await live.getByText('check 1 passed').waitFor()
+  await shot('25-live-command')
+  await page.getByText('The page is ready.').waitFor()
+  await live.getByText('Finished').waitFor()
+  await live.getByRole('button', { name: 'index.html' }).click()
+  await live.getByText('Saved', { exact: true }).waitFor()
+  await page.waitForTimeout(400)
+  await shot('26-live-done')
+  await button('Close the right side').click()
+  await button('Show files and commands').click()
+  await live.getByText('Finished').waitFor()
+  await button('Close the right side').click()
 
   step('memory, tasks, history, agents and settings')
   for (const [name, text] of [['Shared memory', 'Add a health check route'], ['Tasks', 'To do'], ['History', 'Switched from Claude Code to Codex'], ['Agents', 'Claude Code'], ['Settings', 'Follow agent']]) {

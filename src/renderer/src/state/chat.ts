@@ -2,6 +2,7 @@ import { create } from 'zustand'
 import type { ActivityEvent, FileChange, Message, PendingAttachment, PlanStep, Usage } from '@shared/types'
 import { api, errorText, on } from '@/lib/api'
 import { useApp } from './app'
+import { follow } from './live'
 
 export interface Chat {
   loaded: boolean
@@ -90,7 +91,12 @@ export function subscribeToChats(): void {
     // A hidden window gets no animation frames, so fall back to a timer there.
     frame ||= document.hidden ? window.setTimeout(flush, 250) : requestAnimationFrame(flush)
   })
-  on('activity:upsert', (e) => { if (e.conversationId) update(e.conversationId, (c) => ({ events: upsert(c.events, e) })) })
+  on('activity:upsert', (e) => {
+    if (!e.conversationId) return
+    const known = useChats.getState().chats[e.conversationId]?.events.some((x) => x.id === e.id)
+    update(e.conversationId, (c) => ({ events: upsert(c.events, e) }))
+    if (!known) follow(e)
+  })
   on('turn:state', ({ conversationId, startedAt }) => {
     update(conversationId, { runningSince: startedAt, waiting: null, ...(startedAt ? { plan: [] } : {}) })
   })

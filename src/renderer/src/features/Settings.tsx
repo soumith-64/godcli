@@ -78,6 +78,7 @@ export default function Settings() {
       toggle('highContrast', 'High contrast', 'Stronger text and borders, solid panels, no background effects.')
     ],
     Agents: [
+      toggle('followAgent', 'Show files and commands as an agent works', 'Opens beside the conversation when an agent writes a file or runs a command.'),
       { label: 'Default agent', control: <Select label="Default agent" value={s.defaultAgent} onChange={(v) => set({ defaultAgent: v })} options={agents.map((a) => ({ value: a.id, label: a.name }))} /> },
       { label: 'Permissions for new conversations', hint: PERMISSIONS[s.defaultPermission].hint, control: <Select label="Permissions" value={s.defaultPermission} onChange={(v) => set({ defaultPermission: v })} options={(Object.keys(PERMISSIONS) as PermissionProfile[]).map((p) => ({ value: p, label: PERMISSIONS[p].label }))} /> },
       toggle('checkpoints', 'Checkpoint before each message', 'Lets you review and undo what an agent changed. Kept outside your project.'),

@@ -32,7 +32,7 @@ export function describeItem(item: Item): { kind: ActivityKind; title: string; d
     case 'commandExecution':
       return { kind: 'command', title: unwrapShell(item.command), detail: { command: unwrapShell(item.command) } }
     case 'fileChange':
-      return { kind: 'edit', title: item.changes.length === 1 ? 'Edit file' : `Edit ${item.changes.length} files`, detail: { files: item.changes.map((c) => c.path) } }
+      return { kind: 'edit', title: item.changes.length === 1 ? 'Edit file' : `Edit ${item.changes.length} files`, detail: { files: item.changes.map((c) => c.path), change: { text: item.changes.map((c) => (item.changes.length > 1 ? `${c.path}\n${c.diff}` : c.diff)).join('\n\n'), whole: false } } }
     case 'mcpToolCall':
       return { kind: 'tool', title: `${item.server}: ${item.tool}`, detail: { text: JSON.stringify(item.arguments ?? {}).slice(0, 2000) } }
     case 'webSearch':

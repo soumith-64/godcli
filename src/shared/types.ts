@@ -134,6 +134,8 @@ export interface ActivityDetail {
   freeLimitOver?: boolean
   files?: string[]
   text?: string
+  /** What an edit writes: the whole file, or only the changed lines, marked + and -. */
+  change?: { text: string; whole: boolean }
 }
 
 export interface PlanStep {
@@ -443,6 +445,8 @@ export interface Settings {
   environmentEffects: boolean
   /** What moves around the message box. */
   chatEffect: 'snow' | 'particles' | 'off'
+  /** Show an agent's files and commands beside the conversation as it works. */
+  followAgent: boolean
   season: 'auto' | 'none' | Season
   region: string
   timeLighting: boolean
@@ -514,6 +518,7 @@ export const DEFAULT_SETTINGS: Settings = {
   theme: 'auto',
   environmentEffects: true,
   chatEffect: 'snow',
+  followAgent: true,
   season: 'auto',
   region: 'auto',
   timeLighting: true,

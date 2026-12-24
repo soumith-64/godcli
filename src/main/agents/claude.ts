@@ -22,7 +22,7 @@ export function describeTool(name: string, input: Input): { kind: ActivityKind; 
     const command = str(input.command)
     return { kind: 'command', title: str(input.description) || command, detail: { command }, action: { kind: 'command', command } }
   }
-  if (WRITE_TOOLS.includes(name)) return { kind: 'edit', title: name === 'Write' ? 'Write file' : 'Edit file', detail: { files }, action: { kind: 'edit', paths: files } }
+  if (WRITE_TOOLS.includes(name)) return { kind: 'edit', title: name === 'Write' ? 'Write file' : 'Edit file', detail: { files, change: name === 'Write' ? { text: str(input.content), whole: true } : { text: editPreview(input), whole: false } }, action: { kind: 'edit', paths: files } }
   if (name === 'Read') return { kind: 'read', title: 'Read file', detail: { files }, action: { kind: 'read', paths: files } }
   if (name === 'Glob' || name === 'Grep' || name === 'LS') {
     return { kind: 'search', title: `Search for ${str(input.pattern) || file}`, detail: { files, text: str(input.pattern) }, action: { kind: 'read', paths: files } }

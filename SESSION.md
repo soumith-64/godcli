@@ -2,6 +2,22 @@
 
 Newest first. Update after every milestone.
 
+## 2026-12-24: faster tasks, and files and commands shown live
+
+**Asked for by the owner.** Faster execution, a terminal that is easy to find, and the files an agent writes shown as it works.
+
+**Changed**
+- Small, clear work (`isBrief`) starts with low thinking on Gemini Flash. It returns to Google's default after six steps or as soon as something fails.
+- The model gets the project's file names at the start and is asked to do several things in one reply. Neighbouring reads run together. A command is skipped when an earlier step in the same reply failed.
+- Search reads 32 files at a time. A busy command updates the window about 12 times a second instead of for every line. The window no longer waits for the login shell.
+- The log records the time for each tool, the wait for approval and the whole turn.
+- `Live.tsx`: files and commands beside the conversation, opened by `follow` in `state/live.ts` when the agent starts one. A file is marked as proposed until it is approved. Google sends a whole file at once, so it appears at once; there is no made-up typing.
+- "Terminal" is in the bar on the left. The button at the top right is now "Bottom panel".
+
+**Checked on Linux.** 124 tests, and the end-to-end run from source with a scripted Google.
+
+**Not checked.** How much time this saves with the real Google service.
+
 ## 2026-12-24: README and tour match the project memory files
 
 The README explains `.neurodesk`, and the clips and video were filmed again with it, the names beside the icons and the snow. `encode.mjs` crops the clips for the wider bar on the left.

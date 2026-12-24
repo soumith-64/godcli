@@ -1,10 +1,11 @@
-import { ArrowDown, ArrowRight, ExternalLink, FileText, ListPlus, Undo2 } from 'lucide-react'
+import { ArrowDown, ArrowRight, ExternalLink, FilePen, FileText, ListPlus, Undo2 } from 'lucide-react'
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { ActivityEvent, FileChange, Message } from '@shared/types'
 import { api, errorText } from '@/lib/api'
 import { basename, checklist, dirname, duration } from '@/lib/utils'
 import { useApp } from '@/state/app'
 import { useChat, useChats } from '@/state/chat'
+import { isLiveStep, showLive } from '@/state/live'
 import { Approval } from '@/components/Approval'
 import { Composer } from '@/components/Composer'
 import { CopyBar } from '@/components/CopyBar'
@@ -120,6 +121,7 @@ const Entry = memo(function Entry({ message: m, events, changes }: { message: Me
     <article className="mb-6 [content-visibility:auto] [contain-intrinsic-size:auto_160px]">
       <div className="mb-2 flex items-center gap-2 text-text-2"><AgentGlyph id={m.agentId!} size={20} /><span className="font-medium text-text">{agent}</span>{m.model && !running && <span className="text-xs text-text-3">{m.model}{m.firstWordMs != null && <span title="Time until the first word">, {(m.firstWordMs / 1000).toFixed(1)} s</span>}</span>}{running && <Working message={m} events={events} />}</div>
       <Steps events={events} running={running} />
+      {events.some(isLiveStep) && <Watch conversationId={m.conversationId} running={running} />}
       {m.content && <Markdown text={m.content} />}
       {error && (
         <div role="alert" className="mt-3 rounded-lg border border-danger/40 bg-danger/8 p-3">
@@ -184,6 +186,13 @@ function Working({ message: m, events }: { message: Message; events: ActivityEve
   const now = useClock(true)
   const current = events.findLast((e) => e.status === 'running' || e.status === 'waiting')
   return <span role="status" className="flex min-w-0 items-center gap-2 text-text-3"><span className="size-1.5 animate-pulse rounded-full bg-accent" /><span className="truncate">{current ? (current.status === 'waiting' ? 'Waiting for your approval' : current.title) : (waiting ?? 'Working')}</span><span className="tabular-nums">{duration(Math.max(0, now - since))}</span></span>
+}
+
+/** Opens the agent's files and commands beside the conversation. */
+function Watch({ conversationId, running }: { conversationId: string; running: boolean }) {
+  const open = useApp((s) => s.splitTab === `live:${conversationId}`)
+  if (open) return null
+  return <Button size="sm" className="mb-3" onClick={() => showLive(conversationId)}><FilePen size={13} />{running ? 'Watch files and commands' : 'Show files and commands'}</Button>
 }
 
 function AttachedDocument({ id, name }: { id: string; name: string }) {

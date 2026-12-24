@@ -14,6 +14,7 @@ export type Tab =
   | { id: string; type: 'file'; path: string }
   | { id: string; type: 'diff'; title: string; source: { change: string } | { git: string; staged: boolean } | { copy: string; path: string } }
   | { id: string; type: 'compare'; groupId: string }
+  | { id: string; type: 'live'; conversationId: string }
 export type SidebarView = 'files' | 'search' | 'conversations' | 'git'
 export type BottomView = 'terminal' | 'problems' | 'processes' | 'logs'
 export interface Notice {
@@ -85,7 +86,7 @@ const tabsKey = (projectId: string): string => `tabs:${projectId}`
 function restoreTabs(projectId: string, conversations: Conversation[]): { tabs: Tab[]; activeTab: string } {
   try {
     const saved = JSON.parse(localStorage.getItem(tabsKey(projectId)) ?? 'null') as { tabs: Tab[]; activeTab: string } | null
-    const tabs = saved?.tabs.filter((t) => (t.type === 'chat' ? conversations.some((c) => c.id === t.conversationId) : t.type === 'compare' ? conversations.some((c) => c.groupId === t.groupId) : true)) ?? []
+    const tabs = saved?.tabs.filter((t) => (t.type === 'chat' || t.type === 'live' ? conversations.some((c) => c.id === t.conversationId) : t.type === 'compare' ? conversations.some((c) => c.groupId === t.groupId) : true)) ?? []
     if (tabs.length > 0) return { tabs, activeTab: tabs.some((t) => t.id === saved!.activeTab) ? saved!.activeTab : tabs[0]!.id }
   } catch {
     // Unreadable tab state is not worth reporting; start with the home page.
@@ -238,6 +239,7 @@ export const useApp = create<AppState>()((set, get) => ({
   async deleteConversation(id) {
     try {
       await api('conversations:delete', id)
+      get().closeTab(`live:${id}`)
       get().closeTab(`chat:${id}`)
       set({ conversations: get().conversations.filter((c) => c.id !== id) })
     } catch (error) {
@@ -322,6 +324,7 @@ export const tabTitle = (tab: Tab, conversations: Conversation[]): string => {
   if (tab.type === 'chat') return conversations.find((c) => c.id === tab.conversationId)?.title ?? 'Conversation'
   if (tab.type === 'file') return basename(tab.path)
   if (tab.type === 'diff') return tab.title
+  if (tab.type === 'live') return 'Files and commands'
   if (tab.type === 'compare') return `Compare: ${conversations.find((c) => c.groupId === tab.groupId)?.title ?? 'deleted'}`
   return { home: 'Home', agents: 'Agents', memory: 'Shared memory', tasks: 'Tasks', timeline: 'History', compare: 'Compare agents', extensions: 'Extensions', settings: 'Settings' }[tab.page]
 }
