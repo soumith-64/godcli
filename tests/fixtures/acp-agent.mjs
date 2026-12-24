@@ -42,7 +42,7 @@ on(methods.agent.session.prompt, async ({ sessionId, prompt }, client) => {
       return { stopReason: 'end_turn' }
     }
     if (text.includes('ESCAPE')) {
-      const result = await client.request(methods.client.fs.writeTextFile, { sessionId, path: '/tmp/neurodesk-escape.txt', content: 'x' }).then(() => 'written', () => 'refused')
+      const result = await client.request(methods.client.fs.writeTextFile, { sessionId, path: '/tmp/linkit-escape.txt', content: 'x' }).then(() => 'written', () => 'refused')
       await say(result)
       return { stopReason: 'end_turn' }
     }

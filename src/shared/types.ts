@@ -1,8 +1,12 @@
+import type { Hardware } from './local-models'
+import type { ProblemKind } from './problems'
+
 export type ThemeId = 'claude' | 'codex' | 'gemini' | 'copilot' | 'ollama' | 'neurodesk'
 
 /** Built-in agents have fixed ids; user-defined ACP agents use `custom:<slug>`. */
 export type AgentId = string
-export type PermissionProfile = 'read-only' | 'manual' | 'automatic'
+/** `full` runs any command that is not recognised as risky. */
+export type PermissionProfile = 'read-only' | 'manual' | 'automatic' | 'full'
 
 export interface Project {
   id: string
@@ -87,7 +91,7 @@ export interface Message {
   status: MessageStatus
   createdAt: number
   attachments: Attachment[]
-  /** The model that wrote it, for models NeuroDesk calls itself. */
+  /** The model that wrote it, for models Linkit calls itself. */
   model?: string | null
   /** Milliseconds until its first word. */
   firstWordMs?: number | null
@@ -134,6 +138,13 @@ export interface ActivityDetail {
   freeLimitOver?: boolean
   files?: string[]
   text?: string
+  /** What kind of problem stopped the agent, and the agent that carried on instead. */
+  problem?: ProblemKind
+  handedTo?: string
+  /** The shared notes this step gave to an agent or wrote down, and which agent had learned them. */
+  notes?: { title: string; from: string | null }[]
+  /** What an edit writes: the whole file, or only the changed lines, marked + and -. */
+  change?: { text: string; whole: boolean }
 }
 
 export interface PlanStep {
@@ -162,7 +173,8 @@ export interface ApprovalRequest {
   risk: 'normal' | 'high'
   createdAt: number
 }
-export type ApprovalDecision = 'once' | 'session' | 'reject' | 'cancel'
+/** `commands` also allows every later command in the conversation that is not recognised as risky. */
+export type ApprovalDecision = 'once' | 'session' | 'commands' | 'reject' | 'cancel'
 
 export interface AgentModel {
   id: string
@@ -181,7 +193,7 @@ export interface AgentCapabilities {
   approvals: boolean
   effort: boolean
   usage: boolean
-  /** NeuroDesk can choose a model for each message. */
+  /** Linkit can choose a model for each message. */
   autoModel?: boolean
 }
 
@@ -215,6 +227,26 @@ export interface AgentInfo {
   error: string | null
   custom: boolean
   freeUse: FreeUse[]
+  /** What the company lets people use without paying, in one or two sentences. */
+  free: string | null
+}
+
+/** A local model that is being downloaded. Sizes are in bytes, as Ollama reports them. */
+export interface Pull {
+  model: string
+  status: string
+  done: number
+  total: number
+  error: string | null
+}
+export interface LocalState {
+  hardware: Hardware
+  /** Whether Linkit can install Ollama itself here. */
+  canInstall: boolean
+  /** Free disk space in GB. */
+  free: number | null
+  installed: boolean
+  pulls: Pull[]
 }
 
 export interface CustomAgent {
@@ -232,6 +264,59 @@ export interface Role {
   instructions: string
   /** Starts the conversation in read-only mode. */
   readOnly: boolean
+}
+
+/** Markdown rules for members of a team. */
+export interface RuleSet {
+  id: string
+  name: string
+  text: string
+}
+export interface OrchestraMember {
+  id: string
+  name: string
+  part: 'lead' | 'worker' | 'reviewer'
+  /** Null shares the connected agents out. */
+  agentId: AgentId | null
+  model: string | null
+  instructions: string
+  /** Rule sets for this member only. */
+  rules: string[]
+}
+export interface OrchestraTeam {
+  id: string
+  name: string
+  description: string
+  /** Rule sets for everyone. */
+  rules: string[]
+  members: OrchestraMember[]
+}
+export interface OrchestraStep {
+  id: string
+  memberId: string
+  kind: 'plan' | 'work' | 'review' | 'fix'
+  title: string
+  instructions: string
+  status: 'waiting' | 'running' | 'done' | 'failed'
+  /** The agent that really did it, which differs from the member's own when another had to take over. */
+  agentId: AgentId | null
+  startedAt: number | null
+  endedAt: number | null
+}
+export interface OrchestraRun {
+  id: string
+  projectId: string
+  conversationId: string
+  task: string
+  team: OrchestraTeam
+  /** One for each member, in the same order. */
+  cast: { agentId: AgentId; model: string | null }[]
+  steps: OrchestraStep[]
+  status: 'running' | 'done' | 'failed' | 'stopped'
+  /** What the person has to know when it did not finish. */
+  note: string | null
+  startedAt: number
+  endedAt: number | null
 }
 
 /** A Model Context Protocol server, offered to every agent. Secret values live in the credential store. */
@@ -260,12 +345,14 @@ export type ApplyResult = { ok: true; files: number } | { ok: false; conflicts: 
 
 export interface RunningProcess {
   id: string
-  kind: 'agent' | 'terminal'
+  /** A `server` is a command an agent left running. */
+  kind: 'agent' | 'terminal' | 'server'
   title: string
   agentId: AgentId | null
   conversationId: string | null
   busy: boolean
   startedAt: number
+  url?: string | null
 }
 
 /** A service or local server with an OpenAI-compatible chat interface. Its key lives in the credential store. */
@@ -350,8 +437,10 @@ export const MEMORY_LABELS: Record<MemoryCategory, string> = {
 }
 
 /** Shared memory lives in the project folder, as text. */
-export const MEMORY_FOLDER = '.neurodesk'
-export const MEMORY_FILE = '.neurodesk/MEMORY.md'
+export const MEMORY_FOLDER = '.linkit'
+/** The folder's name until 0.7.0. It is renamed the first time a project is used. */
+export const EARLIER_MEMORY_FOLDER = '.neurodesk'
+export const MEMORY_FILE = '.linkit/MEMORY.md'
 
 export interface Memory {
   id: string
@@ -443,6 +532,8 @@ export interface Settings {
   environmentEffects: boolean
   /** What moves around the message box. */
   chatEffect: 'snow' | 'particles' | 'off'
+  /** Show an agent's files and commands beside the conversation as it works. */
+  followAgent: boolean
   season: 'auto' | 'none' | Season
   region: string
   timeLighting: boolean
@@ -470,8 +561,18 @@ export interface Settings {
   customAgents: CustomAgent[]
   customProviders: CustomProvider[]
   executableOverrides: Record<string, string>
-  /** Takes over, with a handover, when another agent reports a usage limit. Off when null. */
-  limitFallback: AgentId | null
+  /** Takes over, with a handover, when another agent is at its limit, busy, slow or stuck: one agent, any that is connected, or none. */
+  limitFallback: AgentId | 'auto' | null
+  /** Whether an agent that sends nothing for `slowAfter` seconds counts as stuck. */
+  switchWhenSlow: boolean
+  slowAfter: number
+  /** The person's own teams and rules, and their versions of the ready-made ones. */
+  teams: OrchestraTeam[]
+  ruleSets: RuleSet[]
+  /** Let another model of the same company answer when the chosen one is busy. */
+  switchWhenBusy: boolean
+  /** Agents the person disconnected, which are not connected again by themselves. */
+  disconnected: AgentId[]
   /** Keeps a Google AI Studio key inside the free limits. */
   freeLimit: FreeLimit
   roles: Role[]
@@ -489,7 +590,7 @@ export interface FreeLimit {
   flash: number
   lite: number
 }
-/** Free requests used today, counted by NeuroDesk. */
+/** Free requests used today, counted by Linkit. */
 export interface FreeUse {
   model: string
   used: number
@@ -514,6 +615,7 @@ export const DEFAULT_SETTINGS: Settings = {
   theme: 'auto',
   environmentEffects: true,
   chatEffect: 'snow',
+  followAgent: true,
   season: 'auto',
   region: 'auto',
   timeLighting: true,
@@ -539,7 +641,13 @@ export const DEFAULT_SETTINGS: Settings = {
   customAgents: [],
   customProviders: [],
   executableOverrides: {},
-  limitFallback: null,
+  limitFallback: 'auto',
+  switchWhenSlow: true,
+  slowAfter: 90,
+  teams: [],
+  ruleSets: [],
+  switchWhenBusy: true,
+  disconnected: [],
   // Read in AI Studio for one free project in October 2026. Google may give another project other numbers.
   freeLimit: { on: true, flash: 20, lite: 500 },
   roles: [
@@ -616,8 +724,19 @@ export interface PushEvents {
   'approval:request': ApprovalRequest
   'approval:resolved': { id: string }
   'agents:updated': AgentInfo[]
+  'orchestra:run': OrchestraRun
+  'settings:changed': Settings
+  /** The conversation the activity window should show. */
+  'activity:target': { conversationId: string }
+  /** The person chose a file in the activity window. */
+  'files:show': { path: string }
   'files:changed': { projectId: string; paths: string[] }
   'speech:status': SpeechStatus
+  'local:pulls': Pull[]
+  /** An agent's server is ready. */
+  'preview:url': { conversationId: string; url: string }
+  /** A page in the preview reported an error. */
+  'preview:problem': { message: string; source: string; line: number }
   'terminal:data': { id: string; data: string }
   'terminal:exit': { id: string; exitCode: number }
   log: LogEntry

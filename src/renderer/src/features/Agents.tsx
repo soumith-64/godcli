@@ -1,11 +1,12 @@
-import { Check, Copy, ExternalLink, KeyRound, Plus, RefreshCw, SquareTerminal, Star, Trash2 } from 'lucide-react'
+import { Check, Copy, Download, ExternalLink, KeyRound, Plus, RefreshCw, SquareTerminal, Star, Trash2 } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import type { AgentCapabilities, AgentInfo, CustomAgent } from '@shared/types'
 import { api, errorText } from '@/lib/api'
+import { install, signIn } from '@/lib/connect'
 import { cn } from '@/lib/utils'
 import { useApp } from '@/state/app'
-import { openTerminal } from '@/components/Bottom'
 import { AgentGlyph, missingText, StateDot } from '@/components/marks'
+import { LocalModels } from '@/components/LocalModels'
 import { Button, Dialog, IconButton, Page, useConfirm } from '@/components/ui'
 
 const CAPABILITIES: [keyof AgentCapabilities, string][] = [['resume', 'Resumes sessions'], ['approvals', 'Asks for approval here'], ['images', 'Accepts images'], ['effort', 'Reasoning effort'], ['usage', 'Reports usage']]
@@ -24,13 +25,15 @@ export default function Agents() {
   const agents = useApp((s) => s.agents)
   const [adding, setAdding] = useState<null | 'program' | 'key'>(null)
   const [refreshing, setRefreshing] = useState(false)
+  const account = (a: AgentInfo): boolean => a.setup === 'program' && a.id !== 'ollama'
+  const free = (a: AgentInfo): boolean => a.free !== null && !account(a)
   const groups: { title: string; text: string; list: AgentInfo[]; add?: ReactNode }[] = [
-    { title: 'With an API key', text: 'Paste a key and start. Nothing to install. Each company has its own key, and each key covers only that company\'s models.', list: agents.filter((a) => a.setup === 'key'), add: <Button onClick={() => setAdding('key')}><Plus size={14} />Add provider</Button> },
-    { title: 'On this computer', text: 'Free models that run locally, without the internet.', list: agents.filter((a) => a.id === 'ollama') },
-    { title: 'Installed agents', text: 'Full coding agents you install yourself. Each one signs in through its own company, so a subscription you already pay for works here.', list: agents.filter((a) => a.setup === 'program' && a.id !== 'ollama'), add: <Button onClick={() => setAdding('program')}><Plus size={14} />Add agent</Button> }
+    { title: 'Sign in with your account', text: 'Full coding agents from each company, running on this computer. You sign in on that company\'s own page, so a plan you already pay for works here. No key needed.', list: agents.filter(account), add: <Button onClick={() => setAdding('program')}><Plus size={14} />Add agent</Button> },
+    { title: 'Free to use', text: 'Official ways to use these models without paying, with the limits each company sets. Paid models need that company\'s key or plan.', list: agents.filter(free) },
+    { title: 'With a paid API key', text: 'Paste a key and start. Nothing to install. Each company has its own key and bills you for what you use.', list: agents.filter((a) => a.setup === 'key' && !free(a)), add: <Button onClick={() => setAdding('key')}><Plus size={14} />Add provider</Button> }
   ]
   return (
-    <Page title="Agents" description="Connect one to begin. You can use several and switch between them in the middle of a task." actions={
+    <Page title="Agents" description="Whatever is signed in, has a key or runs on this computer connects by itself. You can use several and switch between them in the middle of a task." actions={
       <Button disabled={refreshing} onClick={() => { setRefreshing(true); void api('agents:refresh').catch(fail).finally(() => setRefreshing(false)) }}><RefreshCw size={14} className={refreshing ? 'animate-spin' : ''} />Look again</Button>
     }>
       {groups.map((g) => (
@@ -78,11 +81,13 @@ function AddProvider({ onClose }: { onClose: () => void }) {
   )
 }
 
+const isLinux = navigator.userAgent.includes('Linux')
 function Row({ agent: a }: { agent: AgentInfo }) {
   const settings = useApp((s) => s.settings)
   const { setSettings, notify } = useApp.getState()
   const [testing, setTesting] = useState(false)
   const [keyOpen, setKeyOpen] = useState(false)
+  const [modelsOpen, setModelsOpen] = useState(false)
   const [copied, setCopied] = useState(false)
   const confirm = useConfirm()
   const isDefault = settings.defaultAgent === a.id
@@ -98,17 +103,8 @@ function Row({ agent: a }: { agent: AgentInfo }) {
       setTesting(false)
     }
   }
-  const signIn = async (): Promise<void> => {
-    try {
-      const { url, command } = await api('agents:login', a.id)
-      if (url) notify('info', 'Finish signing in in your browser, then choose Connect.')
-      else if (command) await openTerminal(command)
-    } catch (e) {
-      fail(e)
-    }
-  }
   return (
-    <article className="flex gap-4 py-5">
+    <article aria-label={a.name} className="flex gap-4 py-4">
       <AgentGlyph id={a.id} size={36} className={a.installed ? '' : 'opacity-45 grayscale'} />
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -118,25 +114,28 @@ function Row({ agent: a }: { agent: AgentInfo }) {
           {a.activeSessions > 0 && <span className="text-xs text-text-3">{a.activeSessions} open {a.activeSessions === 1 ? 'session' : 'sessions'}</span>}
         </div>
         <p className="mt-0.5 text-text-2">{a.description}</p>
+        {a.free && <p className="mt-1 max-w-[68ch] text-ok">{a.free}</p>}
         {a.notice && <p className="mt-1 max-w-[68ch] text-text-3">{a.notice}</p>}
         {a.error && <p role="alert" className="selectable mt-2 rounded-md border border-danger/40 bg-danger/8 px-2.5 py-1.5 [overflow-wrap:anywhere]">{a.error}</p>}
         {a.installed ? (
-          <>
-            <p className="selectable mt-2 text-xs text-text-3">{[a.version && `Version ${a.version}`, a.authDetail, a.models.length > 0 && `${a.models.length} models`, a.executable].filter(Boolean).join('  ·  ')}</p>
-            <ul className="mt-1.5 flex flex-wrap gap-x-4 text-xs text-text-2">{CAPABILITIES.filter(([k]) => a.capabilities[k]).map(([k, label]) => <li key={k} className="flex items-center gap-1"><Check size={11} className="text-ok" />{label}</li>)}</ul>
-          </>
+          <details className="mt-1.5 text-xs text-text-3">
+            <summary className="w-fit cursor-pointer hover:text-text">Details</summary>
+            <p className="selectable mt-1.5">{[a.version && `Version ${a.version}`, a.authDetail, a.models.length > 0 && `${a.models.length} models`, a.executable].filter(Boolean).join('  ·  ')}</p>
+            <ul className="mt-1.5 flex flex-wrap gap-x-4 text-text-2">{CAPABILITIES.filter(([k]) => a.capabilities[k]).map(([k, label]) => <li key={k} className="flex items-center gap-1"><Check size={11} className="text-ok" />{label}</li>)}</ul>
+          </details>
         ) : !a.custom && a.setup === 'program' && (
           <div className="mt-2.5 flex flex-wrap items-center gap-2">
-            <code className="selectable rounded-md border border-line bg-bg/50 px-2 py-1 font-mono text-xs">{a.installHelp.command}</code>
-            <IconButton label={copied ? 'Copied' : 'Copy command'} onClick={() => void navigator.clipboard.writeText(a.installHelp.command).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500) })}>{copied ? <Check size={13} /> : <Copy size={13} />}</IconButton>
-            <Button size="sm" variant="ghost" onClick={() => void api('app:openExternal', a.installHelp.url)}>Instructions<ExternalLink size={12} /></Button>
+            {a.installHelp.command && <code className="selectable rounded-md border border-line bg-bg/50 px-2 py-1 font-mono text-xs">{a.installHelp.command}</code>}
+            {a.installHelp.command && <IconButton label={copied ? 'Copied' : 'Copy command'} onClick={() => void navigator.clipboard.writeText(a.installHelp.command).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500) })}>{copied ? <Check size={13} /> : <Copy size={13} />}</IconButton>}
+            {a.installHelp.command && <Button size="sm" variant="ghost" onClick={() => void api('app:openExternal', a.installHelp.url)}>Instructions<ExternalLink size={12} /></Button>}
           </div>
         )}
       </div>
       <div className="flex shrink-0 flex-col items-end gap-1.5">
+        {a.setup === 'program' && !a.custom && !a.installed && (a.id !== 'ollama' || isLinux) && <Button variant="primary" onClick={() => void install(a)}><Download size={13} />{!a.installHelp.command ? 'Get the installer' : a.loginCommand ? 'Install and sign in' : 'Install'}</Button>}
+        {a.id === 'ollama' && <Button variant={a.models.length ? 'secondary' : 'primary'} onClick={() => setModelsOpen(true)}><Download size={13} />Download models</Button>}
         {a.setup === 'key' && !a.installed && <><Button variant="primary" onClick={() => setKeyOpen(true)}><KeyRound size={13} />Add key</Button>{a.installHelp.url && <Button variant="ghost" size="sm" onClick={() => void api('app:openExternal', a.installHelp.url)}>Get a key<ExternalLink size={12} /></Button>}</>}
-        {a.installed && (a.connected ? <Button onClick={() => void api('agents:disconnect', a.id).catch(fail)}>Disconnect</Button> : <Button variant={a.auth === 'signed-out' ? 'secondary' : 'primary'} disabled={testing} onClick={() => void connect()}>{testing ? 'Connecting…' : 'Connect'}</Button>)}
-        {a.installed && a.auth === 'signed-out' && a.loginCommand && <Button variant="primary" onClick={() => void signIn()}>{a.id === 'codex' ? <ExternalLink size={13} /> : <SquareTerminal size={13} />}Sign in</Button>}
+        {a.installed && (a.connected ? <Button onClick={() => void api('agents:disconnect', a.id).catch(fail)}>Disconnect</Button> : a.auth === 'signed-out' && a.loginCommand ? <Button variant="primary" onClick={() => void signIn(a)}>{a.id === 'codex' ? <ExternalLink size={13} /> : <SquareTerminal size={13} />}Sign in</Button> : <Button variant="primary" disabled={testing} onClick={() => void connect()}>{testing ? 'Connecting…' : 'Connect'}</Button>)}
         <span className="flex">
           {a.installed && !isDefault && <IconButton label="Make default" onClick={() => void setSettings({ defaultAgent: a.id })}><Star size={14} /></IconButton>}
           {a.apiKeyEnv && (a.setup === 'program' || a.installed) && <IconButton label={a.hasApiKey ? 'Change API key' : 'Use an API key'} active={a.hasApiKey} onClick={() => setKeyOpen(true)}><KeyRound size={14} /></IconButton>}
@@ -146,6 +145,7 @@ function Row({ agent: a }: { agent: AgentInfo }) {
         </span>
       </div>
       {keyOpen && <KeyDialog agent={a} onClose={() => setKeyOpen(false)} />}
+      {modelsOpen && <LocalModels agent={a} onClose={() => setModelsOpen(false)} />}
     </article>
   )
 }
@@ -196,7 +196,7 @@ function AddAgent({ onClose }: { onClose: () => void }) {
     onClose()
   }
   return (
-    <Dialog open onClose={onClose} title="Add an agent" description="Works with any agent that supports the Agent Client Protocol, such as OpenCode. NeuroDesk runs this command on your computer, so only add programs you trust.">
+    <Dialog open onClose={onClose} title="Add an agent" description="Works with any agent that supports the Agent Client Protocol, such as OpenCode. Linkit runs this command on your computer, so only add programs you trust.">
       <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); void save() }}>
         <label className="block"><span className="mb-1 block text-text-2">Name</span><input autoFocus className="field" value={name} onChange={(e) => setName(e.target.value)} placeholder="OpenCode" /></label>
         <label className="block"><span className="mb-1 block text-text-2">Command that starts it in protocol mode</span><input className="field font-mono" value={command} onChange={(e) => setCommand(e.target.value)} placeholder="opencode acp" /></label>

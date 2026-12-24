@@ -10,6 +10,15 @@ const POINTS_AT_CODE = /[`{}<>;=]|\/\w|\\\w|\b[\w-]+\.[a-z]{1,5}\b/i
  */
 export const isQuick = (text: string): boolean => text.length <= 200 && text.split('\n').length <= 3 && !WORK.test(text) && !POINTS_AT_CODE.test(text)
 
+/** Work where a wrong first idea costs more time than thinking does. */
+const HARD = /\b(debug|fix|bugs?|errors?|fail(?:s|ed|ing)?|crash\w*|why|refactor|rewrite|migrate|merge|optimi[sz]e|faster|performance|secur\w*|design|architect\w*|review|plan|every|all|entire|whole|project)\b/i
+
+/**
+ * Whether a piece of work is small and clear, such as "create a page with a heading", so the full model can start
+ * with little thinking. It thinks as usual again once the work turns out to be longer or something fails.
+ */
+export const isBrief = (text: string): boolean => text.length <= 300 && text.split('\n').length <= 4 && !HARD.test(text)
+
 const GREETING = /^(?:(?:hi+|hello|hey+|yo|hola|namaste|good (?:morning|afternoon|evening|night)|thanks?(?: you)?(?: so much| a lot)?|thx|bye|goodbye|see you|how are you(?: doing)?(?: today)?|how's it going|what's up|sup|who are you|what can you do|there|bro|man|gemini|claude|grok)[\s,.!?]*)+$/i
 
 /**

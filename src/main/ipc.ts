@@ -5,10 +5,12 @@ import { basename, isAbsolute, join, parse } from 'node:path'
 import { z } from 'zod'
 import type { Channel, IpcApi } from '@shared/ipc'
 import { MEMORY_CATEGORIES, TASK_STATUSES, type Project, type Settings } from '@shared/types'
+import type { Orchestra } from './agents/orchestra'
 import type { AgentManager, Push } from './agents/manager'
 import type { Store } from './db/store'
 import { folderSize, type Checkpoints } from './services/checkpoints'
 import type { Credentials } from './services/credentials'
+import { loadShellEnv } from './services/exec'
 import * as files from './services/files'
 import * as git from './services/git'
 import { importInstructions, similarMemories } from './services/instructions'
@@ -16,6 +18,8 @@ import { newMemory, type ProjectMemory } from './services/project-memory'
 import { textInImage, type MediaWorker, type Speech } from './services/media'
 import { captureSource, screenSources } from './services/screen'
 import { log } from './services/logger'
+import { isLocalUrl } from '@shared/preview'
+import { previewFile } from './services/preview'
 import { redact } from './services/redact'
 import type { Terminals } from './services/terminals'
 
@@ -23,6 +27,9 @@ export interface Services {
   store: Store
   memory: ProjectMemory
   agents: AgentManager
+  orchestra: Orchestra
+  /** The separate window that shows what an agent is doing. */
+  activity: { open(conversationId: string): void; follow(conversationId: string): void; pin(onTop: boolean): void; file(path: string): void }
   checkpoints: Checkpoints
   credentials: Credentials
   terminals: Terminals
@@ -40,7 +47,7 @@ export interface Services {
 const id = z.string().min(1).max(200)
 const path = z.string().max(4096)
 const text = z.string().max(5_000_000)
-const profile = z.enum(['read-only', 'manual', 'automatic'])
+const profile = z.enum(['read-only', 'manual', 'automatic', 'full'])
 const themeId = z.enum(['claude', 'codex', 'gemini', 'copilot', 'ollama', 'neurodesk'])
 const hex = z.string().regex(/^#[0-9a-f]{6}$/i)
 const memoryInput = z.object({ category: z.enum(MEMORY_CATEGORIES), title: z.string().trim().min(1).max(300), content: z.string().trim().min(1).max(20_000) })
@@ -61,6 +68,13 @@ const customProvider = z.object({
   baseUrl: z.string().trim().max(500).transform((v) => v.replace(/\/+$/, '').replace(/\/chat\/completions$/, '')).refine((v) => reachable(v), 'must be an https address, or an http address on your own network')
 })
 const role = z.object({ id: z.string().regex(/^[\w-]{1,60}$/), name: z.string().trim().min(1).max(60), instructions: z.string().trim().min(1).max(8000), readOnly: z.boolean() })
+const slug = z.string().regex(/^[\w-]{1,60}$/)
+const ruleSet = z.object({ id: slug, name: z.string().trim().min(1).max(60), text: z.string().trim().min(1).max(20_000) })
+const member = z.object({
+  id: slug, name: z.string().trim().min(1).max(40).regex(/^[^:\]\n]+$/, 'may not contain a colon'), part: z.enum(['lead', 'worker', 'reviewer']), agentId: id.nullable(), model: z.string().max(200).nullable(),
+  instructions: z.string().trim().min(1).max(8000), rules: z.array(slug).max(20)
+})
+const team = z.object({ id: slug, name: z.string().trim().min(1).max(60), description: z.string().trim().max(200), rules: z.array(slug).max(20), members: z.array(member).min(1).max(8) })
 const mcpServer = z.object({
   id: z.string().regex(/^[\w-]{1,60}$/), name: z.string().regex(/^[\w-]{1,30}$/, 'may only use letters, numbers, - and _'), command: z.string().trim().max(1000), args: z.array(z.string().max(2000)).max(50),
   url: z.string().trim().max(1000).refine((v) => v === '' || reachable(v), 'must be an https address, or an http address on your own network'),
@@ -72,14 +86,14 @@ const permissionRules = z.object({
   folders: z.array(path.refine((p) => isAbsolute(p) && parse(p).root !== p, 'must be a folder, not a whole disk')).max(50)
 })
 const settings = z.object({
-  onboarded: z.boolean(), colorMode: z.enum(['dark', 'light']), theme: z.union([z.literal('auto'), themeId]), environmentEffects: z.boolean(), chatEffect: z.enum(['snow', 'particles', 'off']),
+  onboarded: z.boolean(), colorMode: z.enum(['dark', 'light']), theme: z.union([z.literal('auto'), themeId]), environmentEffects: z.boolean(), chatEffect: z.enum(['snow', 'particles', 'off']), followAgent: z.boolean(),
   season: z.enum(['auto', 'none', 'winter', 'spring', 'summer', 'autumn', 'monsoon']), region: z.string().max(10), timeLighting: z.boolean(),
   animationIntensity: z.number().min(0).max(1), reducedMotion: z.enum(['system', 'on', 'off']), batterySaver: z.boolean(), transparency: z.boolean(),
   highContrast: z.boolean(), uiScale: z.number().min(0.8).max(1.5), editorFontSize: z.number().min(9).max(28), editorMinimap: z.boolean(),
   editorWordWrap: z.boolean(), editorAutosave: z.boolean(), terminalFontSize: z.number().min(9).max(28), terminalShell: path, defaultAgent: id,
   defaultPermission: profile, automaticMemory: z.boolean(), memoryBudget: z.number().int().min(500).max(40_000), memoryBlockedAgents: z.array(id).max(100),
   checkpoints: z.boolean(), retentionDays: z.number().int().min(0).max(3650), customAgents: z.array(customAgent).max(50), customProviders: z.array(customProvider).max(50),
-  executableOverrides: z.record(id, path), limitFallback: id.nullable(), freeLimit: z.object({ on: z.boolean(), flash: z.number().int().min(1).max(100_000), lite: z.number().int().min(1).max(100_000) }), roles: z.array(role).max(50),
+  executableOverrides: z.record(id, path), limitFallback: id.nullable(), switchWhenSlow: z.boolean(), slowAfter: z.number().int().min(20).max(900), teams: z.array(team).max(50), ruleSets: z.array(ruleSet).max(100), switchWhenBusy: z.boolean(), disconnected: z.array(id).max(50), freeLimit: z.object({ on: z.boolean(), flash: z.number().int().min(1).max(100_000), lite: z.number().int().min(1).max(100_000) }), roles: z.array(role).max(50),
   mcpServers: z.array(mcpServer).max(50).refine((all) => new Set(all.map((s) => s.name)).size === all.length, 'must have different names'),
   permissionRules, bookmarks: z.array(z.object({ projectId: id, path: path.min(1) })).max(500), embeddingModel: z.string().trim().max(200),
   layout: z.object({
@@ -109,7 +123,8 @@ export function registerIpc(s: Services): void {
     })
   }
   const none = z.tuple([])
-  const one = z.tuple([id])
+  const localModel = z.string().regex(/^[\w.-]+(\/[\w.-]+)*(:[\w.-]+)?$/).max(200)
+const one = z.tuple([id])
 
   const withExists = (p: Omit<Project, 'exists'>): Project => ({ ...p, exists: existsSync(p.path) })
   const project = (projectId: string): Project => {
@@ -165,7 +180,7 @@ export function registerIpc(s: Services): void {
       s.watcher.start(projectId, dir)
     } catch (error) {
       log.error('watcher', error)
-      push('notice', { level: 'warn', text: 'Changes made outside NeuroDesk will not show up until you refresh.' })
+      push('notice', { level: 'warn', text: 'Changes made outside Linkit will not show up until you refresh.' })
     }
     agents.adoptProject(projectId)
     return project(projectId)
@@ -196,6 +211,7 @@ export function registerIpc(s: Services): void {
 
   // Conversations
   handle('conversations:list', one, (p) => store.conversations(p))
+  handle('conversations:get', one, (c) => store.conversation(c))
   handle('conversations:create', z.tuple([id, id]), (p, agentId) => store.createConversation(p, agentId, store.settings().defaultPermission))
   handle('conversations:update', z.tuple([id, z.object({
     title: optional(z.string().trim().min(1).max(200)), model: optional(z.string().max(200).nullable()), effort: optional(z.string().max(40).nullable()), permission: optional(profile), draft: optional(z.string().max(500_000)), role: optional(id.nullable())
@@ -211,7 +227,7 @@ export function registerIpc(s: Services): void {
   handle('conversations:attachment', one, (a) => agents.attachmentData(a))
 
   handle('conversations:isolate', one, (c) => agents.isolate(c))
-  handle('conversations:compare', z.tuple([id, z.string().trim().min(1).max(500_000), z.array(id).min(1).max(4)]), (p, prompt, ids) => agents.compare(p, prompt, ids))
+  handle('conversations:compare', z.tuple([id, z.string().trim().min(1).max(500_000), z.array(z.object({ agentId: id, model: z.string().max(200).nullable() })).min(1).max(4)]), (p, prompt, entries) => agents.compare(p, prompt, entries))
   handle('copy:changes', one, (c) => agents.copyChanges(c))
   handle('copy:diff', z.tuple([id, path.min(1)]), (c, f) => agents.copyDiff(c, f))
   handle('copy:apply', z.tuple([id, z.boolean()]), (c, skip) => agents.applyCopy(c, skip))
@@ -221,10 +237,32 @@ export function registerIpc(s: Services): void {
     // The turn reports its progress through events, so the call returns as soon as it has started.
     void agents.send(c, prompt, pending).catch((error: Error) => push('notice', { level: 'error', text: redact(error.message) }))
   })
+  handle('activity:open', one, (c) => s.activity.open(c))
+  handle('activity:follow', one, (c) => s.activity.follow(c))
+  handle('activity:pin', z.tuple([z.boolean()]), (onTop) => s.activity.pin(onTop))
+  handle('activity:file', z.tuple([path.min(1)]), (file) => s.activity.file(file))
+  handle('orchestra:runs', one, (p) => s.orchestra.runs(p))
+  handle('orchestra:start', z.tuple([id, slug, z.string().trim().min(1).max(100_000), profile]), (p, t, task, permission) => {
+    root(p)
+    return s.orchestra.start(p, t, task, permission)
+  })
+  handle('orchestra:stop', one, (r) => s.orchestra.stop(r))
+  handle('orchestra:resume', z.tuple([id, id]), (r, p) => s.orchestra.resume(r, p))
   handle('agent:interrupt', one, (c) => agents.interrupt(c))
   handle('agent:running', none, () => agents.running())
   handle('agents:list', none, () => agents.list())
-  handle('agents:refresh', none, () => agents.refresh())
+  handle('agents:refresh', none, async () => {
+    // A program that was installed while the app is open may be in a folder that is new to the PATH.
+    await loadShellEnv()
+    await agents.refresh()
+    void agents.connectAll()
+    return agents.list()
+  })
+  handle('agents:expect', one, (a) => agents.expect(a))
+  handle('local:state', none, () => agents.localState())
+  handle('local:pull', z.tuple([localModel]), (m) => agents.local.pull(m))
+  handle('local:cancel', z.tuple([localModel]), (m) => agents.local.cancel(m))
+  handle('local:remove', z.tuple([localModel]), (m) => agents.local.remove(m))
   handle('agents:connect', one, (a) => agents.connect(a))
   handle('agents:disconnect', one, (a) => agents.disconnect(a))
   handle('agents:login', one, async (a) => {
@@ -236,7 +274,7 @@ export function registerIpc(s: Services): void {
   handle('agents:handover', one, (c) => agents.handover(c))
   handle('agents:switch', z.tuple([id, id, z.string().max(200_000)]), (c, a, handover) => agents.switchAgent(c, a, handover))
   handle('approvals:list', none, () => agents.listApprovals())
-  handle('approvals:resolve', z.tuple([id, z.enum(['once', 'session', 'reject', 'cancel'])]), (a, decision) => agents.resolveApproval(a, decision))
+  handle('approvals:resolve', z.tuple([id, z.enum(['once', 'session', 'commands', 'reject', 'cancel'])]), (a, decision) => agents.resolveApproval(a, decision))
 
   // Changes
   handle('changes:diff', one, (c) => {
@@ -265,16 +303,16 @@ export function registerIpc(s: Services): void {
     const { filePath } = await dialog.showSaveDialog(s.window()!, { defaultPath: `${project(p).name}-memory.json` })
     if (!filePath) return false
     const memories = s.memory.list(p, '', true).map(({ category, title, content, pinned, archived, outdated, shared, createdAt }) => ({ category, title, content, pinned, archived, outdated, shared, createdAt }))
-    await writeFile(filePath, JSON.stringify({ format: 'neurodesk-memory', version: 1, memories }, null, 2))
+    await writeFile(filePath, JSON.stringify({ format: 'linkit-memory', version: 1, memories }, null, 2))
     return true
   })
   handle('memory:import', one, async (p) => {
-    const { filePaths } = await dialog.showOpenDialog(s.window()!, { filters: [{ name: 'NeuroDesk memory', extensions: ['json'] }], properties: ['openFile'] })
+    const { filePaths } = await dialog.showOpenDialog(s.window()!, { filters: [{ name: 'Linkit memory', extensions: ['json'] }], properties: ['openFile'] })
     if (!filePaths[0]) return 0
     if (statSync(filePaths[0]).size > 20_000_000) throw new Error('That file is too large to import')
-    const schema = z.object({ format: z.literal('neurodesk-memory'), memories: z.array(memoryInput).max(10_000) })
+    const schema = z.object({ format: z.enum(['linkit-memory', 'neurodesk-memory']), memories: z.array(memoryInput).max(10_000) })
     const parsed = schema.safeParse(JSON.parse(await readFile(filePaths[0], 'utf8')))
-    if (!parsed.success) throw new Error('That is not a NeuroDesk memory export')
+    if (!parsed.success) throw new Error('That is not a Linkit memory export')
     s.memory.edit(p, (all) => {
       for (const m of parsed.data.memories) all.push(newMemory(p, m, 'import'))
     })
@@ -303,8 +341,14 @@ export function registerIpc(s: Services): void {
   handle('speech:transcribe', z.tuple([z.instanceof(Float32Array).refine((d) => d.length <= 9_700_000, 'is longer than ten minutes')]), (samples) => s.speech.transcribe(samples))
 
   // Processes
+  handle('preview:external', z.tuple([id, z.string().max(4000)]), async (p, url) => {
+    if (isLocalUrl(url)) return void shell.openExternal(url)
+    if (!url.startsWith(`preview://${p}/`)) throw new Error('Only pages from this project or this computer can be opened')
+    const problem = await shell.openPath(previewFile(root(p), url))
+    if (problem) throw new Error(problem)
+  })
   handle('processes:list', none, () => [...agents.processes(), ...terminals.list()])
-  handle('processes:stop', z.tuple([z.enum(['agent', 'terminal']), id]), (what, target) => (what === 'agent' ? agents.endSession(target) : terminals.kill(target)))
+  handle('processes:stop', z.tuple([z.enum(['agent', 'terminal', 'server']), id]), (what, target) => (what === 'agent' ? agents.endSession(target) : what === 'server' ? agents.servers.stop(target) : terminals.kill(target)))
 
   // Tasks and timeline
   handle('tasks:list', one, (p) => store.tasks(p))
@@ -361,13 +405,13 @@ export function registerIpc(s: Services): void {
     }
   })
   handle('privacy:export', none, async () => {
-    const { filePath } = await dialog.showSaveDialog(s.window()!, { defaultPath: 'neurodesk-export.json' })
+    const { filePath } = await dialog.showSaveDialog(s.window()!, { defaultPath: 'linkit-export.json' })
     if (!filePath) return false
     const data = store.projects().map((p) => ({
       project: p, memories: existsSync(p.path) ? s.memory.list(p.id, '', true) : store.databaseMemories(p.id), tasks: store.tasks(p.id),
       conversations: store.conversations(p.id).map((c) => ({ ...c, messages: store.messages(c.id, null, 1_000_000), events: store.conversationEvents(c.id, 1_000_000), changes: store.changes(c.id) }))
     }))
-    await writeFile(filePath, JSON.stringify({ format: 'neurodesk-export', version: 1, exportedAt: new Date().toISOString(), settings: store.settings(), data }, null, 2))
+    await writeFile(filePath, JSON.stringify({ format: 'linkit-export', version: 1, exportedAt: new Date().toISOString(), settings: store.settings(), data }, null, 2))
     return true
   })
 }

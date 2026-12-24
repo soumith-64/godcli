@@ -60,8 +60,8 @@ def token(x, y, letters, color, size=84):
 def logo(scale, drawn=True):
     c = ' class="draw"' if drawn else ''
     return (f'<g transform="scale({scale})" fill="none" stroke-linecap="round" stroke-width="2.3">'
-            f'<path{c} pathLength="1" d="M6.2 17.4V8.3c0-2.6 3-3.7 4.6-1.7l2.4 3 2.4 3.2c1.5 1.9 2.2 3.6 2.2 3.6" stroke="{VIOLET}"/><path d="M17.8 6.6v5.2" stroke="{SKY}"/>'
-            f'<circle cx="6.2" cy="18" r="2.9" fill="{VIOLET}"/><circle cx="17.8" cy="5.6" r="2.4" fill="{SKY}"/><circle cx="17.8" cy="17.6" r="2.4" fill="{INDIGO}"/></g>')
+            f'<path{c} pathLength="1" d="M6.4 6.4v7.8c0 2.4 1.4 3.8 3.8 3.8h7" stroke="{VIOLET}"/><path d="M11.6 12.4l5-5" stroke="{SKY}"/>'
+            f'<circle cx="6.4" cy="5.8" r="2.9" fill="{VIOLET}"/><circle cx="17.4" cy="6.6" r="2.4" fill="{SKY}"/><circle cx="17.8" cy="18" r="2.4" fill="{INDIGO}"/></g>')
 
 
 def save(name, w, h, css, body, title):
@@ -94,7 +94,7 @@ def hero():
            '@keyframes p3{0%,69%{transform:none;opacity:0}71%{transform:none;opacity:1}78%{transform:translate(-128px,-90px);opacity:1}80%,100%{transform:translate(-128px,-90px);opacity:0}}')
     body = f'<g opacity=".95">{glow(0, INDIGO, 60, 560, 620)}{glow(1, CLAUDE, 980, 40, 620, "l")}<g style="opacity:0" class="l b">{glow(2, CODEX, 980, 40, 620)}</g><g style="opacity:0" class="l c">{glow(3, GEMINI, 980, 40, 620)}</g></g>'
     body += group(logo(6), at=(44, 50))
-    body += text(68, 300, 'NeuroDesk AI', 86, INK, 650)
+    body += text(68, 300, 'Linkit AI', 86, INK, 650)
     body += text(72, 366, 'Your agents. Your memory.', 40, '#d6d4e6', 500) + text(72, 416, 'Your machine.', 40, '#d6d4e6', 500)
     links = 'M742 144 L870 250 M1052 144 L924 250 M1052 340 L924 300'
     body += f'<path d="{links}" stroke="#5a596b" stroke-width="2.5" stroke-dasharray="3 9" stroke-linecap="round" fill="none"/>'
@@ -109,7 +109,7 @@ def hero():
     for i, (color, w) in enumerate((('#d9623f', 104), ('#0f8f6e', 84), ('#2f6fe0', 96)), 1):
         body_y = 268 + i * 34
         book += f'<path class="n{i}" pathLength="1" d="M858 {body_y}h{w}" stroke="{color}" stroke-width="9" stroke-linecap="round"/>'
-    save('hero.svg', 1200, 500, css, body + book, 'NeuroDesk AI. Your agents. Your memory. Your machine.')
+    save('hero.svg', 1200, 500, css, body + book, 'Linkit AI. Your agents. Your memory. Your machine.')
 
 
 def how():
@@ -138,7 +138,7 @@ def computer():
            '.i{animation:in 7s infinite both cubic-bezier(.5,0,.4,1)}@keyframes in{0%,50%{transform:none;opacity:0}54%{transform:none;opacity:1}84%{transform:translateX(-196px);opacity:1}88%,100%{transform:translateX(-196px);opacity:0}}')
     body = glow(0, VIOLET, 330, 120, 640)
     body += rect(50, 50, 640, 366, 26, '#121219', '#6a6880') + f'<path d="M20 416h700l-26 34a14 14 0 0 1-12 6H58a14 14 0 0 1-12-6z" fill="#2b2a36" stroke="#6a6880" stroke-width="2"/>'
-    body += group(logo(1.9, False), at=(76, 74)) + text(132, 108, 'NeuroDesk AI, on your computer', 30, INK, 650)
+    body += group(logo(1.9, False), at=(76, 74)) + text(132, 108, 'Linkit AI, on your computer', 30, INK, 650)
     for i, (label, color) in enumerate((('Your files', SKY), ('Your chats', CLAUDE), ('Your memories', VIOLET), ('Your history', CODEX), ('Your settings', GEMINI), ('Keys, encrypted', OK))):
         x, y = 80 + (i % 2) * 292, 144 + (i // 2) * 84
         body += rect(x, y, 282, 68, 14) + f'<circle cx="{x + 26}" cy="{y + 34}" r="7" fill="{color}"/>' + text(x + 46, y + 43, label, 25, INK, 550)
@@ -166,7 +166,7 @@ def memory():
     body += f'<path d="M54 240h258a18 18 0 0 1 18 18v92a18 18 0 0 1-18 18H54a18 18 0 0 1-18-18v-92a18 18 0 0 1 18-18z" fill="#7c3623"/>' + lines(183, 294, ['“Always write amounts', 'by the handful.”'], 24.5, '#fff', 550, 'middle')
     # The folder in the project.
     body += '<path d="M456 104h120l26 30h174a16 16 0 0 1 16 16v236a16 16 0 0 1-16 16H456a16 16 0 0 1-16-16V120a16 16 0 0 1 16-16z" fill="#1c1a29" stroke="#8b7cf6" stroke-width="2.5"/>'
-    body += text(464, 180, '.neurodesk', 32, INK, 600, name='jetbrains-mono')
+    body += text(464, 180, '.linkit', 32, INK, 600, name='jetbrains-mono')
     for i, (file, what) in enumerate((('MEMORY.md', 'what to know'), ('history/', 'past chats'), ('ARCHIVE.md', 'old notes'))):
         y = 226 + i * 58
         body += text(464, y + 8, file, 24, '#c9c1ff', 500, name='jetbrains-mono') + text(770, y + 8, what, 24, SOFT, 500, 'end')
@@ -176,7 +176,7 @@ def memory():
         body += f'<g class="{cls}">' + token(956, y, letters, color, 96) + text(1070, y + 44, label, 28, INK, 650) + text(1070, y + 78, 'knows it', 25, color, 600) + '</g>'
     for x, title, rows in ((183, 'You say it once', ['Passwords and keys are', 'taken out first']), (616, 'It is saved as text', ['in your own project,', 'not in a cloud']), (1024, 'Every agent is told', ['only the notes that fit', 'the question'])):
         body += text(x, 472, title, 33, INK, 650, 'middle') + lines(x, 512, rows, 25, SOFT, 500, 'middle')
-    save('shared-memory.svg', 1200, 590, css, body, 'You tell one agent something once. It is saved as text in the .neurodesk folder of your project. Every other agent is told.')
+    save('shared-memory.svg', 1200, 590, css, body, 'You tell one agent something once. It is saved as text in the .linkit folder of your project. Every other agent is told.')
 
 
 def architecture():
@@ -191,7 +191,7 @@ def architecture():
         x, y = 88 + (i % 3) * 346, 306 + (i // 3) * 82
         cls = f'z z{i}' if i else 'z'
         body += rect(x, y, 332, 72, 13, CARD, LINE, f'class="{cls}"') + text(x + 18, y + 31, title, 25, INK, 650) + text(x + 18, y + 59, sub, 22, SOFT, 500)
-    columns = (('Agent programs', ['Claude Code', 'Codex, Copilot', 'Gemini CLI'], CLAUDE), ('With your key', ['Gemini, Claude', 'OpenAI, Grok', 'or local Ollama'], CODEX), ('Your project', ['your files', '.neurodesk', 'your own Git'], SKY), ('App folder', ['chats, tasks', 'settings', 'undo copies'], VIOLET))
+    columns = (('Agent programs', ['Claude Code', 'Codex, Copilot', 'Gemini CLI'], CLAUDE), ('With your key', ['Gemini, Claude', 'OpenAI, Grok', 'or local Ollama'], CODEX), ('Your project', ['your files', '.linkit', 'your own Git'], SKY), ('App folder', ['chats, tasks', 'settings', 'undo copies'], VIOLET))
     for i, (title, rows, color) in enumerate(columns):
         x = 60 + i * 275
         body += f'<path d="M{x + 127} 488V558" stroke="#5a596b" stroke-width="3" stroke-dasharray="3 10" stroke-linecap="round"/>'
@@ -208,7 +208,7 @@ def security():
            '.o{transform-box:fill-box;transform-origin:center;animation:o 10s infinite both}@keyframes o{0%,18%{opacity:.35;transform:scale(.94)}22%{opacity:1;transform:scale(1.08)}26%,94%{opacity:1;transform:none}100%{opacity:.35;transform:scale(.94)}}'
            '.s{animation:s 2s infinite both}@keyframes s{0%,100%{stroke-opacity:1}50%{stroke-opacity:.45}}')
     body = glow(0, INDIGO, 640, 0, 700) + glow(1, CODEX, 1150, 640, 420)
-    body += text(60, 78, 'An agent wants to', 32, INK, 650) + text(684, 78, 'NeuroDesk checks', 32, INK, 650, 'middle') + text(1016, 78, 'What happens', 32, INK, 650, 'middle')
+    body += text(60, 78, 'An agent wants to', 32, INK, 650) + text(684, 78, 'Linkit checks', 32, INK, 650, 'middle') + text(1016, 78, 'What happens', 32, INK, 650, 'middle')
     body += '<path class="s" d="M684 112l104 40v170c0 98-52 158-104 190-52-32-104-92-104-190V152z" fill="#1c1a29" stroke="#8b7cf6" stroke-width="4"/>'
     body += lines(684, 250, ['Is it inside', 'the project?', 'Is it risky?', 'Your rules?'], 25, '#dcdaf0', 550, 'middle', 1.5)
     for i, (label, verdict, color) in enumerate(rows):

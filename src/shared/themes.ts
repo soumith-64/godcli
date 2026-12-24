@@ -8,7 +8,7 @@ export interface Palette {
 }
 
 export const PALETTES: Record<ThemeId, Palette & { name: string }> = {
-  neurodesk: { name: 'NeuroDesk', primary: '#8B7CF6', accent: '#7DB2FF', secondary: '#5B6BF0', background: '#0C0C11' },
+  neurodesk: { name: 'Linkit', primary: '#8B7CF6', accent: '#7DB2FF', secondary: '#5B6BF0', background: '#0C0C11' },
   claude: { name: 'Claude', primary: '#D97757', accent: '#FF845E', secondary: '#B94B38', background: '#110E0D' },
   codex: { name: 'Codex', primary: '#10A37F', accent: '#34D399', secondary: '#0D9488', background: '#090F0E' },
   gemini: { name: 'Gemini', primary: '#4285F4', accent: '#60A5FA', secondary: '#8B5CF6', background: '#090D18' },

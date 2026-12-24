@@ -87,7 +87,7 @@ export default function Editor({ path }: { path: string }) {
     if (!model) return
     const whole = !sel || sel.isEmpty()
     const ref = whole ? `@${path}` : `@${path} lines ${sel.startLineNumber} to ${sel.endLineNumber}:\n\`\`\`${model.getLanguageId()}\n${model.getValueInRange(sel)}\n\`\`\``
-    void useApp.getState().newConversation(undefined, make(ref))
+    void useApp.getState().continueChat({ text: make(ref) })
   }
   const useDisk = async (): Promise<void> => {
     useDocs.getState().close(path)

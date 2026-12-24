@@ -17,11 +17,13 @@ const end = at.end
 const CAPTIONS = [
   ['welcome', 'A short setup finds the AI helpers already on your computer.'],
   ['keys', 'Or paste one key and start, with nothing else to install.'],
+  ['local', 'Or download a free model that fits your computer.'],
   ['teach', 'Tell one AI how you like things.'],
-  ['note', 'NeuroDesk remembers it, word for word.'],
+  ['note', 'Linkit remembers it, word for word.'],
   ['file', 'It is plain text in your own project.'],
   ['second', 'A different AI already knows.'],
   ['third', 'And so does the next one.'],
+  ['flow', 'See who learned each note, and who used it.'],
   ['ask', 'Ask for what you want in plain words.'],
   ['work', 'Watch each step as it happens.'],
   ['approve', 'Nothing is written until you say yes.'],
@@ -29,6 +31,9 @@ const CAPTIONS = [
   ['handover', 'Hand the job to a different AI, with notes included.'],
   ['undo', 'Changed your mind? Undo a single file.'],
   ['compare', 'Ask three AIs at once and keep the answer you like.'],
+  ['orchestra', 'Or let a whole team work on one task.'],
+  ['rules', 'Use ready-made rules, or write your own.'],
+  ['team', 'One plans, one builds and one checks.'],
   ['memory', 'Everything is remembered, on your own computer.']
 ]
 
@@ -59,14 +64,17 @@ const tour = run('ffmpeg', ['-v', 'error', '-y', ...source, ...CAPTIONS.flatMap(
 
 // Looping clips for the README: [name, from, to, crop, width]
 const CLIPS = [
-  ['keys', at.keys + 1.1, at.teach, '994:700:444:44', 1000],
+  ['keys', at.keys + 1.1, at.local, '994:700:444:44', 1000],
+  ['local', at.local + 1.1, at.local + 3.3, '765:690:338:109', 900],
   ['remember', boxes.remembered.at - 1.6, at.second - 0.2, '1263:856:177:44', 1100],
-  ['knows', at.second + 2.6, at.ask - 0.2, '1263:856:177:44', 1100],
+  ['knows', at.second + 2.6, at.flow - 0.2, '1263:856:177:44', 1100],
+  ['flow', at.flow + 1.6, at.ask - 0.1, '963:500:177:44', 1000],
   ['ask', at.ask + 2, at.review, '1263:856:177:44', 1100],
   ['review', at.review, at.handover, '1263:500:177:44', 1000],
   ['handover', at.handover, at.undo, '1440:900:0:0', 1200],
   ['undo', at.undo, at.compare, '963:470:177:430', 1000],
-  ['compare', at.compare + 2, at.memory, '1263:856:177:44', 1200],
+  ['compare', at.compare + 3.4, at.orchestra, '1263:856:177:44', 1200],
+  ['orchestra', at.orchestra + 2.4, at.memory, '1263:856:177:44', 1200],
   ['memory', at.memory + 1.1, end, '1263:700:177:44', 1000]
 ]
 const clips = CLIPS.map(([name, from, to, crop, width]) => run('ffmpeg', ['-v', 'error', '-y', ...source, '-ss', (from - start).toFixed(2), '-t', (to - from).toFixed(2),

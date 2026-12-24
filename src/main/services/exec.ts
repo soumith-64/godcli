@@ -1,7 +1,8 @@
-import { execFile, spawn } from 'node:child_process'
+import { execFile, spawn, type ChildProcessByStdio } from 'node:child_process'
 import { accessSync, constants, existsSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { delimiter, join } from 'node:path'
+import type { Readable } from 'node:stream'
 
 export interface ExecResult {
   code: number
@@ -30,11 +31,26 @@ export function run(file: string, args: string[], options: { cwd?: string; env?:
 }
 
 let cached: NodeJS.ProcessEnv | null = null
+/** Runs a command line in a shell. `stop` also ends everything the command started. */
+export function spawnShell(cwd: string, command: string): { child: ChildProcessByStdio<null, Readable, Readable>; stop(): void } {
+  const child = spawn(command, { cwd, env: shellEnv(), shell: true, detached: !isWindows, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] })
+  return {
+    child,
+    stop() {
+      if (!child.pid || child.exitCode !== null) return
+      if (isWindows) spawn('taskkill', ['/pid', String(child.pid), '/t', '/f'], { windowsHide: true })
+      else try { process.kill(-child.pid, 'SIGKILL') } catch { child.kill('SIGKILL') }
+    }
+  }
+}
+
 export const shellEnv = (): NodeJS.ProcessEnv => cached ?? process.env
 
 const EXTRA_DIRS = isWindows
   ? [join(homedir(), 'AppData', 'Roaming', 'npm'), join(homedir(), '.local', 'bin')]
-  : ['/opt/homebrew/bin', '/usr/local/bin', join(homedir(), '.local', 'bin'), join(homedir(), '.npm-global', 'bin'), join(homedir(), '.bun', 'bin'), join(homedir(), '.volta', 'bin')]
+  : ['/opt/homebrew/bin', '/usr/local/bin', join(homedir(), '.local', 'bin'), join(homedir(), '.npm-global', 'bin'), join(homedir(), '.bun', 'bin'), join(homedir(), '.volta', 'bin'),
+    // The ChatGPT app for Mac brings the whole Codex program with it. It comes last, so an installed Codex is used first.
+    ...(process.platform === 'darwin' ? ['/Applications/ChatGPT.app/Contents/Resources/codex-cli/bin'] : [])]
 
 /**
  * Apps started from Finder or the Dock get a minimal PATH, so agents installed with Homebrew, npm or nvm
@@ -43,7 +59,7 @@ const EXTRA_DIRS = isWindows
 export async function loadShellEnv(): Promise<void> {
   let path = process.env.PATH ?? ''
   if (!isWindows && process.env.SHELL) {
-    const marker = '__NEURODESK_PATH__'
+    const marker = '__LINKIT_PATH__'
     const found = await new Promise<string>((done) => {
       const child = spawn(process.env.SHELL!, ['-ilc', `printf '${marker}%s${marker}' "$PATH"`], { stdio: ['ignore', 'pipe', 'ignore'] })
       let out = ''
@@ -57,7 +73,9 @@ export async function loadShellEnv(): Promise<void> {
     })
     if (found) path = found
   }
-  const dirs = [...new Set([...path.split(delimiter), ...EXTRA_DIRS].filter(Boolean))]
+  // Windows gives a program the PATH from when it was started. An installer may have added to it since.
+  const added = isWindows ? (await run('reg', ['query', 'HKCU\\Environment', '/v', 'Path'], { env: process.env, timeout: 4000 })).stdout.match(/REG_(?:EXPAND_)?SZ\s+(.+)/)?.[1]?.trim().replace(/%(\w+)%/g, (all, name: string) => process.env[name] ?? all) : ''
+  const dirs = [...new Set([...path.split(delimiter), ...(added ?? '').split(delimiter), ...EXTRA_DIRS].filter(Boolean))]
   cached = { ...process.env, PATH: dirs.join(delimiter) }
 }
 

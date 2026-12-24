@@ -11,7 +11,7 @@ import { directServer } from '../fixtures/direct-server.ts'
 import { anthropicServer, FIXTURE_EXTENSION, openaiServer } from '../fixtures/model-servers.ts'
 
 const shots = process.env.E2E_SHOTS
-const dir = mkdtempSync(join(tmpdir(), 'neurodesk-e2e-'))
+const dir = mkdtempSync(join(tmpdir(), 'linkit-e2e-'))
 const project = join(dir, 'orbit-api')
 const home = join(dir, 'home')
 mkdirSync(join(project, 'src/routes'), { recursive: true })
@@ -36,18 +36,28 @@ const claude = await anthropicServer([
   { text: 'I added a health route in `src/routes/health.ts`. It returns:\n\n```json\n{ "ok": true }\n```\n\nThe server does not call it yet:\n\n1. Import `health` in `src/server.ts`.\n2. Return it for `/health`.' },
   { tool: 'Write', input: { file_path: 'docs/usage.md', content: '# Usage\n\nCall `/satellites`.\n' } },
   { text: 'I wrote a short usage guide in `docs/usage.md`.' },
-  { text: 'Here is a plan:\n\n- [ ] Validate the query string\n- [ ] Return 400 for bad input\n- [ ] Test both cases' }
+  { text: 'Here is a plan:\n\n- [ ] Validate the query string\n- [ ] Return 400 for bad input\n- [ ] Test both cases' },
+  { tool: 'Write', input: { file_path: join(project, 'docs/passes.md'), content: '# Pass times\n\nThe next pass is at 21:40.\n' } },
+  { tool: 'Bash', input: { command: 'for i in 1 2 3 4 5 6 7 8; do echo "link $i works"; sleep 0.5; done', description: 'Check the links' } },
+  { text: 'The guide is in `docs/passes.md`, and its links work.' }
 ])
 const patch = "*** Begin Patch\n*** Update File: src/server.ts\n@@\n import { satellites } from './routes/satellites'\n+import { health } from './routes/health'\n@@\n createServer((req, res) => {\n+  if (req.url === '/health') return health(res)\n   if (req.url === '/satellites') return satellites(req, res)\n*** End Patch"
-const codex = await openaiServer([{ tool: 'apply_patch', input: { patch } }, { text: 'The server now answers `/health`.' }, { text: 'The README could list the `/satellites` route and what it returns.' }])
+const codex = await openaiServer([{ tool: 'apply_patch', input: { patch } }, { text: 'The server now answers `/health`.' }, { text: 'The README could list the `/satellites` route and what it returns.' }, { text: 'OK. The guide says what was asked and matches the code.' }])
 writeFileSync(join(home, '.codex/config.toml'), `model = "gpt-6.3-astra"\nmodel_provider = "local"\n[model_providers.local]\nname = "local"\nbase_url = "${codex.url}/v1"\nwire_api = "responses"\n`)
 
 const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(CLAUDE|ANTHROPIC|OPENAI|XAI|OLLAMA|COPILOT|CODEX|GEMINI|GOOGLE|ELECTRON)/.test(k)))
-Object.assign(env, { HOME: home, SHELL: '/bin/bash', NEURODESK_DATA_DIR: join(dir, 'data'), CODEX_HOME: join(home, '.codex'), ANTHROPIC_BASE_URL: claude.url, ANTHROPIC_API_KEY: 'test-key-for-local-server', NO_PROXY: '127.0.0.1', DISABLE_AUTOUPDATER: '1', CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1', TZ: 'Asia/Kolkata' })
+Object.assign(env, { HOME: home, SHELL: '/bin/bash', LINKIT_DATA_DIR: join(dir, 'data'), CODEX_HOME: join(home, '.codex'), ANTHROPIC_BASE_URL: claude.url, ANTHROPIC_API_KEY: 'test-key-for-local-server', NO_PROXY: '127.0.0.1', DISABLE_AUTOUPDATER: '1', CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1', TZ: 'Asia/Kolkata' })
 
 // A free Google key: its quickest model is silent, as Google's were when this was reported.
-const google = await directServer([{ silent: true }, { text: 'Hello! What shall we build?' }], ['gemini-3.8-flash', 'gemini-3.5-flash-lite'])
+const google = await directServer([{ silent: true }, { text: 'Hello! What shall we build?' }, { text: 'Any time.' },
+  { tool: 'write_file', input: { path: 'site/index.html', content: '<!doctype html>\n<html lang="en">\n  <head>\n    <title>Orbit</title>\n  </head>\n  <body>\n    <h1>Satellites above you</h1>\n    <p>Aryabhata and Rohini.</p>\n  </body>\n</html>\n' } },
+  { tool: 'run_command', input: { command: 'for i in 1 2 3; do echo "check $i passed"; sleep 0.4; done' } }, { text: 'The page is ready.' },
+  { tool: 'write_file', input: { path: 'serve.mjs', content: "import { createServer } from 'node:http'\nconst page = '<title>Pass times</title><h1>Next pass at 21:40</h1><script>missingFunction()</script>'\ncreateServer((_, res) => res.setHeader('Content-Type', 'text/html').setHeader('X-Frame-Options', 'DENY').end(page)).listen(0, '127.0.0.1', function () { console.log(`Ready on http://127.0.0.1:${this.address().port}/`) })\n" } },
+  { tool: 'run_command', input: { command: 'node serve.mjs', background: true } }, { text: 'The server is running.' },
+  { text: '1. Builder: Write a guide to the pass times. Put it in docs/passes.md and check its links.' }
+], ['gemini-3.8-flash', 'gemini-3.5-flash-lite'])
 env.GOOGLE_GEMINI_BASE_URL = google.url
+env.OLLAMA_HOST = google.url
 
 // With a real speech model at hand, the microphone is replaced by a recording and the whole path is tested.
 const speech = process.env.E2E_SPEECH
@@ -60,6 +70,8 @@ async function launch() {
   const app = await electron.launch({ ...(packaged && { executablePath: resolve(packaged) }), args: [packaged ? `--user-data-dir=${join(dir, 'data')}` : resolve('.'), ...microphone, ...(process.getuid?.() === 0 ? ['--no-sandbox'] : [])], env })
   await app.evaluate(({ dialog }, path) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [path] }) }, project)
   const page = await app.firstWindow()
+  // The same size everywhere, also on a small virtual screen, because the live view needs room.
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(1440, 900))
   page.setDefaultTimeout(20_000)
   page.on('pageerror', (e) => errors.push(e.stack ?? e.message))
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()) })
@@ -80,7 +92,7 @@ const button = (name, exact = false) => page.getByRole('button', { name, exact }
 
 try {
   step('first launch and onboarding')
-  await page.getByText('Welcome to NeuroDesk AI').waitFor()
+  await page.getByText('Welcome to Linkit AI').waitFor()
   await shot('01-welcome')
   for (let i = 0; i < 5; i++) {
     await button('Continue').click()
@@ -101,11 +113,11 @@ try {
   await page.locator('.monaco-editor .view-lines').waitFor()
   await page.locator('.monaco-editor .view-lines').click()
   await page.keyboard.press('Control+End')
-  await page.keyboard.type('Edited in NeuroDesk.')
+  await page.keyboard.type('Edited in Linkit.')
   await page.getByRole('tab', { name: /README.md ?, unsaved/ }).waitFor()
   await page.keyboard.press('Control+s')
   await page.getByRole('tab', { name: 'README.md', exact: true }).waitFor()
-  assert.match(readFileSync(join(project, 'README.md'), 'utf8'), /Edited in NeuroDesk\.$/)
+  assert.match(readFileSync(join(project, 'README.md'), 'utf8'), /Edited in Linkit\.$/)
 
   step('notice a change made outside the app')
   writeFileSync(join(project, 'README.md'), '# Changed elsewhere\n')
@@ -255,14 +267,14 @@ try {
   await page.getByLabel('API key', { exact: true }).fill('free-key-for-local-server')
   await button('Save key').click()
   await page.getByText('Gemini is connected, with 2 models.').waitFor()
-  await page.evaluate(() => window.neurodesk.invoke('settings:set', { defaultAgent: 'gemini-api', freeLimit: { on: true, flash: 2, lite: 1 } }))
+  await page.evaluate(() => window.linkit.invoke('settings:set', { defaultAgent: 'gemini-api', limitFallback: null, freeLimit: { on: true, flash: 2, lite: 1 } }))
   await page.reload()
   await button('New conversation').first().click()
   await page.getByRole('textbox', { name: 'Message' }).fill('hi')
   await button('Send').click()
   await page.getByRole('main').getByText('Waiting for gemini-3.5-flash-lite').waitFor()
   await page.getByText('What shall we build?').waitFor()
-  await page.getByText('Counted by NeuroDesk. Use of').waitFor()
+  await page.getByText('Counted by Linkit. Use of').waitFor()
   await shot('19-gemini')
   for (const text of ['thanks', 'ok']) {
     await page.getByRole('textbox', { name: 'Message' }).fill(text)
@@ -276,8 +288,8 @@ try {
   await button('I have added balance').click()
   await page.getByText('The free limit is off').waitFor()
   step('shared memory is in the project folder, and snow falls around the message box')
-  assert.match(readFileSync(join(project, '.neurodesk/MEMORY.md'), 'utf8'), /### Add a health check route/)
-  assert.ok(readdirSync(join(project, '.neurodesk/history')).some((f) => readFileSync(join(project, '.neurodesk/history', f), 'utf8').includes('The server now answers')))
+  assert.match(readFileSync(join(project, '.linkit/MEMORY.md'), 'utf8'), /### Add a health check route/)
+  assert.ok(readdirSync(join(project, '.linkit/history')).some((f) => readFileSync(join(project, '.linkit/history', f), 'utf8').includes('The server now answers')))
   await button('New conversation').first().click()
   await page.locator('[data-flurry=snow]').waitFor()
   await page.waitForTimeout(shots ? 12_000 : 500)
@@ -291,10 +303,154 @@ try {
   await page.locator('[data-flurry]').waitFor({ state: 'detached' })
   await button('Let it snow').click()
   await go('Shared memory')
-  await button('Open .neurodesk/MEMORY.md').click()
+  await button('Open .linkit/MEMORY.md').click()
   await page.getByRole('tab', { name: 'MEMORY.md' }).waitFor()
   await page.waitForTimeout(800)
   await shot('23-memory-file')
+
+  step('watch files and commands beside the conversation as the agent works')
+  await button('New conversation').first().click()
+  await page.getByRole('textbox', { name: 'Message' }).fill('Create a page with a heading')
+  await page.getByRole('textbox', { name: 'Message' }).press('Enter')
+  const live = page.getByRole('region', { name: 'Right side' })
+  await live.getByText('Proposed. Not saved until you approve').waitFor()
+  await live.getByRole('region', { name: 'Text of index.html' }).getByText('Satellites above you').waitFor()
+  assert.equal(existsSync(join(project, 'site/index.html')), false)
+  await page.waitForTimeout(400)
+  await accessible('Live files')
+  await shot('24-live-file')
+  await button('Approve once').click()
+  await live.getByText('Not run until you approve').waitFor()
+  await button('Approve once').click()
+  await live.getByText('check 1 passed').waitFor()
+  await shot('25-live-command')
+  await page.getByText('The page is ready.').waitFor()
+  const frame = live.frameLocator('iframe')
+  await frame.getByRole('heading', { name: 'Satellites above you' }).waitFor()
+  await shot('27-preview-page')
+  await live.getByRole('button', { name: 'Phone, 390 wide' }).click()
+  assert.equal((await live.locator('iframe').boundingBox()).width, 390)
+  writeFileSync(join(project, 'site/index.html'), '<title>Orbit</title><h1>Changed on disk</h1>')
+  await frame.getByRole('heading', { name: 'Changed on disk' }).waitFor()
+  await live.getByRole('button', { name: 'Full width' }).click()
+  await button('Close the right side').click()
+  await button('Show files and commands').click()
+  await live.getByText('Finished').waitFor()
+  await live.getByRole('button', { name: 'index.html' }).click()
+  await live.getByText('Saved', { exact: true }).waitFor()
+  await page.waitForTimeout(400)
+  await shot('26-live-done')
+  await button('Close the right side').click()
+  await button('Show files and commands').click()
+  await live.getByText('Finished').waitFor()
+  await button('Close the right side').click()
+
+  step('leave a web server running, show it, and hand an error on the page to the agent')
+  await page.getByRole('textbox', { name: 'Message' }).fill('Serve the pass times')
+  await page.getByRole('textbox', { name: 'Message' }).press('Enter')
+  await button('Approve once').click()
+  await button('Allow all commands here').click()
+  await frame.getByRole('heading', { name: 'Next pass at 21:40' }).waitFor()
+  await live.getByText('missingFunction is not defined').waitFor()
+  await page.getByText('The server is running.').waitFor()
+  await accessible('Web preview')
+  await shot('28-preview-server')
+  await live.getByRole('button', { name: 'Ask the agent to fix it' }).click()
+  await page.waitForFunction(() => document.querySelector('textarea[aria-label=Message]')?.value.includes('missingFunction is not defined'))
+  await page.getByRole('textbox', { name: 'Message' }).fill('')
+  await button('Close the right side').click()
+  // The scripted page is wrong on purpose.
+  errors.splice(0, errors.length, ...errors.filter((e) => !e.includes('missingFunction')))
+
+  step('coming back to the chat changes neither the tabs nor the agent at the top')
+  const row = () => page.getByRole('tablist', { name: 'Open tabs' }).getByRole('tab').allInnerTexts()
+  const top = () => page.getByRole('banner').innerText()
+  const before = [await row(), (await top()).includes('Gemini')]
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Shared memory', exact: true }).click()
+  assert.deepEqual([await row(), (await top()).includes('Gemini')], before)
+  await page.getByRole('tab', { name: 'Create a page' }).click()
+  assert.deepEqual([await row(), (await top()).includes('Gemini')], before)
+
+  step('let a team of three agents work on one task, and watch it in its own window')
+  await go('Orchestra')
+  await button('Teams', true).click()
+  await button('Edit Build and check').click()
+  for (const [at, name] of [[1, 'Gemini'], [2, 'Claude Code'], [3, 'Codex']]) {
+    await page.getByRole('combobox', { name: `Agent of member ${at}` }).click()
+    await page.getByRole('option', { name, exact: true }).click()
+  }
+  await accessible('Team form')
+  await shot('31-team')
+  await button('Save team').click()
+  await page.getByText('ready-made, changed by you').waitFor()
+  await button('Rules', true).click()
+  await page.getByLabel('Rule files').setInputFiles({ name: 'house.md', mimeType: 'text/markdown', buffer: Buffer.from('# House style\n\n- Write short sentences.') })
+  await button('House style', true).click()
+  await page.getByText('Write short sentences.').waitFor()
+  await shot('32-rules')
+  await button('Play', true).click()
+  await page.getByRole('combobox', { name: 'Permissions' }).click()
+  await page.getByRole('option', { name: 'Allow commands' }).click()
+  await page.getByLabel('Task for the team').fill('Write a short guide to the pass times')
+  await accessible('Orchestra')
+  await shot('33-orchestra')
+  const opened = app.waitForEvent('window')
+  await button('Start the team').click()
+  await button('Watch in its own window').click()
+  const watch = await opened
+  watch.on('pageerror', (e) => errors.push(e.stack ?? e.message))
+  watch.setDefaultTimeout(20_000)
+  await watch.getByRole('status').getByText('Running', { exact: true }).or(watch.getByText('Running', { exact: true })).first().waitFor()
+  if (shots) await watch.screenshot({ path: join(shots, '34-activity.png') })
+  await watch.getByRole('heading', { name: 'Claude Code' }).waitFor()
+  await page.getByRole('list', { name: 'Team members' }).getByText('Builder').waitFor()
+  await shot('35-orchestra-working')
+  await watch.getByRole('button', { name: 'docs/passes.md' }).first().click()
+  await page.getByRole('tab', { name: 'passes.md' }).waitFor()
+  await go('Orchestra')
+  await page.getByText('Build and check. Finished').waitFor({ timeout: 40_000 })
+  await page.getByText('matches the code').waitFor()
+  await accessible('Orchestra finished')
+  await shot('36-orchestra-done')
+  await watch.close()
+  await button('Open conversation').click()
+  await page.getByText(/for every agent$/).last().waitFor()
+  await shot('37-notes')
+
+  step('see the free ways in, and the local models that suit this computer')
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Agents', exact: true }).click()
+  // One button installs an agent and then opens its sign-in. The window is told of a fresh installation, because nothing is really installed here.
+  const account = page.getByRole('region', { name: 'Sign in with your account' }).getByRole('article', { name: 'Claude Code' })
+  await account.waitFor()
+  await accessible('Agents')
+  await shot('38-accounts')
+  const real = await page.evaluate(() => window.linkit.invoke('agents:list'))
+  const tell = (change) => app.evaluate(({ BrowserWindow }, list) => BrowserWindow.getAllWindows()[0].webContents.send('agents:updated', list), real.map((a) => (a.id === 'claude' ? { ...a, ...change } : a)))
+  const fresh = { connected: false, installHelp: { command: `echo done > ${join(dir, 'installed.txt')}`, url: '' } }
+  await tell({ ...fresh, installed: false, auth: 'unknown' })
+  await account.getByRole('button', { name: 'Install and sign in' }).click()
+  await page.getByText('bash 2').waitFor()
+  for (let i = 0; i < 50 && !existsSync(join(dir, 'installed.txt')); i++) await page.waitForTimeout(100)
+  await tell({ ...fresh, installed: true, auth: 'signed-out' })
+  await page.getByText('bash 3').waitFor()
+  await account.getByRole('button', { name: 'Sign in', exact: true }).waitFor()
+  await shot('39-signing-in')
+  assert.equal(readFileSync(join(dir, 'installed.txt'), 'utf8').trim(), 'done')
+  await tell({})
+  await page.getByRole('region', { name: 'Free to use' }).getByText('OpenRouter allows 50 requests a day').waitFor()
+  await page.waitForTimeout(400)
+  await shot('29-free')
+  await button('Download models').click()
+  await page.getByRole('dialog').getByText('Qwen 3, 4B').waitFor()
+  await page.getByRole('region', { name: 'Anthropic' }).getByText('Claude cannot be downloaded').waitFor()
+  await button(/^Show \d+ that (is|are) too large/).click()
+  await page.getByRole('dialog').getByText('GPT-OSS 120B').waitFor()
+  await button('Hide models that are too large').click()
+  await page.waitForTimeout(300)
+  await accessible('Local models')
+  await shot('30-local-models')
+  await page.getByRole('dialog').getByRole('listitem').filter({ hasText: 'Qwen 3, 4B' }).getByRole('button', { name: 'Download' }).click()
+  await page.keyboard.press('Escape')
 
   step('memory, tasks, history, agents and settings')
   for (const [name, text] of [['Shared memory', 'Add a health check route'], ['Tasks', 'To do'], ['History', 'Switched from Claude Code to Codex'], ['Agents', 'Claude Code'], ['Settings', 'Follow agent']]) {
@@ -316,11 +472,11 @@ try {
   await page.getByText('Add a health check route that returns ok.').first().waitFor()
 
   step('the window has no Node access and refuses unknown calls')
-  const probe = await page.evaluate(async () => ({ node: typeof globalThis.require + typeof globalThis.process, unknown: await window.neurodesk.invoke('fs:readAnything').then(() => 'allowed', () => 'refused'), escape: await window.neurodesk.invoke('projects:list').then((p) => window.neurodesk.invoke('files:read', p[0].id, '../../etc/passwd')).then(() => 'allowed', () => 'refused') }))
+  const probe = await page.evaluate(async () => ({ node: typeof globalThis.require + typeof globalThis.process, unknown: await window.linkit.invoke('fs:readAnything').then(() => 'allowed', () => 'refused'), escape: await window.linkit.invoke('projects:list').then((p) => window.linkit.invoke('files:read', p[0].id, '../../etc/passwd')).then(() => 'allowed', () => 'refused') }))
   assert.deepEqual(probe, { node: 'undefinedundefined', unknown: 'refused', escape: 'refused' })
 
   if (shots) {
-    await page.evaluate(() => window.neurodesk.invoke('settings:set', { colorMode: 'light', season: 'monsoon' }))
+    await page.evaluate(() => window.linkit.invoke('settings:set', { colorMode: 'light', season: 'monsoon' }))
     await page.reload()
     await page.getByText('The server now answers').waitFor()
     await page.waitForTimeout(900)

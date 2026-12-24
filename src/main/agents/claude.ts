@@ -14,7 +14,7 @@ const planStatus = (status: string): PlanStep['status'] => (status === 'complete
 type Input = Record<string, unknown>
 const str = (value: unknown): string => (typeof value === 'string' ? value : '')
 
-/** Describes a Claude Code tool call in NeuroDesk's own terms. */
+/** Describes a Claude Code tool call in Linkit's own terms. */
 export function describeTool(name: string, input: Input): { kind: ActivityKind; title: string; detail: ActivityDetail; action: ProposedAction } {
   const file = str(input.file_path) || str(input.notebook_path) || str(input.path)
   const files = file ? [file] : []
@@ -22,7 +22,7 @@ export function describeTool(name: string, input: Input): { kind: ActivityKind; 
     const command = str(input.command)
     return { kind: 'command', title: str(input.description) || command, detail: { command }, action: { kind: 'command', command } }
   }
-  if (WRITE_TOOLS.includes(name)) return { kind: 'edit', title: name === 'Write' ? 'Write file' : 'Edit file', detail: { files }, action: { kind: 'edit', paths: files } }
+  if (WRITE_TOOLS.includes(name)) return { kind: 'edit', title: name === 'Write' ? 'Write file' : 'Edit file', detail: { files, change: name === 'Write' ? { text: str(input.content), whole: true } : { text: editPreview(input), whole: false } }, action: { kind: 'edit', paths: files } }
   if (name === 'Read') return { kind: 'read', title: 'Read file', detail: { files }, action: { kind: 'read', paths: files } }
   if (name === 'Glob' || name === 'Grep' || name === 'LS') {
     return { kind: 'search', title: `Search for ${str(input.pattern) || file}`, detail: { files, text: str(input.pattern) }, action: { kind: 'read', paths: files } }
@@ -125,7 +125,7 @@ class ClaudeSession implements AgentSession {
     if (decision === 'once') return { behavior: 'allow' }
     if (decision === 'session') {
       if (action.kind === 'command') this.sessionTools.add(key)
-      // Only session-scoped rules: NeuroDesk never writes to the person's Claude Code settings.
+      // Only session-scoped rules: Linkit never writes to the person's Claude Code settings.
       const updates = action.kind === 'command' ? [] : (suggestions ?? []).map((s) => ({ ...s, destination: 'session' as const }))
       return { behavior: 'allow', updatedPermissions: updates }
     }
@@ -146,6 +146,7 @@ class ClaudeSession implements AgentSession {
 
   private handle(message: SDKMessage): void {
     if ('session_id' in message && message.session_id) this.providerSessionId = message.session_id
+    this.host.emit({ type: 'alive' })
     switch (message.type) {
       case 'stream_event':
         if (message.parent_tool_use_id === null && message.event.type === 'content_block_delta' && message.event.delta.type === 'text_delta') {
@@ -273,7 +274,7 @@ export function claudeAdapter(ctx: AdapterContext): AgentAdapter {
   const id = 'claude'
   const apiKeyEnv = 'ANTHROPIC_API_KEY'
   // The plan panel needs the task tools, which newer models only get when asked for.
-  const env = (): NodeJS.ProcessEnv => ({ CLAUDE_CODE_ENABLE_TODO_TOOLS: '1', ...ctx.env(id, apiKeyEnv), CLAUDE_AGENT_SDK_CLIENT_APP: `neurodesk-ai/${ctx.version}` })
+  const env = (): NodeJS.ProcessEnv => ({ CLAUDE_CODE_ENABLE_TODO_TOOLS: '1', ...ctx.env(id, apiKeyEnv), CLAUDE_AGENT_SDK_CLIENT_APP: `linkit-ai/${ctx.version}` })
   const exe = (): string => {
     const found = ctx.executable(id, 'claude')
     if (!found) throw new Error('Claude Code is not installed')
@@ -297,10 +298,10 @@ export function claudeAdapter(ctx: AdapterContext): AgentAdapter {
     description: 'Runs the Claude Code you have installed, through the official Agent SDK.',
     setup: 'program',
     capabilities: { models: true, resume: true, images: true, approvals: true, effort: true, usage: true },
-    installHelp: { command: 'npm install -g @anthropic-ai/claude-code', url: 'https://code.claude.com/docs/en/setup' },
+    installHelp: { command: process.platform === 'win32' ? 'irm https://claude.ai/install.ps1 | iex' : 'curl -fsSL https://claude.ai/install.sh | bash', url: 'https://code.claude.com/docs/en/setup' },
     loginCommand: 'claude auth login',
     apiKeyEnv,
-    notice: 'You sign in inside Claude Code itself. NeuroDesk never sees or stores that login.',
+    notice: 'Needs a paid Claude plan or a Console account. You sign in inside Claude Code itself, and Linkit never sees or stores that login.',
     async detect() {
       const executable = ctx.executable(id, 'claude')
       if (!executable) return { installed: false, version: null, executable: null, auth: 'unknown', authDetail: null }

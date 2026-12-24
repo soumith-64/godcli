@@ -19,7 +19,7 @@ export class Terminals {
   create(projectId: string | null, cwd: string | null, shell: string, cols: number, rows: number): TerminalInfo {
     const id = randomUUID()
     const file = shell || Terminals.defaultShell()
-    const env = { ...shellEnv(), TERM_PROGRAM: 'NeuroDesk', COLORTERM: 'truecolor' } as Record<string, string>
+    const env = { ...shellEnv(), TERM_PROGRAM: 'Linkit', COLORTERM: 'truecolor' } as Record<string, string>
     delete env.ELECTRON_RUN_AS_NODE
     const term = pty.spawn(file, process.platform === 'win32' ? [] : ['-l'], { name: 'xterm-256color', cwd: cwd ?? homedir(), cols, rows, env })
     const title = basename(file).replace(/\.exe$/i, '')

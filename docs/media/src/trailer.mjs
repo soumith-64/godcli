@@ -10,7 +10,7 @@ import { chromium } from 'playwright-core'
 const FPS = 30
 const WORKERS = 4
 /** Seconds of film.mp4 that go into film.webp. */
-const SHORT = [[3, 7.3], [7.7, 12.5], [24, 27.5], [29.6, 36.1], [38.4, 42.5], [42.7, 47.9]]
+const SHORT = [[3, 7.3], [7.7, 12.5], [29.6, 36.1], [38.6, 42.5], [43.2, 47.9], [53.6, 57.7], [64.4, 72.7]]
 const dir = resolve(process.argv[2])
 const stills = process.argv.slice(3).map(Number)
 const media = resolve('docs/media')
