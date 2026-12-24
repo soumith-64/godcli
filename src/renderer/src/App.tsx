@@ -1,6 +1,6 @@
-import { Plus, X } from 'lucide-react'
+import { Columns2, Plus, X } from 'lucide-react'
 import { MotionConfig } from 'motion/react'
-import { Component, lazy, Suspense, useEffect, useRef, type ErrorInfo, type ReactNode } from 'react'
+import { Component, lazy, Suspense, useEffect, useRef, useState, type ErrorInfo, type ReactNode } from 'react'
 import { Bottom } from '@/components/Bottom'
 import { Environment } from '@/components/Environment'
 import { Intel } from '@/components/Intel'
@@ -24,8 +24,9 @@ import Home from '@/features/Home'
 
 const Editor = lazy(() => import('@/features/Editor'))
 const Diff = lazy(() => import('@/features/Diff'))
+const Comparison = lazy(() => import('@/features/Compare').then((m) => ({ default: m.Comparison })))
 const Onboarding = lazy(() => import('@/features/Onboarding'))
-const PAGES = { home: Home, agents: lazy(() => import('@/features/Agents')), memory: lazy(() => import('@/features/Memory')), tasks: lazy(() => import('@/features/Tasks')), timeline: lazy(() => import('@/features/Timeline')), settings: lazy(() => import('@/features/Settings')) }
+const PAGES = { home: Home, agents: lazy(() => import('@/features/Agents')), memory: lazy(() => import('@/features/Memory')), tasks: lazy(() => import('@/features/Tasks')), timeline: lazy(() => import('@/features/Timeline')), compare: lazy(() => import('@/features/Compare')), extensions: lazy(() => import('@/features/Extensions')), settings: lazy(() => import('@/features/Settings')) }
 
 class Boundary extends Component<{ children: ReactNode }, { error: Error | null }> {
   override state = { error: null as Error | null }
@@ -91,7 +92,7 @@ function Shell() {
         {!focus && <Rail />}
         {!focus && layout.sidebar && <><aside aria-label="Side panel" className="pane flex shrink-0 flex-col" style={{ width: layout.sidebarWidth }}><Boundary><Sidebar /></Boundary></aside><Splitter target="sidebarWidth" label="Resize side panel" /></>}
         <div className="flex min-w-0 flex-1 flex-col">
-          <main className="pane flex min-h-0 flex-1 flex-col"><Tabs /><div className="min-h-0 flex-1"><Content /></div></main>
+          <main className="pane flex min-h-0 flex-1 flex-col"><Tabs /><Panes /></main>
           {!focus && layout.bottom && <><Splitter target="bottomHeight" label="Resize bottom panel" /><section aria-label="Bottom panel" className="pane shrink-0" style={{ height: layout.bottomHeight }}><Boundary><Bottom /></Boundary></section></>}
         </div>
         {!focus && layout.intel && <><Splitter target="intelWidth" label="Resize agent panel" /><aside aria-label="Agent panel" className="pane shrink-0" style={{ width: layout.intelWidth }}><Boundary><Intel /></Boundary></aside></>}
@@ -102,13 +103,38 @@ function Shell() {
   )
 }
 
-function Content() {
+/** The active tab, and beside it the one the person moved to the right. */
+function Panes() {
   const tab = useActiveTab()
-  if (!tab) return null
+  const beside = useApp((s) => s.tabs.find((t) => t.id === s.splitTab))
+  const conversations = useApp((s) => s.conversations)
+  const [share, setShare] = useState(0.5)
+  const box = useRef<HTMLDivElement>(null)
+  const resize = (next: number): void => setShare(Math.min(0.8, Math.max(0.2, next)))
+  return (
+    <div ref={box} className="flex min-h-0 flex-1">
+      <div data-tab={tab?.id} className="min-w-0" style={{ flex: beside ? `${share} 1 0` : '1' }}>{tab && <Content key={tab.id} tab={tab} />}</div>
+      {beside && (
+        <>
+          <div role="separator" tabIndex={0} aria-label="Resize the two sides" aria-orientation="vertical" aria-valuenow={Math.round(share * 100)} aria-valuemin={20} aria-valuemax={80} className="w-1 shrink-0 cursor-col-resize touch-none border-l border-line hover:bg-accent/60"
+            onPointerDown={(e) => e.currentTarget.setPointerCapture(e.pointerId)} onPointerMove={(e) => { if (!e.currentTarget.hasPointerCapture(e.pointerId)) return; const r = box.current!.getBoundingClientRect(); resize((e.clientX - r.left) / r.width) }}
+            onKeyDown={(e) => { const step = { ArrowLeft: -0.05, ArrowRight: 0.05 }[e.key]; if (step) resize(share + step) }} />
+          <section aria-label="Right side" data-tab={beside.id} className="flex min-w-0 flex-col" style={{ flex: `${1 - share} 1 0` }}>
+            <div className="flex h-8 shrink-0 items-center gap-2 border-b border-line pr-1 pl-3 text-xs text-text-2"><span className="min-w-0 flex-1 truncate">{tabTitle(beside, conversations)}</span><IconButton label="Close the right side" className="size-6" onClick={() => useApp.setState({ splitTab: null })}><X size={12} /></IconButton></div>
+            <div className="min-h-0 flex-1"><Content key={beside.id} tab={beside} /></div>
+          </section>
+        </>
+      )}
+    </div>
+  )
+}
+
+function Content({ tab }: { tab: Tab }) {
   const view = (): ReactNode => {
     if (tab.type === 'chat') return <Chat key={tab.id} conversationId={tab.conversationId} />
     if (tab.type === 'file') return <Editor key={tab.id} path={tab.path} />
     if (tab.type === 'diff') return <Diff key={tab.id} tab={tab} />
+    if (tab.type === 'compare') return <Comparison key={tab.id} groupId={tab.groupId} />
     const Page = PAGES[tab.page]
     return <Page />
   }
@@ -116,7 +142,7 @@ function Content() {
 }
 
 function Tabs() {
-  const { tabs, activeTab, conversations } = useApp()
+  const { tabs, activeTab, splitTab, conversations } = useApp()
   const docs = useDocs((s) => s.docs)
   const list = useRef<HTMLDivElement>(null)
   useEffect(() => { list.current?.querySelector('[aria-selected=true]')?.parentElement?.scrollIntoView({ block: 'nearest', inline: 'nearest' }) }, [activeTab])
@@ -128,6 +154,7 @@ function Tabs() {
   return (
     <div className="flex h-9 shrink-0 items-stretch border-b border-line">
       <div ref={list} role="tablist" aria-label="Open tabs" className="flex min-w-0 overflow-x-auto [scrollbar-width:none]" onKeyDown={(e) => {
+        if (e.key === 'Delete' || e.key === 'Backspace') closing.request(activeTab)
         const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key]
         if (!step) return
         const at = tabs.findIndex((t) => t.id === activeTab)
@@ -140,14 +167,16 @@ function Tabs() {
           const title = tabTitle(t, conversations)
           return (
             <div key={t.id} className={cn('group relative flex max-w-52 shrink-0 items-center border-r border-line text-text-3', active ? 'bg-raised/70 text-text' : 'hover:text-text')} onAuxClick={(e) => { if (e.button === 1) closing.request(t.id) }}>
-              <button type="button" role="tab" aria-selected={active} tabIndex={active ? 0 : -1} onClick={() => useApp.setState({ activeTab: t.id })} className="flex h-full min-w-0 items-center gap-1.5 pr-1 pl-3">{icon(t)}<span className={cn('truncate', t.type === 'diff' && 'italic')}>{title}</span></button>
-              <button type="button" aria-label={`Close ${title}${dirty ? ', unsaved' : ''}`} onClick={() => closing.request(t.id)} className="mr-1 grid size-5 shrink-0 place-items-center rounded hover:bg-text/10">{dirty ? <><span className="size-2 rounded-full bg-accent group-hover:hidden" /><X size={12} className="hidden group-hover:block" /></> : <X size={12} className={active ? '' : 'opacity-0 group-hover:opacity-100'} />}</button>
+              <button type="button" role="tab" aria-selected={active} tabIndex={active ? 0 : -1} onClick={() => useApp.setState({ activeTab: t.id })} className="flex h-full min-w-0 items-center gap-1.5 pr-1 pl-3">{icon(t)}<span className={cn('truncate', t.type === 'diff' && 'italic')}>{title}</span>{dirty && <span className="sr-only">, unsaved</span>}</button>
+              {/* For the mouse. From the keyboard, the Delete key closes a tab, because a tab list may only hold tabs. */}
+              <button type="button" aria-hidden tabIndex={-1} title={`Close ${title}`} onClick={() => closing.request(t.id)} className="mr-1 grid size-5 shrink-0 place-items-center rounded hover:bg-text/10">{dirty ? <><span className="size-2 rounded-full bg-accent group-hover:hidden" /><X size={12} className="hidden group-hover:block" /></> : <X size={12} className={active ? '' : 'opacity-0 group-hover:opacity-100'} />}</button>
               {active && <span className="absolute inset-x-0 bottom-0 h-0.5 bg-primary" />}
             </div>
           )
         })}
       </div>
       <span className="grid place-items-center px-1"><IconButton label="New conversation" onClick={() => void useApp.getState().newConversation()}><Plus size={14} /></IconButton></span>
+      <span className="flex-1" /><span className="grid place-items-center px-1"><IconButton label={splitTab ? 'Join the two sides' : 'Move this tab to the right side'} active={splitTab !== null} onClick={() => useApp.getState().toggleSplit()}><Columns2 size={14} /></IconButton></span>
     </div>
   )
 }

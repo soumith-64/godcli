@@ -50,7 +50,7 @@ export class Terminals {
   }
   list(): RunningProcess[] {
     // The foreground program is what the terminal is really running, such as npm inside zsh.
-    return [...this.ptys].map(([id, term]) => ({ id, kind: 'terminal', title: term.process || this.started.get(id)!.title, agentId: null, conversationId: null, busy: false, startedAt: this.started.get(id)!.at }))
+    return [...this.ptys].map(([id, term]) => ({ id, kind: 'terminal', title: basename(term.process) || this.started.get(id)!.title, agentId: null, conversationId: null, busy: false, startedAt: this.started.get(id)!.at }))
   }
   write(id: string, data: string): void {
     this.ptys.get(id)?.write(data)

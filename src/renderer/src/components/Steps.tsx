@@ -43,7 +43,7 @@ export const Step = memo(function Step({ event: e }: { event: ActivityEvent }) {
         <span className="w-14 shrink-0 text-right text-xs text-text-3 tabular-nums">
           {e.status === 'waiting' ? 'waiting' : e.status === 'cancelled' ? 'stopped' : e.status === 'failed' && e.detail.exitCode ? `exit ${e.detail.exitCode}` : e.endedAt === e.startedAt || INSTANT.includes(e.kind) ? '' : duration((e.endedAt ?? now) - e.startedAt)}
         </span>
-        <span className="w-3.5 shrink-0" aria-label={e.status}>{e.status === 'done' ? <Check size={13} className="text-ok" /> : e.status === 'failed' ? <CircleAlert size={13} className="text-danger" /> : e.status === 'cancelled' ? <Minus size={13} className="text-text-3" /> : null}</span>
+        <span role="img" className="w-3.5 shrink-0" aria-label={e.status}>{e.status === 'done' ? <Check size={13} className="text-ok" /> : e.status === 'failed' ? <CircleAlert size={13} className="text-danger" /> : e.status === 'cancelled' ? <Minus size={13} className="text-text-3" /> : null}</span>
       </div>
       {open && <pre className="selectable mt-1 mb-2 ml-[22px] max-h-72 overflow-auto rounded-md border border-line bg-bg/55 p-2.5 font-mono text-xs whitespace-pre-wrap text-text-2">{body}</pre>}
     </div>
