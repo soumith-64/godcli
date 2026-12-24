@@ -174,6 +174,8 @@ class DirectSession implements AgentSession {
     const started = Date.now()
     let asking = 0
     let steps = 0
+    let said = false
+    let blank = 0
     try {
       this.wire.user(prompt)
       this.wiring.greeting = prompt.greeting
@@ -185,6 +187,7 @@ class DirectSession implements AgentSession {
         const reply = await this.ask(quick, brief, abort.signal, (text) => {
           if (!spoke && step > 0) this.host.emit({ type: 'text', text: '\n\n' })
           spoke = true
+          said ||= text.trim() !== ''
           this.host.emit({ type: 'text', text })
         })
         asking += Date.now() - asked
@@ -205,6 +208,13 @@ class DirectSession implements AgentSession {
         }
         if (reply.stop === 'refused') return { status: 'error', error: reply.note || `${this.name} declined to continue` }
         if (reply.stop === 'length') return { status: 'error', error: `${this.name} reached its output limit. Ask it to continue in smaller steps.` }
+        // Small models sometimes end without a word. Nothing was said or done, so asking again is safe.
+        if (reply.stop === 'end' && !said && step === blank && !abort.signal.aborted) {
+          this.wire.rewind(before)
+          if (blank++ > 0) return { status: 'error', error: `${this.label(this.wiring.model)} gave an empty answer twice. Ask again, or choose another model below the message box.` }
+          this.host.log(`${this.label(this.wiring.model)} gave an empty answer, so it is asked again`)
+          continue
+        }
         if (reply.stop === 'end') return abort.signal.aborted ? { status: 'cancelled' } : { status: 'complete' }
         const results = await this.runAll(reply.calls, abort.signal)
         if (results.some((r) => !r.ok)) brief = false

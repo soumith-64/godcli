@@ -106,6 +106,15 @@ describe('Working together', () => {
     expect(message).toMatchObject({ content: 'Summarise', attachments: [{ name: 'notes.pdf' }] })
   })
 
+  it('asks again when a model ends without a word, and says so when it does it twice', async () => {
+    await setup([{ text: '' }, { text: 'Hello.' }, { text: '' }, { text: '' }])
+    const c = h.conversation('ollama', 'manual')
+    expect(await h.manager.send(c.id, 'Explain the project', [])).toMatchObject({ status: 'complete', answer: 'Hello.' })
+    expect(server.requests.at(-1)!.messages).toEqual(server.requests.at(-2)!.messages)
+    expect(await h.manager.send(c.id, 'And the tests?', [])).toMatchObject({ status: 'error' })
+    expect(JSON.stringify([h.store.messages(c.id).at(-1), h.store.conversationEvents(c.id)])).toContain('empty answer twice')
+  })
+
   it('finds memories by meaning, and by words when the model is not there', async () => {
     await setup([{ text: 'One.' }, { text: 'Two.' }])
     h.memory.create(h.projectId, { category: 'design', title: 'Palette', content: 'Everything is teal' }, 'user')

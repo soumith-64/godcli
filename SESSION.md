@@ -2,6 +2,10 @@
 
 Newest first. Update after every milestone.
 
+## 2026-12-24: empty answers are asked again (0.8.1)
+
+- A model that ends without a word is asked once more, and then an error says so. A small local model did this in GitHub's Windows check and it had counted as a finished answer.
+
 ## 2026-12-24: a new agent knows the past work for few tokens (0.8.0)
 
 **Asked for by the owner.** A new agent should know what the last one did without reading the whole memory.
