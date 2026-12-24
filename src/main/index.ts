@@ -144,7 +144,7 @@ async function main(): Promise<void> {
   createWindow(zoom)
   // Reading a saved key can make macOS ask for a password, and everything here waits until it is answered. So the
   // window is on screen first, and the person can see which app is asking.
-  window!.once('show', () => setTimeout(() => void shellReady.then(() => agents.refresh()).then(() => agents.warmUp()), 300))
+  window!.once('show', () => setTimeout(() => void shellReady.then(() => agents.refresh()).then(() => agents.connectAll()), 300))
   window!.once('show', () => log.info('window', `On screen ${Math.round(performance.now())} ms after the start`))
   if (recoveredFrom) {
     window!.webContents.once('did-finish-load', () => push('notice', { level: 'error', text: `Your history could not be read, so a new one was started. The old file was kept at ${recoveredFrom}` }))

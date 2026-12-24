@@ -1,7 +1,7 @@
 name: Windows installer
 on:
   pull_request:
-  push: { tags: ["v*"] }
+  push: { branches: [main] }
 permissions:
   contents: read
 concurrency:
@@ -40,8 +40,8 @@ jobs:
           if-no-files-found: error
           retention-days: 7
   release:
-    # Only a version tag publishes, and only the file that was installed and opened above.
-    if: startsWith(github.ref, 'refs/tags/v')
+    # Merging a new version number into main publishes it, and only the file that was installed and opened above.
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: build
     runs-on: ubuntu-latest
     permissions:
@@ -50,6 +50,9 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with: { name: windows-installer, path: files }
-      - run: gh release create "$GITHUB_REF_NAME" files/* --verify-tag --title "NeuroDesk AI ${GITHUB_REF_NAME#v}" --notes-file .github/release-notes.md
+      - run: |
+          version=$(node -p "require('./package.json').version")
+          if gh release view "v$version" > /dev/null 2>&1; then echo "Version $version is already published"; exit 0; fi
+          gh release create "v$version" files/* --target "$GITHUB_SHA" --title "NeuroDesk AI $version" --notes-file .github/release-notes.md
         env:
           GH_TOKEN: ${{ github.token }}

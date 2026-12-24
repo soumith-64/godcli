@@ -8,6 +8,7 @@ import type {
   Message, PendingAttachment, PushEvent, PushEvents, Role, RunningProcess, Settings
 } from '@shared/types'
 import { CONTINUE_PROMPT } from '@shared/types'
+import type { LocalState } from '@shared/types'
 import type { Store } from '../db/store'
 import type { Checkpoints } from '../services/checkpoints'
 import type { Credentials } from '../services/credentials'
@@ -19,12 +20,13 @@ import { buildHandover, INTRODUCED, memoryBlock, memoryGuide, selectMemories, st
 import { evaluate, isInside } from '../services/policy'
 import type { ProjectMemory } from '../services/project-memory'
 import { redact } from '../services/redact'
+import { LocalModels } from '../services/local-models'
 import { Servers } from '../services/servers'
 import type { Workspaces } from '../services/workspaces'
 import { acpAdapter, ANTIGRAVITY, COPILOT, GEMINI } from './acp'
 import { claudeAdapter } from './claude'
 import { codexAdapter } from './codex'
-import { directAdapters, type Kept } from './direct'
+import { directAdapters, ollamaProgram, type Kept } from './direct'
 import { McpTools } from './direct/mcp'
 import { FreeQuota } from './direct/quota'
 import { isBrief, isGreeting, isQuick } from './direct/route'
@@ -75,7 +77,10 @@ export class AgentManager {
   /** Conversations whose separate copy is being made or applied. */
   private readonly copying = new Set<string>()
 
+  readonly local = new LocalModels((pulls) => { if (!this.closing) this.push('local:pulls', pulls) }, () => { if (!this.closing) void this.connect('ollama') })
   readonly servers = new Servers((conversationId, url) => this.push('preview:url', { conversationId, url }))
+
+  private readonly expected = new Set<string>()
 
   constructor(
     private readonly store: Store,
@@ -99,6 +104,7 @@ export class AgentManager {
       models: (id) => this.info.get(id)?.models ?? [],
       quota: (id) => (id === 'gemini-api' ? this.googleQuota : null),
       resting: this.resting,
+      startOllama: (executable) => this.local.start(executable),
       executable: (id, name) => {
         const override = this.store.settings().executableOverrides[id]
         if (override) return existsSync(override) ? override : null
@@ -135,7 +141,7 @@ export class AgentManager {
       const known = this.info.get(a.id)
       return {
         id: a.id, name: a.name, provider: a.provider, theme: a.theme, description: a.description, capabilities: a.capabilities, setup: a.setup,
-        installHelp: a.installHelp, loginCommand: a.loginCommand, apiKeyEnv: a.apiKeyEnv, notice: a.notice, custom: /^(custom|key):/.test(a.id),
+        installHelp: a.installHelp, loginCommand: a.loginCommand, apiKeyEnv: a.apiKeyEnv, notice: a.notice, free: a.free ?? null, custom: /^(custom|key):/.test(a.id),
         installed: known?.installed ?? false, version: known?.version ?? null, executable: known?.executable ?? null, auth: known?.auth ?? 'unknown',
         authDetail: known?.authDetail ?? null, connected: known?.connected ?? false, models: known?.models ?? [], error: known?.error ?? null,
         freeUse: a.id === 'gemini-api' ? this.googleQuota.list((model) => known?.models.find((m) => m.id === model)?.name ?? model) : [],
@@ -167,12 +173,52 @@ export class AgentManager {
     }))
     return this.list()
   }
-  /** Loads the model lists of saved keys at launch, so that the first message does not wait for one. */
-  async warmUp(): Promise<void> {
-    await Promise.all(this.list().filter((a) => a.setup === 'key' && a.hasApiKey).map((a) => this.connect(a.id)))
+  /**
+   * Connects everything that is ready: saved keys, local models, and installed agents that are signed in. Keys go
+   * first and together, so that the first message does not wait. Programs follow one at a time, because each one
+   * keeps the computer busy as it starts.
+   */
+  async connectAll(): Promise<void> {
+    const { disconnected } = this.store.settings()
+    const ready = this.list().filter((a) => a.installed && !a.connected && !a.error && a.auth !== 'signed-out' && !disconnected.includes(a.id))
+    const heavy = ready.filter((a) => a.setup === 'program' && a.id !== 'ollama')
+    await Promise.all(ready.filter((a) => !heavy.includes(a)).map((a) => this.connect(a.id, true)))
+    for (const a of heavy) {
+      if (this.closing) return
+      if (!this.info.get(a.id)?.connected) await this.connect(a.id, true)
+    }
   }
-  async connect(id: string): Promise<AgentInfo[]> {
+  /** Waits for the person to finish installing an agent or signing in, for up to ten minutes, and connects it. */
+  expect(id: string): void {
+    if (this.expected.has(id)) return
+    this.expected.add(id)
+    void (async () => {
+      const until = Date.now() + 10 * 60_000
+      while (Date.now() < until && !this.closing && !this.info.get(id)?.connected) {
+        // Some agents only show whether they are signed in by being started, which is done less often.
+        const known = this.info.get(id)
+        await new Promise((r) => setTimeout(r, known?.installed && known.auth === 'unknown' ? 15_000 : 4_000))
+        const adapter = this.adapters.get(id)
+        if (!adapter || this.closing) return
+        const found = await adapter.detect().catch(() => null)
+        if (!found) continue
+        const before = this.info.get(id)
+        if (before?.installed !== found.installed || before.auth !== found.auth) this.patchInfo(id, { ...found, error: found.error ?? null })
+        if (!found.installed || found.auth === 'signed-out') continue
+        await this.connect(id, true)
+        // It is signed in, so trying again would only fail the same way. The Agents page shows why.
+        if (found.auth === 'signed-in') break
+      }
+      const now = this.info.get(id)
+      if (now?.connected && !this.closing) this.push('notice', { level: 'info', text: `${now.name} is connected.` })
+    })().catch((error: Error) => log.error(id, error)).finally(() => this.expected.delete(id))
+  }
+  localState(): Promise<LocalState> {
+    return this.local.state(ollamaProgram(this.context()))
+  }
+  async connect(id: string, byItself = false): Promise<AgentInfo[]> {
     const adapter = this.adapter(id)
+    if (!byItself) this.keepAway(id, false)
     try {
       const probe = await adapter.probe()
       this.patchInfo(id, { ...probe, installed: true, connected: probe.auth !== 'signed-out', error: null })
@@ -183,7 +229,12 @@ export class AgentManager {
     }
     return this.list()
   }
+  private keepAway(id: string, away: boolean): void {
+    const { disconnected } = this.store.settings()
+    if (disconnected.includes(id) !== away) this.store.setSettings({ disconnected: away ? [...disconnected, id] : disconnected.filter((x) => x !== id) })
+  }
   disconnect(id: string): AgentInfo[] {
+    this.keepAway(id, true)
     for (const [conversationId, live] of this.live) {
       if (live.agentId !== id) continue
       void this.interrupt(conversationId)
@@ -687,18 +738,18 @@ export class AgentManager {
     }
   }
   /** Sends one prompt to several agents at once, each in its own copy of the same starting point. */
-  async compare(projectId: string, prompt: string, agentIds: string[]): Promise<Conversation[]> {
+  async compare(projectId: string, prompt: string, entries: { agentId: string; model: string | null }[]): Promise<Conversation[]> {
     const project = this.store.projects().find((p) => p.id === projectId)
     if (!project || !existsSync(project.path)) throw new Error('The project folder is missing')
-    for (const id of agentIds) this.adapter(id)
+    for (const { agentId } of entries) this.adapter(agentId)
     const groupId = randomUUID()
     const tree = await this.checkpoints.snapshot(projectId, project.path)
     const made: Conversation[] = []
     try {
-      for (const agentId of agentIds) {
+      for (const { agentId, model } of entries) {
         // Asking for approval in several places at once would be tiring, and nothing here can touch the project.
         const { id } = this.store.createConversation(projectId, agentId, 'automatic')
-        made.push(this.store.updateConversation(id, { title: titleFrom(prompt) }))
+        made.push(this.store.updateConversation(id, { title: titleFrom(prompt), ...(model ? { model } : {}) }))
         made[made.length - 1] = await this.isolate(id, groupId, tree)
       }
     } catch (error) {
@@ -846,6 +897,7 @@ export class AgentManager {
   closeAll(): void {
     this.closing = true
     this.servers.stopAll()
+    this.local.stop()
     for (const { session } of this.live.values()) session.close()
     this.live.clear()
   }

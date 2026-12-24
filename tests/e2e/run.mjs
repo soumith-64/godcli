@@ -53,6 +53,7 @@ const google = await directServer([{ silent: true }, { text: 'Hello! What shall 
   { tool: 'run_command', input: { command: 'node serve.mjs', background: true } }, { text: 'The server is running.' }
 ], ['gemini-3.8-flash', 'gemini-3.5-flash-lite'])
 env.GOOGLE_GEMINI_BASE_URL = google.url
+env.OLLAMA_HOST = google.url
 
 // With a real speech model at hand, the microphone is replaced by a recording and the whole path is tested.
 const speech = process.env.E2E_SPEECH
@@ -65,6 +66,8 @@ async function launch() {
   const app = await electron.launch({ ...(packaged && { executablePath: resolve(packaged) }), args: [packaged ? `--user-data-dir=${join(dir, 'data')}` : resolve('.'), ...microphone, ...(process.getuid?.() === 0 ? ['--no-sandbox'] : [])], env })
   await app.evaluate(({ dialog }, path) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [path] }) }, project)
   const page = await app.firstWindow()
+  // The same size everywhere, also on a small virtual screen, because the live view needs room.
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(1440, 900))
   page.setDefaultTimeout(20_000)
   page.on('pageerror', (e) => errors.push(e.stack ?? e.message))
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()) })
@@ -349,11 +352,33 @@ try {
   await accessible('Web preview')
   await shot('28-preview-server')
   await live.getByRole('button', { name: 'Ask the agent to fix it' }).click()
-  assert.match(await page.getByRole('textbox', { name: 'Message' }).inputValue(), /missingFunction is not defined/)
+  await page.waitForFunction(() => document.querySelector('textarea[aria-label=Message]')?.value.includes('missingFunction is not defined'))
   await page.getByRole('textbox', { name: 'Message' }).fill('')
   await button('Close the right side').click()
   // The scripted page is wrong on purpose.
   errors.splice(0, errors.length, ...errors.filter((e) => !e.includes('missingFunction')))
+
+  step('coming back to the chat changes neither the tabs nor the agent at the top')
+  const row = () => page.getByRole('tablist', { name: 'Open tabs' }).getByRole('tab').allInnerTexts()
+  const top = () => page.getByRole('banner').innerText()
+  const before = [await row(), (await top()).includes('Gemini')]
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Shared memory', exact: true }).click()
+  assert.deepEqual([await row(), (await top()).includes('Gemini')], before)
+  await page.getByRole('tab', { name: 'Create a page' }).click()
+  assert.deepEqual([await row(), (await top()).includes('Gemini')], before)
+
+  step('see the free ways in, and the local models that suit this computer')
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Agents', exact: true }).click()
+  await page.getByRole('region', { name: 'Free to use' }).getByText('OpenRouter allows 50 requests a day').waitFor()
+  await page.waitForTimeout(400)
+  await shot('29-free')
+  await button('Download models').click()
+  await page.getByRole('dialog').getByText('GPT-OSS 20B').waitFor()
+  await page.waitForTimeout(300)
+  await accessible('Local models')
+  await shot('30-local-models')
+  await page.getByRole('dialog').getByRole('listitem').filter({ hasText: 'Qwen 3, 4B' }).getByRole('button', { name: 'Download' }).click()
+  await page.keyboard.press('Escape')
 
   step('memory, tasks, history, agents and settings')
   for (const [name, text] of [['Shared memory', 'Add a health check route'], ['Tasks', 'To do'], ['History', 'Switched from Claude Code to Codex'], ['Agents', 'Claude Code'], ['Settings', 'Follow agent']]) {

@@ -7,7 +7,7 @@ import { run, shellEnv } from '../../services/exec'
 import { indexFiles } from '../../services/files'
 import { isLimitError, type AdapterContext, type AgentAdapter, type AgentSession, type PromptInput, type SessionHost, type SessionOptions, type TurnOutcome } from '../types'
 import { anthropicProvider } from './anthropic'
-import { compatibleProvider } from './compatible'
+import { compatibleProvider, type ListedModel } from './compatible'
 import { geminiProvider } from './gemini'
 import { ollamaBase, ollamaProvider } from './ollama'
 import { openaiProvider } from './openai'
@@ -130,6 +130,10 @@ class DirectSession implements AgentSession {
             if (!begun) this.host.log(`${name} began to answer after ${Date.now() - asked} ms`)
             begun = true
             wait(PATIENCE.last)
+          },
+          onWait: (note) => {
+            wait(PATIENCE.last)
+            this.host.emit({ type: 'model', name, note })
           },
           onRetry: (seconds) => {
             this.quota?.count(choice.model, name)
@@ -261,6 +265,19 @@ function failure(name: string, error: unknown): TurnOutcome {
   return { status: 'error', error: text, busy: error instanceof BusyError || [500, 502, 503, 529].includes(statusOf(error) ?? 0), limit: statusOf(error) === 429 || isLimitError(text) }
 }
 
+/** Free models that can use tools and hold a conversation come first, and among them those made for code. */
+export function rankOpenRouter(models: ListedModel[]): { model: ListedModel; free: boolean }[] {
+  const score = (m: ListedModel): number => (/\bcod(?:e|ing)\b|coder|software engineering/i.test(`${m.id} ${m.description ?? ''}`) ? 1 : 0)
+  return models.filter((m) => m.supported_parameters?.includes('tools') && (m.context_length ?? 0) >= 32_000)
+    .map((model) => ({ model, free: Number(model.pricing?.prompt) === 0 && Number(model.pricing?.completion) === 0 }))
+    .toSorted((a, b) => Number(b.free) - Number(a.free) || score(b.model) - score(a.model) || (b.model.created ?? 0) - (a.model.created ?? 0))
+}
+/** The Ollama app keeps its program inside itself until it has been opened once. */
+export function ollamaProgram(ctx: Pick<AdapterContext, 'executable'>): string | null {
+  const inside = process.platform === 'darwin' ? '/Applications/Ollama.app/Contents/Resources/ollama' : process.platform === 'win32' ? join(process.env.LOCALAPPDATA ?? '', 'Programs', 'Ollama', 'ollama.exe') : null
+  return ctx.executable('ollama', 'ollama') ?? (inside && existsSync(inside) ? inside : null)
+}
+
 interface DirectSpec {
   id: string
   name: string
@@ -271,20 +288,31 @@ interface DirectSpec {
   url: string
   notice: string | null
   effort: boolean
+  free?: string
   /** Local servers usually run without a key. */
   keyOptional?: boolean
   service: (key: () => string, optionalKey: () => string | null) => Provider
 }
 
 const SPECS: DirectSpec[] = [
-  { id: 'gemini-api', name: 'Gemini', provider: 'Google', theme: 'gemini', keyEnv: 'GEMINI_API_KEY', url: 'https://aistudio.google.com/apikey', effort: true, description: 'Google\'s models, called directly with a Google AI Studio key. Nothing to install.', notice: 'The key covers Google\'s models only. On Google\'s free tier, Google may use what you send to improve its products.', service: geminiProvider },
+  { id: 'gemini-api', name: 'Gemini', provider: 'Google', theme: 'gemini', keyEnv: 'GEMINI_API_KEY', url: 'https://aistudio.google.com/apikey', effort: true, free: 'Free key with a Google account. Google allows about 20 requests a day to each Flash model and 500 to Flash-Lite.', description: 'Google\'s models, called directly with a Google AI Studio key. Nothing to install.', notice: 'The key covers Google\'s models only. On Google\'s free tier, Google may use what you send to improve its products.', service: geminiProvider },
   { id: 'claude-api', name: 'Claude', provider: 'Anthropic', theme: 'claude', keyEnv: 'ANTHROPIC_API_KEY', url: 'https://platform.claude.com/settings/keys', effort: true, description: 'Claude models, called directly with an Anthropic API key. Nothing to install.', notice: 'An API key is billed separately from a Claude subscription. To use a subscription, choose Claude Code.', service: anthropicProvider },
   { id: 'openai-api', name: 'OpenAI', provider: 'OpenAI', theme: 'codex', keyEnv: 'OPENAI_API_KEY', url: 'https://platform.openai.com/api-keys', effort: false, description: 'OpenAI models, called directly with an OpenAI API key. Nothing to install.', notice: 'An API key is billed separately from a ChatGPT plan. To use a plan, choose Codex.', service: openaiProvider },
   {
     id: 'xai-api', name: 'Grok', provider: 'xAI', theme: 'neurodesk', keyEnv: 'XAI_API_KEY', url: 'https://console.x.ai', effort: false, description: 'xAI\'s Grok models, called directly with an xAI API key. Nothing to install.', notice: null,
     service: (key) => compatibleProvider({ name: 'xAI', key, baseUrl: (process.env.XAI_BASE_URL ?? 'https://api.x.ai/v1').replace(/\/$/, ''), usable: (id) => /^grok/.test(id) && !/image|video|vision|imagine/.test(id), preferred: (id) => /^grok-\d[\w.]*$/.test(id), fast: (id) => /fast|mini/.test(id) && !/code/.test(id) })
   },
-  { id: 'ollama', name: 'Ollama', provider: 'On this computer', theme: 'ollama', keyEnv: null, url: 'https://ollama.com/download', effort: false, description: 'Models that run on this computer through Ollama. Free, and nothing you send leaves it.', notice: 'Needs a model that can use tools, and works best with 16 GB of memory or more.', service: ollamaProvider }
+  {
+    id: 'openrouter-api', name: 'OpenRouter', provider: 'OpenRouter', theme: 'neurodesk', keyEnv: 'OPENROUTER_API_KEY', url: 'https://openrouter.ai/settings/keys', effort: false, description: 'Models from many companies with one key. Automatic uses only the ones marked free.',
+    free: 'Free key. OpenRouter allows 50 requests a day to its free models, and 1,000 once you have ever bought 10 credits.', notice: 'Which models are free changes often. Their makers may keep what you send, so check OpenRouter\'s privacy settings before using it for private code.',
+    service: (key) => compatibleProvider({ name: 'OpenRouter', key, baseUrl: (process.env.OPENROUTER_BASE_URL ?? 'https://openrouter.ai/api/v1').replace(/\/$/, ''), rank: rankOpenRouter })
+  },
+  {
+    id: 'groq-api', name: 'Groq', provider: 'Groq', theme: 'neurodesk', keyEnv: 'GROQ_API_KEY', url: 'https://console.groq.com/keys', effort: false, description: 'Open models, answered very quickly. Includes GPT-OSS, the open models from OpenAI.',
+    free: 'Free key, including OpenAI\'s open models. Groq lists about 100 requests a day for each model, and little text at a time, so it suits short tasks.', notice: null,
+    service: (key) => compatibleProvider({ name: 'Groq', key, baseUrl: (process.env.GROQ_BASE_URL ?? 'https://api.groq.com/openai/v1').replace(/\/$/, ''), usable: (id) => /gpt-oss-\d+b$|qwen|llama-[34]|kimi/.test(id), preferred: (id) => /gpt-oss-120b$/.test(id), fast: (id) => /gpt-oss-20b$/.test(id), budget: 14_000 })
+  },
+  { id: 'ollama', name: 'Ollama', provider: 'On this computer', theme: 'ollama', keyEnv: null, url: 'https://ollama.com/download', effort: false, free: 'Free, with no daily limit. How fast it is depends on your computer.', description: 'Models that run on this computer through Ollama. Free, and nothing you send leaves it.', notice: 'Needs a model that can use tools, and works best with 16 GB of memory or more.', service: ollamaProvider }
 ]
 
 const fromCustom = (p: CustomProvider): DirectSpec => ({
@@ -305,24 +333,25 @@ export function directAdapters(ctx: AdapterContext, kept: Map<string, Kept>, cus
     kept.set(spec.id, sessions)
     const base = { version: null, executable: null, authDetail: null }
     return {
-      id: spec.id, name: spec.name, provider: spec.provider, theme: spec.theme, description: spec.description, notice: spec.notice,
+      id: spec.id, name: spec.name, provider: spec.provider, theme: spec.theme, description: spec.description, notice: spec.notice, free: spec.free ?? null,
       setup: spec.keyEnv ? 'key' : 'program',
       capabilities: { models: true, resume: false, images: true, approvals: true, effort: spec.effort, usage: true, autoModel: SPECS.includes(spec) && spec.keyEnv !== null },
-      installHelp: { command: spec.keyEnv ? '' : process.platform === 'darwin' ? 'brew install ollama' : 'ollama serve', url: spec.url },
+      installHelp: { command: '', url: spec.url },
       loginCommand: null, apiKeyEnv: spec.keyEnv, runsOwnTools: true,
       async detect() {
         if (spec.keyEnv) return { ...base, installed: spec.keyOptional || ctx.key(spec.id) !== null, auth: 'unknown' }
         const version = await fetch(`${ollamaBase()}/api/version`, { signal: AbortSignal.timeout(2500) }).then((r) => r.json() as Promise<{ version: string }>).catch(() => null)
         if (version) return { ...base, installed: true, version: version.version, executable: ollamaBase(), auth: 'signed-in', authDetail: 'Running on this computer' }
-        const executable = ctx.executable('ollama', 'ollama')
+        const executable = ollamaProgram(ctx)
+        if (executable && (await ctx.startOllama(executable))) return { ...base, installed: true, executable, auth: 'signed-in', authDetail: 'Running on this computer' }
         if (!executable) return { ...base, installed: false, auth: 'unknown' }
         const found = await run(executable, ['--version'])
-        return { ...base, installed: true, version: found.stdout.match(/\d+\.\d+\S*/)?.[0] ?? null, executable, auth: 'unknown', error: 'Ollama is installed but not running. Open the Ollama app, then choose Look again.' }
+        return { ...base, installed: true, version: found.stdout.match(/\d+\.\d+\S*/)?.[0] ?? null, executable, auth: 'unknown', error: 'Ollama is installed but could not be started. Open the Ollama app, then choose Look again.' }
       },
       async probe() {
         try {
           const models = await provider.models()
-          if (!spec.keyEnv && models.length === 0) throw new Error('Ollama has no model that can use tools yet. Download one first, for example with: ollama pull qwen3')
+          if (!spec.keyEnv && models.length === 0) throw new Error('Ollama has no model that can use tools yet. Choose Download models to get one.')
           return { auth: 'signed-in', authDetail: spec.keyEnv ? 'API key' : 'Running on this computer', models }
         } catch (error) {
           if (isKeyError(error)) return { auth: 'signed-out', authDetail: `${spec.provider} did not accept this key`, models: [] }

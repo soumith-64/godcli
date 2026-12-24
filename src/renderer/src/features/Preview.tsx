@@ -28,12 +28,7 @@ export default function Preview({ url }: { url: string }) {
   const ask = (): void => {
     const list = problems.map((p) => `- ${p.message}${p.source ? ` (${p.source.replace(`preview://${project.id}/`, '')}:${p.line})` : ''}`).join('\n')
     const text = `The page ${shown} reports ${problems.length === 1 ? 'this error' : 'these errors'} in the preview. Find the cause and fix it.\n\n${list}`
-    const { tabs, splitTab, activeTab, conversations, newConversation, patchConversation } = useApp.getState()
-    const chat = tabs.find((t) => t.type === 'chat' && (t.id === activeTab || t.id === splitTab))
-    const open = chat?.type === 'chat' ? conversations.find((c) => c.id === chat.conversationId) : undefined
-    // What the person has begun to write is never replaced.
-    if (open && !document.querySelector<HTMLTextAreaElement>('textarea[aria-label=Message]')?.value.trim()) void patchConversation(open.id, { draft: text }).then(() => window.dispatchEvent(new CustomEvent('neurodesk:draft', { detail: { id: open.id, text } })))
-    else void newConversation(undefined, text)
+    void useApp.getState().continueChat({ text })
   }
   return (
     <div className="flex h-full flex-col">

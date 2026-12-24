@@ -20,6 +20,8 @@ export interface Ask {
   /** How often to try the same model again when the service is busy. */
   retries: number
   onRetry(seconds: number): void
+  /** Says why nothing is happening yet, and that it is not the model's fault. Null when the wait is over. */
+  onWait(note: string | null): void
 }
 
 /** One conversation in a provider's own message format. History is only ever added to, except for `rewind`. */

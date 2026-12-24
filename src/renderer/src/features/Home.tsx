@@ -15,7 +15,7 @@ export default function Home() {
   const [creating, setCreating] = useState(false)
   const [draft, setDraft] = useState('')
   const confirm = useConfirm()
-  const { pickProject, openProject, openChat, openPage, newConversation, notify } = useApp.getState()
+  const { pickProject, openProject, openChat, openPage, newConversation, continueChat, notify } = useApp.getState()
   const others = projects.filter((p) => p.id !== project?.id)
   const installed = agents.filter((a) => a.installed)
   const agent = agents.find((a) => a.id === settings.defaultAgent)
@@ -38,7 +38,7 @@ export default function Home() {
         <p className="selectable mt-1.5 text-base text-text-2">{project ? project.path : 'Your agents. Your memory. Your machine.'}{project && git?.isRepo ? `, on ${git.branch}` : ''}</p>
 
         {project ? (
-          <form className="composer mt-6 flex items-center bg-raised/90 pr-2" onSubmit={(e) => { e.preventDefault(); void newConversation(undefined, draft.trim() || undefined) }}>
+          <form className="composer mt-6 flex items-center bg-raised/90 pr-2" onSubmit={(e) => { e.preventDefault(); void continueChat(draft.trim() ? { text: draft.trim() } : {}) }}>
             <span className="pl-3.5"><AgentGlyph id={settings.defaultAgent} size={20} /></span>
             <input className="bare h-12 flex-1 bg-transparent px-3 text-base" aria-label="Start a conversation" placeholder={`Start something with ${agent?.name ?? 'an agent'}`} value={draft} onChange={(e) => setDraft(e.target.value)} />
             <Button type="submit" variant="primary">Start<ArrowRight size={14} /></Button>
@@ -71,12 +71,12 @@ export default function Home() {
           <section>
             <div className="mb-1 flex items-center"><h2 className="flex-1 font-semibold">Agents</h2><Button size="sm" variant="ghost" onClick={() => openPage('agents')}>Manage</Button></div>
             {(installed.length ? installed : agents.filter((a) => STARTERS.includes(a.id))).map((a) => (
-              <button key={a.id} type="button" className="row -mx-2 h-8 w-[calc(100%+16px)]" onClick={() => (a.installed ? void newConversation(a.id) : openPage('agents'))}>
+              <button key={a.id} type="button" className="row -mx-2 h-8 w-[calc(100%+16px)]" onClick={() => (a.installed ? void continueChat({ agentId: a.id }) : openPage('agents'))}>
                 <AgentGlyph id={a.id} size={17} className={a.installed ? '' : 'opacity-40 grayscale'} /><span className="flex-1 truncate">{a.name}</span>
                 <span className="text-xs text-text-3">{a.installed ? (a.auth === 'signed-out' ? 'Signed out' : a.auth === 'signed-in' ? 'Ready' : 'Installed') : missingText(a)}</span><StateDot state={!a.installed ? 'offline' : a.auth === 'signed-out' ? 'waiting' : 'idle'} />
               </button>
             ))}
-            {agents.length > 0 && installed.length === 0 && <p className="mt-2 text-text-2">The quickest start is a free key from Google AI Studio. Choose Gemini to add it.</p>}
+            {agents.length > 0 && installed.length === 0 && <p className="mt-2 text-text-2">You can start without paying. The Agents page lists every free way in.</p>}
           </section>
         </div>
       </div>

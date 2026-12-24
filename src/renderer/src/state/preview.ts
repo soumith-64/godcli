@@ -35,7 +35,7 @@ export function openPreview(url = current()): void {
   else usePreview.setState({ problems: [] })
   const tab = { id: 'preview', type: 'preview', url } as const
   const at = tabs.findIndex((t) => t.id === 'preview')
-  const next = at < 0 ? tabs.toSpliced(tabs.findIndex((t) => t.id === activeTab) + 1, 0, tab) : tabs.with(at, tab)
+  const next = at < 0 ? [...tabs, tab] : tabs.with(at, tab)
   const beside = activeTab !== 'preview' && (document.querySelector('main')?.clientWidth ?? 0) >= ROOM
   useApp.setState({ tabs: next, focusMode: false, ...(beside ? { splitTab: 'preview' } : { activeTab: 'preview' }) })
 }

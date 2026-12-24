@@ -20,9 +20,8 @@ export function follow(e: ActivityEvent): void {
 export function showLive(conversationId: string, exists = useApp.getState().tabs.some((t) => t.id === `live:${conversationId}`)): void {
   const { tabs } = useApp.getState()
   const tab = liveTab(conversationId)
-  const at = tabs.findIndex((t) => t.id === `chat:${conversationId}`)
   closed.delete(conversationId)
-  useApp.setState({ activeTab: `chat:${conversationId}`, splitTab: tab.id, ...(exists ? {} : { tabs: tabs.toSpliced(at + 1, 0, tab) }) })
+  useApp.setState({ activeTab: `chat:${conversationId}`, splitTab: tab.id, ...(exists ? {} : { tabs: [...tabs, tab] }) })
 }
 
 /** Views put aside because the person went to another tab; they come back with their conversation. */

@@ -11,9 +11,14 @@ Newest first. Update after every milestone.
 - `run_command` takes `background`, for web servers (`services/servers.ts`). They are listed under Running and end with the app.
 - A Google model the person chose no longer has to answer alone: when it is busy or used up, another Google model answers and the app says so (`switchWhenBusy`). `limitFallback` now also covers an agent that is too busy.
 - "Allow commands" permission (`full`, stored as `automatic` with `run_all`), and "Allow all commands here" on an approval. Commands recognised as risky, blocked commands, credentials and files outside the project still ask.
-- `windows.yml` builds the installer, installs it, opens it, and publishes a release for a `v*` tag.
+- `windows.yml` builds the installer, installs it, opens it, and publishes a release when a new version number reaches `main`.
 
-**Not checked.** On a Mac, on Windows by hand, or with a real model.
+- "Free to use" on the Agents page: Gemini, OpenRouter (Automatic uses only its free models), Groq, local models, and Codex with a ChatGPT account. OpenAI's own way to share a ChatGPT plan with other apps covers only Plus and Pro (checked 24 December 2026), so it is not a free route.
+- Local models are downloaded in the app (`services/local-models.ts`), and Ollama is started when it is installed but closed. They answer one at a time, and Compare can use several of them.
+- Everything that is ready connects by itself at the start (`connectAll`), and an agent being installed or signed in connects when it is done (`expect`). What the person disconnected stays away.
+- Each folder has one chat it returns to (`chatId`). New tabs go to the end, the live view is no longer a tab, and the agent named at the top is the one in the folder's chat instead of the default.
+
+**Not checked.** On a Mac, on Windows by hand, with a real model, or with a real OpenRouter, Groq or Ollama.
 
 ## 2026-12-24: faster tasks, and files and commands shown live
 

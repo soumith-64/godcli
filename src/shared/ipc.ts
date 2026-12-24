@@ -1,6 +1,6 @@
 import type {
   ActivityEvent, AgentId, AgentInfo, ApplyResult, ApprovalDecision, ApprovalRequest, Conversation, CopyChange, DiffContent, FileChange,
-  FileContent, FileEntry, GitCommit, GitStatus, Handover, LogEntry, Memory, MemoryInput, MemoryPatch, Message,
+  FileContent, FileEntry, GitCommit, GitStatus, Handover, LocalState, LogEntry, Memory, MemoryInput, MemoryPatch, Message,
   PendingAttachment, PermissionProfile, Project, PushEvent, PushEvents, ReadDocument, RevertResult, RunningProcess, SaveResult, ScreenSource, SearchHit, Settings,
   SpeechStatus, StorageStats, Task, TerminalInfo, TimelineQuery
 } from './types'
@@ -40,7 +40,8 @@ export interface IpcApi {
   'conversations:attachment': (attachmentId: string) => string | null
 
   'conversations:isolate': (id: string) => Conversation
-  'conversations:compare': (projectId: string, prompt: string, agentIds: AgentId[]) => Conversation[]
+  /** `model` is null for the agent's own choice. */
+  'conversations:compare': (projectId: string, prompt: string, entries: { agentId: AgentId; model: string | null }[]) => Conversation[]
   'copy:changes': (conversationId: string) => CopyChange[]
   'copy:diff': (conversationId: string, path: string) => DiffContent
   'copy:apply': (conversationId: string, skipConflicts: boolean) => ApplyResult
@@ -52,6 +53,12 @@ export interface IpcApi {
   'agents:refresh': () => AgentInfo[]
   'agents:connect': (id: AgentId) => AgentInfo[]
   'agents:disconnect': (id: AgentId) => AgentInfo[]
+  /** Watches for an agent the person is installing or signing in to, and connects it when it is ready. */
+  'agents:expect': (id: AgentId) => void
+  'local:state': () => LocalState
+  'local:pull': (model: string) => void
+  'local:cancel': (model: string) => void
+  'local:remove': (model: string) => void
   'agents:login': (id: AgentId) => { url: string | null; command: string | null }
   'agents:setApiKey': (id: AgentId, key: string | null) => AgentInfo[]
   'agents:handover': (conversationId: string) => Handover
@@ -133,7 +140,7 @@ export const CHANNELS = [
   'conversations:messages', 'conversations:activity', 'conversations:changes', 'conversations:attachment',
   'conversations:isolate', 'conversations:compare', 'copy:changes', 'copy:diff', 'copy:apply',
   'agent:send', 'agent:interrupt', 'agent:running', 'agents:list', 'agents:refresh', 'agents:connect',
-  'agents:disconnect', 'agents:login', 'agents:setApiKey', 'agents:handover', 'agents:switch',
+  'agents:disconnect', 'agents:login', 'agents:expect', 'local:state', 'local:pull', 'local:cancel', 'local:remove', 'agents:setApiKey', 'agents:handover', 'agents:switch',
   'approvals:list', 'approvals:resolve', 'changes:diff', 'changes:revert',
   'memory:list', 'memory:create', 'memory:update', 'memory:delete', 'memory:export', 'memory:import', 'memory:importInstructions', 'memory:similar',
   'mcp:secrets', 'mcp:setSecret', 'mcp:test', 'documents:read', 'images:text', 'screen:sources', 'screen:capture',
@@ -150,7 +157,7 @@ void _exhaustive
 
 export const PUSH_CHANNELS = [
   'message:upsert', 'message:delta', 'activity:upsert', 'conversation:upsert', 'turn:state', 'turn:plan', 'turn:waiting', 'turn:usage',
-  'turn:changes', 'speech:status', 'approval:request', 'approval:resolved', 'agents:updated', 'files:changed', 'preview:url', 'preview:problem', 'terminal:data',
+  'turn:changes', 'speech:status', 'approval:request', 'approval:resolved', 'agents:updated', 'files:changed', 'local:pulls', 'preview:url', 'preview:problem', 'terminal:data',
   'terminal:exit', 'log', 'notice', 'menu'
 ] as const satisfies readonly PushEvent[]
 

@@ -219,6 +219,25 @@ export interface AgentInfo {
   error: string | null
   custom: boolean
   freeUse: FreeUse[]
+  /** What the company lets people use without paying, in one or two sentences. */
+  free: string | null
+}
+
+/** A local model that is being downloaded. Sizes are in bytes, as Ollama reports them. */
+export interface Pull {
+  model: string
+  status: string
+  done: number
+  total: number
+  error: string | null
+}
+export interface LocalState {
+  /** In GB. */
+  memory: number
+  /** Free disk space in GB. */
+  free: number | null
+  installed: boolean
+  pulls: Pull[]
 }
 
 export interface CustomAgent {
@@ -482,6 +501,8 @@ export interface Settings {
   limitFallback: AgentId | null
   /** Let another model of the same company answer when the chosen one is busy. */
   switchWhenBusy: boolean
+  /** Agents the person disconnected, which are not connected again by themselves. */
+  disconnected: AgentId[]
   /** Keeps a Google AI Studio key inside the free limits. */
   freeLimit: FreeLimit
   roles: Role[]
@@ -552,6 +573,7 @@ export const DEFAULT_SETTINGS: Settings = {
   executableOverrides: {},
   limitFallback: null,
   switchWhenBusy: true,
+  disconnected: [],
   // Read in AI Studio for one free project in October 2026. Google may give another project other numbers.
   freeLimit: { on: true, flash: 20, lite: 500 },
   roles: [
@@ -630,6 +652,7 @@ export interface PushEvents {
   'agents:updated': AgentInfo[]
   'files:changed': { projectId: string; paths: string[] }
   'speech:status': SpeechStatus
+  'local:pulls': Pull[]
   /** An agent's server is ready. */
   'preview:url': { conversationId: string; url: string }
   /** A page in the preview reported an error. */
