@@ -2,6 +2,22 @@
 
 Newest first. Update after every milestone.
 
+## 2026-12-24: the film and README show Linkit AI and Orchestra
+
+- Filmed again in the renamed app. New scenes: who learned and used each note, Orchestra, and local models. The film is now two minutes.
+- The README adds Orchestra, free options, local models, web preview and the Windows download. The tour page has the same steps.
+- `docs/media` and `docs/index.html` show 0.7.0, before account sign-in moved to the top of the Agents page.
+
+## 2026-12-24: a film, and a README led by shared memory
+
+**Asked for by the owner.** Shared memory as the main highlight, a highly animated video on GitHub, and a full README with diagrams, architecture, structure and security.
+
+**Changed**
+- `docs/media/film.mp4`: 94 seconds, made by `docs/media/src/trailer.html` and `trailer.mjs` from the frames of `record.mjs`. `film.webp` is its short loop for the top of the README.
+- `record.mjs` tells Claude Code a rule, then asks Codex and Gemini. It stops if the app did not really give them the note.
+- New animated pictures from `diagrams.py`: shared memory, architecture and security. Each line in the security one is what `policy.ts` decides on Automatic.
+- README and the scrolling page start with shared memory.
+
 ## 2026-12-24: installing Ollama on Windows (0.7.2)
 
 GitHub's Windows check refused the genuine installer: started from PowerShell 7, Windows PowerShell inherits modules it cannot load and reads no signature. The app now leaves that setting out, and says so when a signature cannot be read.

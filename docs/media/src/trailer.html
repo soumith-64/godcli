@@ -1,0 +1,325 @@
+<!doctype html>
+<meta charset="utf-8">
+<!-- The animated film. trailer.mjs opens this page, calls draw(t) for every picture and saves what it sees. -->
+<style>
+*{box-sizing:border-box;margin:0}
+body{width:1920px;height:1080px;overflow:hidden;background:#0c0c11;color:#f4f3fa;font-family:Instrument}
+#back,#front{position:absolute;inset:0}
+.scene{position:absolute;inset:0;display:none}
+.scene>*{position:absolute}
+.w{display:inline-block;white-space:pre;will-change:transform}
+h1{font-size:104px;line-height:1.02;letter-spacing:-.03em;font-weight:650}
+h2{font-size:84px;line-height:1.03;letter-spacing:-.03em;font-weight:650}
+p{font-size:35px;line-height:1.35;color:#c4c2d2;font-weight:500}
+.cap{width:540px;top:0;height:1080px;display:flex;flex-direction:column;justify-content:center;gap:30px}
+.win{width:1200px;height:830px;top:125px;perspective:2200px}
+.win>div{width:100%;height:100%;border-radius:22px;overflow:hidden;border:1.5px solid #5d5a6c;background:#0c0c11}
+.win canvas{display:block;width:100%;height:100%}
+.tok{width:150px;height:150px;border-radius:42px;border:4px solid;display:grid;place-items:center;font-size:68px;font-weight:600;background:#0c0c11}
+.tok small{position:absolute;top:168px;font-size:30px;font-weight:600;color:#f4f3fa;white-space:nowrap}
+.bub{padding:26px 34px;border-radius:30px;font-size:36px;font-weight:550;line-height:1.25;color:#fff}
+.note{width:560px;padding:38px 40px 42px 70px;border-radius:20px;background:#f4f1ea;color:#24212c;font-size:40px;line-height:1.25;font-weight:600;box-shadow:0 40px 90px #0009}
+.note::before{content:"";position:absolute;left:44px;top:0;bottom:0;width:3px;background:#d9cfc0}
+.note b{display:block;font-size:25px;color:#6b6578;margin-bottom:12px}
+.mono{font-family:Mono;font-size:38px;font-weight:500;white-space:pre}
+.card{border:2px solid #45435a;border-radius:24px;background:#15151d;padding:34px 40px}
+.pill{display:inline-block;border-radius:14px;padding:12px 24px;font-size:32px;font-weight:650}
+</style>
+<canvas id="back" width="1920" height="1080"></canvas>
+<main></main>
+<script>
+const TONES = { base: [91, 107, 240], claude: [214, 92, 60], codex: [16, 150, 118], gemini: [52, 110, 226] }
+const INK = { base: '#a99efb', claude: '#ff8f6c', codex: '#34d399', gemini: '#7db2ff' }
+const AGENTS = [['Cl', 'Claude Code', '#ff845e'], ['Cx', 'Codex', '#34d399'], ['G', 'Gemini', '#60a5fa']]
+const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v))
+const mix = (a, b, k) => a + (b - a) * k
+const on = (t, from, length = 0.6) => clamp((t - from) / length)
+const out = (k) => 1 - (1 - k) ** 4
+const inOut = (k) => (k < 0.5 ? 8 * k ** 4 : 1 - (-2 * k + 2) ** 4 / 2)
+const spring = (k) => (k <= 0 ? 0 : k >= 1 ? 1 : 1 - Math.exp(-6 * k) * Math.cos(9 * k) * (1 - k))
+const el = (html, parent) => { parent.insertAdjacentHTML('beforeend', html); return parent.lastElementChild }
+const put = (node, { x = 0, y = 0, s = 1, r = 0, o = 1, blur = 0 }) => {
+  node.style.transform = `translate(${x}px,${y}px) rotate(${r}deg) scale(${s})`
+  node.style.opacity = o
+  node.style.filter = blur > 0.05 ? `blur(${blur}px)` : ''
+}
+/** Splits a line into words that rise one after another. */
+const words = (node) => {
+  node.innerHTML = node.textContent.split(' ').map((w) => `<span class="w">${w} </span>`).join('')
+  const all = [...node.children]
+  return (t, from, gap = 0.075) => all.forEach((w, i) => { const k = out(on(t, from + i * gap, 0.7)); put(w, { y: (1 - k) * 70, r: (1 - k) * 5, o: k, blur: (1 - k) * 10 }) })
+}
+const token = (i, parent, x, y) => {
+  const [letters, name, color] = AGENTS[i]
+  return el(`<div class="tok" style="left:${x - 75}px;top:${y - 75}px;color:${color};border-color:${color}bb;background:color-mix(in srgb,${color} 22%,#0c0c11)">${letters}<small>${name}</small></div>`, parent)
+}
+const LOGO = '<svg viewBox="2.5 2.5 18.5 19" fill="none" stroke-linecap="round" stroke-width="2.3" style="overflow:visible"><path class="wire" pathLength="1" stroke-dasharray="1" d="M6.4 6.4v7.8c0 2.4 1.4 3.8 3.8 3.8h7" stroke="#8b7cf6"/><path class="dot" d="M11.6 12.4l5-5" stroke="#7db2ff"/><circle class="dot" cx="6.4" cy="5.8" r="2.9" fill="#8b7cf6"/><circle class="dot" cx="17.4" cy="6.6" r="2.4" fill="#7db2ff"/><circle class="dot" cx="17.8" cy="18" r="2.4" fill="#5b6bf0"/></svg>'
+const drawLogo = (svg, t, from) => {
+  svg.querySelector('.wire').style.strokeDashoffset = 1 - inOut(on(t, from, 1.1))
+  svg.querySelectorAll('.dot').forEach((d, i) => { const k = spring(on(t, from + 0.35 + i * 0.12, 0.8)); d.style.transformBox = 'fill-box'; d.style.transformOrigin = 'center'; d.style.transform = `scale(${k})` })
+}
+
+const RULE = 'Always write amounts by the handful, never in grams.'
+const SCENES = []
+/** A scene is told its own time. It fades out over its last moments while the next one arrives. */
+const scene = (length, tone, make) => {
+  const node = el('<section class="scene"></section>', document.querySelector('main'))
+  const at = SCENES.length ? SCENES.at(-1).at + SCENES.at(-1).length : 0
+  SCENES.push({ at, length, tone, node, draw: make(node) })
+}
+
+// Film -----------------------------------------------------------------
+let film
+const pictures = new Map()
+const pictureAt = (second) => {
+  const all = film.frames
+  let a = 0
+  let b = all.length - 1
+  while (a < b) { const m = (a + b + 1) >> 1; if (all[m].at <= second) a = m; else b = m - 1 }
+  return all[a].file
+}
+const loadPicture = async (file) => {
+  if (!pictures.has(file)) {
+    if (pictures.size > 40) pictures.delete(pictures.keys().next().value)
+    const image = new Image()
+    image.src = `film/${file}`
+    await image.decode()
+    pictures.set(file, image)
+  }
+  return pictures.get(file)
+}
+const M = (name, plus = 0) => { const m = film.marks.find((m) => m.name === name); if (!m) throw new Error(`No mark ${name}`); return m.at + plus }
+const B = (name, plus = 0) => film.boxes[name].at + plus
+const WHOLE = { x: 0, y: 0, width: 1440, height: 900 }
+
+/**
+ * A part of the recording beside a caption.
+ * cuts: [from, to, seconds on screen]. shots: [scene time, box to look at, width of the view]. ring: [scene time, box].
+ */
+const footage = (length, tone, { title, sub, side = 'left', cuts, shots, rings = [] }) => scene(length, tone, (node) => {
+  const left = side === 'left'
+  const cap = el(`<div class="cap" style="${left ? 'left:96px' : 'right:70px'}"><h2>${title}</h2><p>${sub}</p></div>`, node)
+  const rise = words(cap.children[0])
+  cap.children[0].style.color = '#fff'
+  const win = el(`<div class="win" style="${left ? 'left:668px' : 'left:56px'}"><div><canvas width="1200" height="830"></canvas></div></div>`, node)
+  const g = win.querySelector('canvas').getContext('2d')
+  g.imageSmoothingQuality = 'high'
+  const spot = (box, width) => {
+    const b = typeof box === 'string' ? film.boxes[box] : box
+    const w = Math.min(width, 900 * 1200 / 830)
+    const h = w * 830 / 1200
+    return { x: clamp(b.x + Math.min(b.width, w) / 2 - w / 2, 0, 1440 - w), y: clamp(b.y + b.height / 2 - h / 2, 0, 900 - h), w }
+  }
+  return async (t) => {
+    rise(t, 0.15)
+    const k = out(on(t, 0.6, 0.8))
+    put(cap.children[1], { y: (1 - k) * 30, o: k })
+    let rest = t
+    let second = cuts.at(-1)[1]
+    for (const [from, to, seconds] of cuts) { if (rest < seconds) { second = mix(from, to, rest / seconds); break } rest -= seconds }
+    let cam = spot(shots[0][1], shots[0][2])
+    for (const [at, box, width] of shots.slice(1)) { const next = spot(box, width); const e = inOut(on(t, at, 1.1)); cam = { x: mix(cam.x, next.x, e), y: mix(cam.y, next.y, e), w: mix(cam.w, next.w, e) } }
+    const image = await loadPicture(pictureAt(second))
+    const q = image.naturalWidth / 1440
+    g.drawImage(image, cam.x * q, cam.y * q, cam.w * q, cam.w * q * 830 / 1200, 0, 0, 1200, 830)
+    const z = 1200 / cam.w
+    for (const [at, name, until = 99] of rings) {
+      const r = out(on(t, at, 0.5)) * (1 - on(t, until, 0.3))
+      if (r <= 0 || second < film.boxes[name].at - 0.15) continue
+      const b = film.boxes[name]
+      const pad = 9 + (1 - r) * 30
+      g.globalAlpha = r
+      g.strokeStyle = g.shadowColor = INK[tone]
+      g.shadowBlur = 26
+      g.lineWidth = 4
+      g.beginPath()
+      g.roundRect((b.x - cam.x) * z - pad, (b.y - cam.y) * z - pad, Math.min(b.width * z, 1140) + pad * 2, b.height * z + pad * 2, 14)
+      g.stroke()
+      g.shadowBlur = 0
+      g.globalAlpha = 1
+    }
+    const come = out(on(t, 0, 0.9))
+    const turn = (left ? -1 : 1) * mix(34, 7 - t * 0.5, come)
+    win.firstElementChild.style.transform = `translate3d(${(left ? 1 : -1) * (1 - come) * 900}px,0,0) rotateY(${turn}deg) rotateX(${mix(8, 1.5, come)}deg)`
+    win.firstElementChild.style.boxShadow = `0 50px 140px rgba(0,0,0,.7),0 0 120px rgba(${TONES[tone]},.35)`
+    win.style.opacity = come
+  }
+})
+
+function build() {
+  // 1. The problem.
+  scene(7.4, 'claude', (node) => {
+    const line1 = words(el('<h1 style="left:0;right:0;top:120px;text-align:center">You explain it to one AI.</h1>', node))
+    const line2 = words(el('<h1 style="left:0;right:0;top:120px;text-align:center">The next one has no idea.</h1>', node))
+    const h = node.querySelectorAll('h1')
+    const toks = [0, 1, 2].map((i) => token(i, node, 480 + i * 480, 780))
+    const said = el(`<div class="bub" style="left:270px;top:430px;width:560px;background:#8c3b26">${RULE}</div>`, node)
+    said.style.transformOrigin = '30% 100%'
+    const asks = ['How much rice?', 'In grams, right?'].map((q, i) => {
+      const b = el(`<div class="bub" style="left:${770 + i * 480}px;top:560px;width:380px;text-align:center;background:${['#0b5e4b', '#23479c'][i]}">${q}</div>`, node)
+      b.style.transformOrigin = '50% 100%'
+      return b
+    })
+    return (t) => {
+      line1(t, 0.2)
+      line2(t, 3.2)
+      h[0].style.opacity = 1 - on(t, 2.8, 0.35)
+      toks.forEach((n, i) => { const k = spring(on(t, 0.3 + i * 0.15, 1)); const active = i === 0 ? 1 - on(t, 3, 0.4) : on(t, 3.2 + (i - 1) * 0.9, 0.3); put(n, { y: (1 - k) * 260 + Math.sin(t * 2 + i) * 6, s: 0.92 + active * 0.14, o: k * (0.45 + active * 0.55), r: i && t > 3.4 + (i - 1) * 0.9 ? Math.sin((t - 3.4) * 14) * 6 * Math.exp(-(t - 3.4 - (i - 1) * 0.9) * 2.4) : 0 }) })
+      const s = spring(on(t, 1.1, 0.9))
+      put(said, { s, o: clamp(s * 2) * (1 - on(t, 3, 0.4) * 0.65) })
+      asks.forEach((b, i) => { const a = spring(on(t, 3.6 + i * 0.9, 0.9)); put(b, { s: a, o: clamp(a * 2) }) })
+    }
+  })
+
+  // 2. The answer.
+  scene(5.2, 'base', (node) => {
+    const mark = el(`<div style="left:810px;top:170px;width:300px;height:300px">${LOGO}</div>`, node)
+    const name = words(el('<h1 style="left:0;right:0;top:530px;text-align:center;font-size:150px">Linkit AI</h1>', node))
+    const line = words(el('<p style="left:0;right:0;top:740px;text-align:center;font-size:54px;color:#dcdaf0">Many AI agents. One shared memory.</p>', node))
+    return (t) => {
+      drawLogo(mark, t, 0.1)
+      put(mark, { s: mix(1.5, 1, out(on(t, 0, 1.4))), r: mix(-20, 0, out(on(t, 0, 1.4))) })
+      name(t, 0.8, 0.13)
+      line(t, 1.7, 0.1)
+    }
+  })
+
+  // 3. Shared memory, in the real app.
+  footage(5.6, 'claude', { title: 'Tell one agent, once.', sub: 'This is the real app. Claude Code gets the message.', cuts: [[M('teach', 1.6), B('told', 0.5), 5.6]], shots: [[0, { x: 177, y: 780, width: 700, height: 100 }, 900], [4.2, 'told', 860]], rings: [[4.8, 'told']] })
+  footage(4.6, 'claude', { title: 'It is written down.', sub: 'Word for word, by itself. There is nothing to set up.', cuts: [[B('remembered', -1.4), B('remembered', 1.6), 4.6]], shots: [[0, WHOLE, 1300], [1, 'remembered', 620]], rings: [[2, 'remembered']] })
+  footage(4.8, 'claude', { title: 'As plain text you can edit.', sub: 'The file sits in your own project folder.', cuts: [[B('text', -0.05), M('second', -0.1), 4.8]], shots: [[0, WHOLE, 1300], [1.1, { x: 177, y: 200, width: 640, height: 200 }, 760]], rings: [[2.2, 'text']] })
+  footage(8.6, 'codex', { title: 'Codex already knows.', sub: 'A different AI, in a new conversation.', cuts: [[M('second', 2.8), M('second', 5.4), 2.4], [B('shared', -3.2), B('shared', 2.2), 6.2]], shots: [[0, { x: 177, y: 780, width: 700, height: 100 }, 900], [2.2, 'shared', 620], [5.6, 'chutney', 560]], rings: [[3.6, 'shared', 5.4], [6.6, 'chutney']] })
+  footage(6.4, 'gemini', { title: 'So does Gemini.', sub: 'Every agent gets the notes that matter for the question.', cuts: [[M('third', 3.2), B('handful', 2.2), 6.4]], shots: [[0, { x: 177, y: 780, width: 700, height: 100 }, 900], [2.7, 'handful', 800]], rings: [[4.1, 'handful']] })
+
+  footage(5.4, 'gemini', { title: 'See who learned what.', sub: 'And which agent used it. Every link is a real event.', cuts: [[B('flow', -0.6), B('flow', 3), 5.4]], shots: [[0, { x: 139, y: 0, width: 1301, height: 900 }, 1301], [0.9, 'flow', 840]] })
+
+  // 4. What that means.
+  scene(5.4, 'base', (node) => {
+    const line = words(el('<h1 style="left:0;right:0;top:96px;text-align:center;font-size:130px">Say it once.</h1>', node))
+    const toks = [[330, 640], [1590, 640], [960, 900]].map(([x, y], i) => token(i, node, x, y))
+    toks[2].querySelector('small').style.cssText = 'top:52px;left:176px'
+    const wires = el('<svg width="1920" height="1080" fill="none" stroke-width="5" stroke-linecap="round"><path pathLength="1" d="M420 620C520 560 580 540 670 540" stroke="#ff845e"/><path pathLength="1" d="M1250 540C1340 540 1400 560 1500 620" stroke="#34d399"/><path pathLength="1" d="M960 690V810" stroke="#60a5fa"/></svg>', node)
+    const note = el(`<div class="note" style="left:680px;top:400px"><b>Shared memory</b>${RULE}</div>`, node)
+    return (t) => {
+      line(t, 0.5, 0.16)
+      const k = spring(on(t, 0, 1.1))
+      put(note, { s: mix(0.3, 1, k), r: mix(-24, -2 + Math.sin(t * 1.6) * 1.2, k), o: clamp(k * 3) })
+      toks.forEach((n, i) => { const a = spring(on(t, 0.7 + i * 0.25, 1)); put(n, { s: a * (1 + 0.05 * Math.sin(t * 5 - i)), o: clamp(a * 2) }) })
+      ;[...wires.children].forEach((w, i) => { w.style.strokeDasharray = 1; w.style.strokeDashoffset = 1 - inOut(on(t, 1 + i * 0.25, 0.8)) })
+    }
+  })
+
+  // 5. Agents together, and the person in charge.
+  scene(4.4, 'codex', (node) => {
+    const line = words(el('<h1 style="left:0;right:0;top:150px;text-align:center;font-size:150px">Orchestra mode</h1>', node))
+    const sub = words(el('<p style="left:0;right:0;top:340px;text-align:center;font-size:50px;color:#fff">One task. A whole team.</p>', node))
+    const jobs = [[2, 'plans'], [0, 'builds'], [1, 'checks']].map(([i, job], n) => { const x = 480 + n * 480; const t = token(i, node, x, 660); t.querySelector('small').textContent = AGENTS[i][1]; return [t, el(`<p style="left:${x - 200}px;width:400px;top:830px;text-align:center;font-size:44px;font-weight:650;color:${AGENTS[i][2]}">${job}</p>`, node)] })
+    const wires = el('<svg width="1920" height="1080" fill="none" stroke="#fff" stroke-opacity=".55" stroke-width="6" stroke-linecap="round"><path pathLength="1" d="M590 660H845"/><path pathLength="1" d="M1070 660H1325"/></svg>', node)
+    return (t) => {
+      line(t, 0.1, 0.16)
+      sub(t, 0.7)
+      jobs.forEach(([n, job], i) => { const k = spring(on(t, 0.9 + i * 0.5, 0.9)); put(n, { s: k * (1 + 0.04 * Math.sin(t * 5 - i)), o: clamp(k * 2) }); const j = out(on(t, 1.2 + i * 0.5, 0.6)); put(job, { y: (1 - j) * 30, o: j }) })
+      ;[...wires.children].forEach((w, i) => { w.style.strokeDasharray = 1; w.style.strokeDashoffset = 1 - inOut(on(t, 1.2 + i * 0.5, 0.6)) })
+    }
+  })
+  footage(5.4, 'codex', { title: 'Pick who does what.', sub: 'Use a ready-made team and rules, or write your own.', cuts: [[M('orchestra', 2.4), B('team', 0.2), 3.4], [M('rules', 0.4), M('rules', 2.4), 2]], shots: [[0, { x: 139, y: 0, width: 900, height: 900 }, 1301], [0.9, { x: 177, y: 90, width: 640, height: 620 }, 820]] })
+  footage(9.6, 'codex', { title: 'Watch them build it.', sub: 'Your page changes beside them as they work.', cuts: [[M('team', -0.6), B('checked', 2.2), 9.6]], shots: [[0, { x: 139, y: 0, width: 1301, height: 900 }, 1301], [1.6, 'members', 800], [6.2, { x: 139, y: 0, width: 1301, height: 900 }, 1301]], rings: [[8, 'checked']] })
+  footage(7.4, 'codex', { side: 'right', title: 'Swap agents in the middle of a job.', sub: 'The next one gets a note you can read and edit first.', cuts: [[B('handover', -2), B('handover', 2.4), 3.8], [M('undo', -3.6), M('undo', -0.1), 3.6]], shots: [[0, WHOLE, 1300], [1.1, 'handover', 880], [3.9, { x: 177, y: 200, width: 700, height: 500 }, 1000]] })
+  footage(8, 'base', { side: 'right', title: 'Ask three at once.', sub: 'Each works in its own copy of your project. Keep the answer you like.', cuts: [[M('compare', 3.6), M('compare', 6.4), 2.2], [B('columns', -3), M('orchestra', -0.2), 5.8]], shots: [[0, { x: 139, y: 0, width: 1301, height: 900 }, 1301]] })
+  footage(4.8, 'claude', { side: 'left', title: 'Nothing changes until you say yes.', sub: 'On the normal setting, you see the exact text first.', cuts: [[M('approve', -0.4), M('approve', 3.6), 4.8]], shots: [[0, WHOLE, 1300], [0.9, 'approval', 700]], rings: [[1.9, 'approval']] })
+  footage(4.2, 'claude', { side: 'left', title: 'See every change.', sub: 'Green lines are new.', cuts: [[B('diff', 0.3), B('diff', 2.2), 4.2]], shots: [[0, WHOLE, 1300], [0.9, { x: 177, y: 100, width: 963, height: 200 }, 900]] })
+  footage(4.6, 'codex', { side: 'left', title: 'Take any of it back.', sub: 'Undo one file and keep the rest.', cuts: [[B('undone', -2.6), B('undone', 1.2), 4.6]], shots: [[0, WHOLE, 1300], [0.8, 'undone', 700]], rings: [[3.2, 'undone']] })
+
+  // 6. Security. Each line is what the code does: redact.ts, policy.ts and credentials.ts.
+  scene(10.4, 'base', (node) => {
+    const head = words(el('<h1 style="left:120px;top:92px">Safe by design.</h1>', node))
+    const rows = [
+      ['Secrets are removed before anything is remembered.', '<span class="mono">API_KEY=<span class="hide" style="position:relative;display:inline-block"><span class="a">8f3kD92mQ7xLw0</span><span class="b" style="position:absolute;left:0;top:0;color:#4ade80">[redacted]</span></span></span>'],
+      ['Risky commands always ask, even on Automatic.', '<span class="mono">rm -rf photos</span><span class="pill ask" style="position:absolute;right:40px;top:26px;background:#f5b83d;color:#241700">Ask first</span>'],
+      ['Your computer’s own secure store encrypts your keys.', '<span class="mono keys" style="color:#a99efb"></span>']
+    ].map(([text, demo], i) => {
+      const y = 270 + i * 200
+      const label = el(`<p style="left:120px;top:${y + 22}px;width:690px;font-size:42px;line-height:1.2;color:#f4f3fa;font-weight:600">${text}</p>`, node)
+      const card = el(`<div class="card" style="left:880px;top:${y}px;width:920px;height:132px;display:flex;align-items:center">${demo}</div>`, node)
+      return [label, card]
+    })
+    const foot = words(el('<p style="left:120px;top:900px;font-size:58px;color:#fff;font-weight:650">No Linkit account, server or tracking.</p>', node))
+    const [a, b, ask, keys] = ['.a', '.b', '.ask', '.keys'].map((q) => node.querySelector(q))
+    return (t) => {
+      head(t, 0.2)
+      rows.forEach(([label, card], i) => {
+        const k = out(on(t, 0.9 + i * 2, 0.7))
+        put(label, { x: (1 - k) * -80, o: k })
+        put(card, { x: (1 - k) * 200, o: k })
+      })
+      const wipe = inOut(on(t, 2, 0.6))
+      a.style.opacity = 1 - wipe
+      a.style.filter = `blur(${wipe * 14}px)`
+      put(b, { o: wipe, s: mix(1.3, 1, wipe) })
+      const p = spring(on(t, 4.1, 0.8))
+      put(ask, { s: p, o: clamp(p * 2) })
+      const plain = 'your-secret-key-0123456789'
+      const locked = on(t, 5.9, 1.3)
+      keys.textContent = [...plain].map((c, i) => (i / plain.length < locked ? '3fA9c7Kx2Lq8'[(i * 7 + (i / plain.length > locked - 0.15 ? Math.floor(t * 24) : 0)) % 12] : c)).join('')
+      keys.style.color = locked >= 1 ? '#4ade80' : '#a99efb'
+      foot(t, 7.3, 0.14)
+    }
+  })
+
+  // 7. The end.
+  scene(6.2, 'base', (node) => {
+    const mark = el(`<div style="left:860px;top:150px;width:200px;height:200px">${LOGO}</div>`, node)
+    const name = words(el('<h1 style="left:0;right:0;top:400px;text-align:center;font-size:136px">Your agents, together.</h1>', node))
+    const link = el('<p style="left:0;right:0;top:620px;text-align:center;font-size:52px;color:#fff;font-weight:600">github.com/soumith-64/godcli</p>', node)
+    const free = el('<p style="left:0;right:0;top:706px;text-align:center">Free and open source. An early build.</p>', node)
+    const honest = el('<p style="left:0;right:0;bottom:64px;text-align:center;font-size:27px;color:#a5a3b5">Filmed in the real app. The AI’s replies were written in advance. Not affiliated with Anthropic, OpenAI or Google.</p>', node)
+    return (t) => {
+      drawLogo(mark, t, 0)
+      name(t, 0.4, 0.12)
+      ;[[link, 1.3], [free, 1.6], [honest, 2]].forEach(([n, at]) => { const k = out(on(t, at, 0.8)); put(n, { y: (1 - k) * 40, o: k }) })
+    }
+  })
+}
+
+// Behind everything: a glow in the colour of whoever is working, and slow specks.
+const g = document.getElementById('back').getContext('2d')
+const specks = Array.from({ length: 80 }, (_, i) => ({ x: (i * 733.7) % 1920, y: (i * 419.3) % 1080, z: 0.3 + ((i * 97) % 70) / 100 }))
+function backdrop(t, color) {
+  g.fillStyle = '#0c0c11'
+  g.fillRect(0, 0, 1920, 1080)
+  for (const [x, y, r, a] of [[1600 + Math.sin(t * 0.4) * 160, -60, 1150, 0.55], [160 + Math.cos(t * 0.3) * 160, 1180, 1000, 0.4]]) {
+    const glow = g.createRadialGradient(x, y, 0, x, y, r)
+    glow.addColorStop(0, `rgba(${color},${a})`)
+    glow.addColorStop(1, `rgba(${color},0)`)
+    g.fillStyle = glow
+    g.fillRect(0, 0, 1920, 1080)
+  }
+  g.fillStyle = '#fff'
+  for (const s of specks) {
+    g.globalAlpha = s.z * 0.35
+    g.beginPath()
+    g.arc((s.x + t * 22 * s.z) % 1920, (s.y - t * 30 * s.z + 10800) % 1080, s.z * 2.6, 0, 7)
+    g.fill()
+  }
+  g.globalAlpha = 1
+}
+async function start(data) {
+  film = data
+  build()
+  await document.fonts.ready
+  return SCENES.at(-1).at + SCENES.at(-1).length
+}
+async function draw(t) {
+  const now = SCENES.findLastIndex((s) => s.at <= t)
+  const color = TONES[SCENES[now].tone].map((c, i) => Math.round(mix(TONES[SCENES[Math.max(0, now - 1)].tone][i], c, inOut(on(t, SCENES[now].at - 0.1, 0.9)))))
+  backdrop(t, color)
+  for (const [i, s] of SCENES.entries()) {
+    const leaving = i === SCENES.length - 1 ? 0 : on(t, s.at + s.length - 0.35, 0.35)
+    const shown = t >= s.at && t < s.at + s.length
+    s.node.style.display = shown ? 'block' : 'none'
+    if (!shown) continue
+    await s.draw(t - s.at)
+    put(s.node, { s: 1 + leaving ** 2 * 0.08, o: 1 - leaving, blur: leaving * 12 })
+  }
+}
+</script>
