@@ -38,7 +38,7 @@ const claude = await anthropicServer([
   { text: 'I wrote a short usage guide in `docs/usage.md`.' },
   { text: 'Here is a plan:\n\n- [ ] Validate the query string\n- [ ] Return 400 for bad input\n- [ ] Test both cases' },
   { tool: 'Write', input: { file_path: join(project, 'docs/passes.md'), content: '# Pass times\n\nThe next pass is at 21:40.\n' } },
-  { tool: 'Bash', input: { command: 'for i in 1 2 3 4 5 6 7 8; do echo "link $i works"; sleep 0.5; done', description: 'Check the links' } },
+  { tool: 'Bash', input: { command: 'for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16; do echo "link $i works"; sleep 0.5; done', description: 'Check the links' } },
   { text: 'The guide is in `docs/passes.md`, and its links work.' }
 ])
 const patch = "*** Begin Patch\n*** Update File: src/server.ts\n@@\n import { satellites } from './routes/satellites'\n+import { health } from './routes/health'\n@@\n createServer((req, res) => {\n+  if (req.url === '/health') return health(res)\n   if (req.url === '/satellites') return satellites(req, res)\n*** End Patch"

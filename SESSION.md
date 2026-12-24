@@ -18,6 +18,12 @@ Newest first. Update after every milestone.
 - New animated pictures from `diagrams.py`: shared memory, architecture and security. Each line in the security one is what `policy.ts` decides on Automatic.
 - README and the scrolling page start with shared memory.
 
+## 2026-12-24: agents connect even when the window is covered (0.7.3)
+
+On the owner's Mac no agent connected for 98 seconds after the first start of 0.7.2. The window had been drawn after 2.4 s, but the app waited for its `show` event, which macOS sends only once the window is not covered by others. That this was the case is a deduction from the log and Electron's behaviour. The app now goes on when the window is ready, and after five seconds at the latest.
+
+Merging twice in a row cancelled the release of 0.7.1. Builds on `main` are no longer cancelled.
+
 ## 2026-12-24: installing Ollama on Windows (0.7.2)
 
 GitHub's Windows check refused the genuine installer: started from PowerShell 7, Windows PowerShell inherits modules it cannot load and reads no signature. The app now leaves that setting out, and says so when a signature cannot be read.

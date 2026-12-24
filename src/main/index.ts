@@ -181,9 +181,17 @@ async function main(): Promise<void> {
   Menu.setApplicationMenu(buildMenu((command) => push('menu', { command })))
   createWindow(zoom)
   // Reading a saved key can make macOS ask for a password, and everything here waits until it is answered. So the
-  // window is on screen first, and the person can see which app is asking.
-  window!.once('show', () => setTimeout(() => void shellReady.then(() => agents.refresh()).then(() => agents.connectAll()), 300))
-  window!.once('show', () => log.info('window', `On screen ${Math.round(performance.now())} ms after the start`))
+  // window is on screen first, and the person can see which app is asking. The window's own `show` event is no use for
+  // this: macOS holds it back for as long as other windows cover this one, and nothing would connect until then.
+  let begun = false
+  const begin = (): void => {
+    if (begun) return
+    begun = true
+    log.info('window', `Ready ${Math.round(performance.now())} ms after the start`)
+    setTimeout(() => void shellReady.then(() => agents.refresh()).then(() => agents.connectAll()), 300)
+  }
+  window!.once('ready-to-show', begin)
+  setTimeout(begin, 5000)
   if (recoveredFrom) {
     window!.webContents.once('did-finish-load', () => push('notice', { level: 'error', text: `Your history could not be read, so a new one was started. The old file was kept at ${recoveredFrom}` }))
   }
