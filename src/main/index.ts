@@ -167,7 +167,10 @@ async function main(): Promise<void> {
   // A long shell profile can take seconds, so the window does not wait for it. Finding the agents does.
   const shellReady = loadShellEnv()
   const checkpoints = new Checkpoints(join(dataDir, 'checkpoints'))
-  const credentials = new Credentials(join(dataDir, 'credentials.json'), safeStorage)
+  const credentials = new Credentials(join(dataDir, 'credentials.json'), safeStorage, () => {
+    log.info('keys', 'Waiting for the system to unlock the saved keys')
+    push('notice', { level: 'warn', text: process.platform === 'darwin' ? 'macOS may be asking for your Mac password, so that Linkit AI can read the API keys you saved. Choose Always Allow. Everything else keeps working.' : 'Reading your saved API keys is taking a while.' })
+  })
   const terminals = new Terminals((id, data) => push('terminal:data', { id, data }), (id, exitCode) => push('terminal:exit', { id, exitCode }))
   const watcher = new ProjectWatcher((projectId, paths) => push('files:changed', { projectId, paths }))
   const workspaces = new Workspaces(join(dataDir, 'workspaces'))

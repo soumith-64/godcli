@@ -15,7 +15,8 @@ import type { ApprovalDecision, ApprovalRequest, Conversation, PermissionProfile
 export const fakeCrypto: Encryption = {
   isEncryptionAvailable: () => true,
   encryptString: (s) => Buffer.from([...Buffer.from(s)].map((b) => b ^ 0x5a)),
-  decryptString: (b) => Buffer.from([...b].map((x) => x ^ 0x5a)).toString()
+  decryptString: (b) => Buffer.from([...b].map((x) => x ^ 0x5a)).toString(),
+  decryptStringAsync: async (b) => ({ result: fakeCrypto.decryptString(b) })
 }
 
 export function harness(options: { onApproval?: (r: ApprovalRequest) => ApprovalDecision } = {}) {
@@ -54,7 +55,16 @@ export function harness(options: { onApproval?: (r: ApprovalRequest) => Approval
       store.db.close()
       for (const key of Object.keys(process.env)) if (!(key in saved)) delete process.env[key]
       Object.assign(process.env, saved)
-      rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
+      // A program that is still ending can write once more. Node's own retries do not cover a folder that fills up again.
+      for (let tries = 0; ; tries++) {
+        try {
+          rmSync(dir, { recursive: true, force: true })
+          break
+        } catch (error) {
+          if (tries === 30) throw error
+          Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100)
+        }
+      }
     }
   }
 }

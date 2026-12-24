@@ -187,6 +187,21 @@ describe('secrets', () => {
     for (const p of ['.env', 'app/.env.local', 'x/id_rsa', 'cert.pem', '.aws/config']) expect([p, isSensitivePath(p)]).toEqual([p, true])
     for (const p of ['.env.example', 'src/env.ts', 'keyboard.ts']) expect([p, isSensitivePath(p)]).toEqual([p, false])
   })
+  it('unlocks saved keys without asking the system again', async () => {
+    const file = join(dir, 'unlock.json')
+    let told = 0
+    let blocking = 0
+    const c = new Credentials(file, { ...fakeCrypto, decryptString: () => { blocking++; throw new Error('refused') }, decryptStringAsync: (b) => new Promise((r) => setTimeout(() => r({ result: fakeCrypto.decryptString(b) }), 60)) }, () => told++, 20)
+    c.set('gemini-api', 'first-key')
+    await c.unlock(['gemini-api', 'missing'])
+    expect([c.get('gemini-api'), told, blocking]).toEqual(['first-key', 1, 0])
+    await c.unlock(['gemini-api'])
+    expect(told).toBe(1)
+    c.set('gemini-api', 'second-key')
+    expect(c.get('gemini-api')).toBeNull()
+    await c.unlock(['gemini-api'])
+    expect(c.get('gemini-api')).toBe('second-key')
+  })
   it('stores keys encrypted and refuses when the system cannot encrypt', () => {
     const file = join(dir, 'cred.json')
     const c = new Credentials(file, fakeCrypto)
