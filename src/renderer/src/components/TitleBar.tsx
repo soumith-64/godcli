@@ -54,9 +54,9 @@ export function TitleBar() {
         ]}
       />
       {git?.isRepo && (
-        <button type="button" onClick={() => { useApp.setState({ sidebarView: 'git' }); useApp.getState().setLayout({ sidebar: true }) }} className="flex h-7 max-w-48 items-center gap-1.5 rounded-md px-2 text-text-2 hover:bg-text/8 hover:text-text" aria-label={`Branch ${git.branch}, ${changed} changed files`}>
+        <button type="button" onClick={() => { useApp.setState({ sidebarView: 'git' }); useApp.getState().setLayout({ sidebar: true }) }} className="flex h-7 max-w-48 items-center gap-1.5 rounded-md px-2 text-text-2 hover:bg-text/8 hover:text-text" title="Open source control">
           <GitBranch size={13} className="shrink-0" /><span className="truncate">{git.branch}</span>
-          {changed > 0 && <span className="rounded bg-text/10 px-1 text-2xs tabular-nums">{changed}</span>}
+          {changed > 0 && <span className="rounded bg-text/10 px-1 text-2xs tabular-nums">{changed}<span className="sr-only"> changed files</span></span>}
         </button>
       )}
 

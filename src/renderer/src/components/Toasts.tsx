@@ -9,7 +9,7 @@ const ICON = {
 export function Toasts() {
   const toasts = useApp((s) => s.toasts)
   return (
-    <div role="status" aria-live="polite" className="pointer-events-none fixed right-4 bottom-4 z-[95] flex w-80 flex-col gap-2">
+    <div role="status" aria-live="polite" className="pointer-events-none fixed right-4 top-14 z-[95] flex w-80 flex-col gap-2">
       <AnimatePresence initial={false}>
         {toasts.map((t) => (
           <motion.div key={t.id} layout initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, x: 24 }} transition={{ duration: 0.18 }} className="pointer-events-auto flex items-start gap-2.5 rounded-lg border border-line bg-raised p-3 shadow-xl">

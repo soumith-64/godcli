@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import type { SQLInputValue } from 'node:sqlite'
 import {
   DEFAULT_SETTINGS, type ActivityEvent, type Attachment, type Conversation, type FileChange, type Memory,
-  type MemoryInput, type MemoryPatch, type Message, type Settings, type Task, type TimelineQuery, type Usage
+  type Message, type Settings, type Task, type TimelineQuery, type Usage
 } from '@shared/types'
 import type { Database, Row } from './database'
 
@@ -17,6 +17,9 @@ const toConversation = (r: Row): Conversation => ({
   effort: r.effort as string | null,
   permission: r.permission as Conversation['permission'],
   draft: r.draft as string,
+  role: r.role as string | null,
+  workspace: r.workspace as string | null,
+  groupId: r.group_id as string | null,
   createdAt: r.created_at as number,
   updatedAt: r.updated_at as number
 })
@@ -29,7 +32,9 @@ const toMessage = (r: Row, attachments: Attachment[]): Message => ({
   content: r.content as string,
   status: r.status as Message['status'],
   createdAt: r.created_at as number,
-  attachments
+  attachments,
+  model: r.model as string | null,
+  firstWordMs: r.first_word_ms as number | null
 })
 const toEvent = (r: Row): ActivityEvent => ({
   id: r.id as string,
@@ -83,6 +88,7 @@ const toChange = (r: Row): FileChange => ({
   additions: r.additions as number,
   deletions: r.deletions as number,
   reverted: bool(r.reverted),
+  inCopy: r.root !== null,
   createdAt: r.created_at as number
 })
 
@@ -99,6 +105,8 @@ export interface CheckpointRow {
   projectId: string
   beforeTree: string
   afterTree: string | null
+  /** Null means the project folder. */
+  root: string | null
 }
 
 export class Store {
@@ -121,7 +129,7 @@ export class Store {
     return this.settings()
   }
   resetSettings(): Settings {
-    this.db.run("DELETE FROM settings WHERE key NOT IN ('onboarded', 'customAgents')")
+    this.db.run("DELETE FROM settings WHERE key NOT IN ('onboarded', 'customAgents', 'customProviders', 'roles', 'mcpServers', 'permissionRules', 'bookmarks')")
     return this.settings()
   }
 
@@ -154,6 +162,9 @@ export class Store {
   conversations(projectId: string): Conversation[] {
     return this.db.all('SELECT * FROM conversations WHERE project_id = ? ORDER BY updated_at DESC', projectId).map(toConversation)
   }
+  conversationIds(): string[] {
+    return this.db.all('SELECT id FROM conversations').map((r) => r.id as string)
+  }
   conversation(id: string): Conversation {
     const row = this.db.get('SELECT * FROM conversations WHERE id = ?', id)
     if (!row) throw new Error('Conversation not found')
@@ -168,10 +179,17 @@ export class Store {
     )
     return this.conversation(id)
   }
-  updateConversation(id: string, patch: Partial<Pick<Conversation, 'title' | 'model' | 'effort' | 'permission' | 'draft' | 'agentId'>>, touch = false): Conversation {
-    const columns: Record<string, string> = { title: 'title', model: 'model', effort: 'effort', permission: 'permission', draft: 'draft', agentId: 'agent_id' }
+  updateConversation(id: string, patch: Partial<Pick<Conversation, 'title' | 'model' | 'effort' | 'permission' | 'draft' | 'agentId' | 'role'>>, touch = false): Conversation {
+    const columns: Record<string, string> = { title: 'title', model: 'model', effort: 'effort', permission: 'permission', draft: 'draft', agentId: 'agent_id', role: 'role' }
     this.update('conversations', id, patch, columns, touch ? 'updated_at' : null)
     return this.conversation(id)
+  }
+  /** Moves a conversation into its own copy of the project, or records what that copy was last compared with. */
+  setWorkspace(id: string, workspace: string, baseTree: string, groupId: string | null): void {
+    this.db.run('UPDATE conversations SET workspace = ?, base_tree = ?, group_id = ? WHERE id = ?', workspace, baseTree, groupId, id)
+  }
+  baseTree(id: string): string | null {
+    return (this.db.get('SELECT base_tree AS t FROM conversations WHERE id = ?', id)?.t as string | null) ?? null
   }
   deleteConversation(id: string): void {
     this.db.run('DELETE FROM conversations WHERE id = ?', id)
@@ -214,8 +232,9 @@ export class Store {
   }
   saveMessage(m: Message): void {
     this.db.run(
-      `INSERT INTO messages VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET content = excluded.content, status = excluded.status`,
-      m.id, m.conversationId, m.turnId, m.role, m.agentId, m.content, m.status, m.createdAt
+      `INSERT INTO messages VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT(id) DO UPDATE SET content = excluded.content, status = excluded.status, model = excluded.model, first_word_ms = excluded.first_word_ms`,
+      m.id, m.conversationId, m.turnId, m.role, m.agentId, m.content, m.status, m.createdAt, m.model ?? null, m.firstWordMs ?? null
     )
     for (const a of m.attachments) {
       this.db.run('INSERT OR IGNORE INTO attachments VALUES (?, ?, ?, ?, ?)', a.id, m.id, a.name, a.mime, a.size)
@@ -261,8 +280,8 @@ export class Store {
   }
 
   // Checkpoints and changes ----------------------------------------------
-  saveCheckpoint(turnId: string, projectId: string, conversationId: string, agentId: string, beforeTree: string): void {
-    this.db.run('INSERT INTO checkpoints VALUES (?, ?, ?, ?, ?, NULL, ?)', turnId, projectId, conversationId, agentId, beforeTree, Date.now())
+  saveCheckpoint(turnId: string, projectId: string, conversationId: string, agentId: string, beforeTree: string, root: string | null = null): void {
+    this.db.run('INSERT INTO checkpoints(turn_id, project_id, conversation_id, agent_id, before_tree, created_at, root) VALUES (?, ?, ?, ?, ?, ?, ?)', turnId, projectId, conversationId, agentId, beforeTree, Date.now(), root)
   }
   completeCheckpoint(turnId: string, afterTree: string, changes: { path: string; kind: FileChange['kind']; additions: number; deletions: number }[]): void {
     this.db.transaction(() => {
@@ -272,7 +291,7 @@ export class Store {
       }
     })
   }
-  private static readonly CHANGE_SQL = `SELECT f.*, c.project_id, c.conversation_id, c.agent_id, c.created_at FROM file_changes f JOIN checkpoints c ON c.turn_id = f.turn_id`
+  private static readonly CHANGE_SQL = `SELECT f.*, c.project_id, c.conversation_id, c.agent_id, c.created_at, c.root FROM file_changes f JOIN checkpoints c ON c.turn_id = f.turn_id`
   changes(conversationId: string): FileChange[] {
     return this.db.all(`${Store.CHANGE_SQL} WHERE c.conversation_id = ? ORDER BY c.created_at DESC, f.path`, conversationId).map(toChange)
   }
@@ -281,57 +300,26 @@ export class Store {
     if (!row) throw new Error('Change not found')
     const change = toChange(row)
     const cp = this.db.get('SELECT * FROM checkpoints WHERE turn_id = ?', change.turnId)!
-    return { change, checkpoint: { turnId: change.turnId, projectId: change.projectId, beforeTree: cp.before_tree as string, afterTree: cp.after_tree as string | null } }
+    return { change, checkpoint: { turnId: change.turnId, projectId: change.projectId, beforeTree: cp.before_tree as string, afterTree: cp.after_tree as string | null, root: cp.root as string | null } }
   }
   setReverted(id: string): void {
     this.db.run('UPDATE file_changes SET reverted = 1 WHERE id = ?', id)
   }
 
   // Memory ---------------------------------------------------------------
-  memories(projectId: string, query = '', includeArchived = false): Memory[] {
-    const archived = includeArchived ? '' : 'AND m.archived = 0'
-    const match = ftsQuery(query, 'all')
-    if (!match) {
-      return this.db.all(`SELECT m.* FROM memories m WHERE project_id = ? ${archived} ORDER BY pinned DESC, updated_at DESC`, projectId).map(toMemory)
-    }
-    return this.db.all(
-      `SELECT m.* FROM memories_fts JOIN memories m ON m.rowid = memories_fts.rowid WHERE memories_fts MATCH ? AND m.project_id = ? ${archived} ORDER BY m.pinned DESC, bm25(memories_fts)`,
-      match, projectId
-    ).map(toMemory)
+  /** Memories from before they were kept in the project folder. */
+  databaseMemories(projectId: string): Memory[] {
+    return this.db.all('SELECT * FROM memories WHERE project_id = ?', projectId).map(toMemory)
   }
-  /** Shareable memories for a prompt: pinned first, then by relevance. Always scoped to one project. */
-  relevantMemories(projectId: string, prompt: string, limit = 12): Memory[] {
-    const usable = 'm.project_id = ? AND m.archived = 0 AND m.outdated = 0 AND m.shared = 1'
-    const pinned = this.db.all(`SELECT m.* FROM memories m WHERE ${usable} AND m.pinned = 1 ORDER BY m.updated_at DESC`, projectId).map(toMemory)
-    const match = ftsQuery(prompt, 'any')
-    const ranked = match
-      ? this.db.all(
-          `SELECT m.* FROM memories_fts JOIN memories m ON m.rowid = memories_fts.rowid WHERE memories_fts MATCH ? AND ${usable} AND m.pinned = 0 ORDER BY bm25(memories_fts) LIMIT ?`,
-          match, projectId, limit
-        ).map(toMemory)
-      : []
-    return [...pinned, ...ranked]
+  dropDatabaseMemories(projectId: string): void {
+    this.db.run('DELETE FROM memories WHERE project_id = ?', projectId)
   }
-  memory(id: string): Memory {
-    const row = this.db.get('SELECT * FROM memories WHERE id = ?', id)
-    if (!row) throw new Error('Memory not found')
-    return toMemory(row)
+  memoryVector(hash: string, model: string): Float32Array | null {
+    const row = this.db.get('SELECT vector FROM memory_vectors WHERE hash = ? AND model = ?', hash, model)
+    return row ? new Float32Array(new Uint8Array(row.vector as Uint8Array).buffer) : null
   }
-  createMemory(projectId: string, input: MemoryInput, source: Memory['source'], agentId: string | null = null, conversationId: string | null = null): Memory {
-    const id = randomUUID()
-    const now = Date.now()
-    this.db.run(
-      'INSERT INTO memories(id, project_id, category, title, content, source, agent_id, conversation_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-      id, projectId, input.category, input.title, input.content, source, agentId, conversationId, now, now
-    )
-    return this.memory(id)
-  }
-  updateMemory(id: string, patch: MemoryPatch): Memory {
-    this.update('memories', id, patch, { category: 'category', title: 'title', content: 'content', pinned: 'pinned', archived: 'archived', outdated: 'outdated', shared: 'shared' }, 'updated_at')
-    return this.memory(id)
-  }
-  deleteMemory(id: string): void {
-    this.db.run('DELETE FROM memories WHERE id = ?', id)
+  saveMemoryVector(hash: string, model: string, vector: Float32Array): void {
+    this.db.run('INSERT OR REPLACE INTO memory_vectors VALUES (?, ?, ?)', hash, model, new Uint8Array(vector.buffer))
   }
 
   // Tasks ----------------------------------------------------------------
@@ -355,15 +343,27 @@ export class Store {
   }
 
   // Usage and privacy ----------------------------------------------------
+  requests(agentId: string, day: string): { model: string; requests: number }[] {
+    return this.db.all('SELECT model, requests FROM request_counts WHERE agent_id = ? AND day = ? ORDER BY model', agentId, day) as unknown as { model: string; requests: number }[]
+  }
+  setRequests(agentId: string, day: string, model: string, requests: number): void {
+    this.db.run('DELETE FROM request_counts WHERE day < ?', day)
+    this.db.run('INSERT OR REPLACE INTO request_counts VALUES (?, ?, ?, ?)', agentId, day, model, requests)
+  }
+  /** Another key may belong to another project, with its own limits. */
+  clearRequests(agentId: string): void {
+    this.db.run('DELETE FROM request_counts WHERE agent_id = ?', agentId)
+  }
   saveUsage(turnId: string, conversationId: string, agentId: string, usage: Usage): void {
     this.db.run('INSERT OR REPLACE INTO usage_records VALUES (?, ?, ?, ?, ?)', turnId, conversationId, agentId, JSON.stringify(usage), Date.now())
   }
-  count(table: 'conversations' | 'messages' | 'memories' | 'events'): number {
+  count(table: 'conversations' | 'messages' | 'events'): number {
     return Number(this.db.get(`SELECT count(*) AS n FROM ${table}`)!.n)
   }
   clear(what: 'conversations' | 'memories' | 'checkpoints'): void {
     this.db.run(`DELETE FROM ${what}`)
     if (what === 'conversations') this.db.run('DELETE FROM events')
+    if (what === 'memories') this.db.run('DELETE FROM memory_vectors')
     this.db.exec('VACUUM')
   }
   purgeOlderThan(days: number): void {

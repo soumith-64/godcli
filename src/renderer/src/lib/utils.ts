@@ -65,3 +65,7 @@ export function fuzzy(query: string, items: string[], limit = 50): string[] {
   }
   return scored.toSorted((a, b) => b[0] - a[0]).slice(0, limit).map((s) => s[1])
 }
+
+/** The lines of a Markdown checklist that are still open, as plain titles. */
+export const checklist = (text: string): string[] =>
+  [...text.matchAll(/^\s*[-*]\s+\[ \]\s+(.+)$/gm)].map((m) => m[1]!.replace(/[*_`]{1,2}(\S.*?)[*_`]{1,2}/g, '$1').trim().slice(0, 300)).filter(Boolean)

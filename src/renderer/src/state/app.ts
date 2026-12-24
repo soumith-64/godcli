@@ -1,20 +1,21 @@
 import { create } from 'zustand'
 import {
-  DEFAULT_SETTINGS, type AgentInfo, type ApprovalRequest, type Conversation, type GitStatus, type LayoutState, type LogEntry, type Project, type Settings
+  DEFAULT_SETTINGS, type AgentInfo, type ApprovalRequest, type Conversation, type GitStatus, type LayoutState, type LogEntry, type Project, type Settings, type SpeechStatus
 } from '@shared/types'
 import type { IpcApi } from '@shared/ipc'
 import { api, errorText, on } from '@/lib/api'
 import { basename } from '@/lib/utils'
 import { useDocs } from './docs'
 
-export type PageId = 'home' | 'agents' | 'memory' | 'tasks' | 'timeline' | 'settings'
+export type PageId = 'home' | 'agents' | 'memory' | 'tasks' | 'timeline' | 'compare' | 'extensions' | 'settings'
 export type Tab =
   | { id: string; type: 'page'; page: PageId }
   | { id: string; type: 'chat'; conversationId: string }
   | { id: string; type: 'file'; path: string }
-  | { id: string; type: 'diff'; title: string; source: { change: string } | { git: string; staged: boolean } }
+  | { id: string; type: 'diff'; title: string; source: { change: string } | { git: string; staged: boolean } | { copy: string; path: string } }
+  | { id: string; type: 'compare'; groupId: string }
 export type SidebarView = 'files' | 'search' | 'conversations' | 'git'
-export type BottomView = 'terminal' | 'problems' | 'logs'
+export type BottomView = 'terminal' | 'problems' | 'processes' | 'logs'
 export interface Notice {
   id: number
   level: 'info' | 'warn' | 'error' | 'success'
@@ -41,6 +42,9 @@ interface AppState {
   files: string[]
   tabs: Tab[]
   activeTab: string
+  /** Shown beside the active tab. Never the same tab. */
+  splitTab: string | null
+  speech: SpeechStatus | null
   sidebarView: SidebarView
   bottomView: BottomView
   focusMode: boolean
@@ -61,8 +65,11 @@ interface AppState {
   openPage(page: PageId): void
   openFile(path: string, line?: number): void
   openChat(conversationId: string): void
+  openCompare(groupId: string): void
+  /** Moves the active tab to the right-hand side, or joins the two sides again. */
+  toggleSplit(): void
   closeTab(id: string): void
-  newConversation(agentId?: string, draft?: string): Promise<Conversation | null>
+  newConversation(agentId?: string, draft?: string, role?: string): Promise<Conversation | null>
   patchConversation(id: string, patch: Parameters<IpcApi['conversations:update']>[1]): Promise<void>
   deleteConversation(id: string): Promise<void>
   refreshGit(): Promise<void>
@@ -78,7 +85,7 @@ const tabsKey = (projectId: string): string => `tabs:${projectId}`
 function restoreTabs(projectId: string, conversations: Conversation[]): { tabs: Tab[]; activeTab: string } {
   try {
     const saved = JSON.parse(localStorage.getItem(tabsKey(projectId)) ?? 'null') as { tabs: Tab[]; activeTab: string } | null
-    const tabs = saved?.tabs.filter((t) => t.type !== 'chat' || conversations.some((c) => c.id === t.conversationId)) ?? []
+    const tabs = saved?.tabs.filter((t) => (t.type === 'chat' ? conversations.some((c) => c.id === t.conversationId) : t.type === 'compare' ? conversations.some((c) => c.groupId === t.groupId) : true)) ?? []
     if (tabs.length > 0) return { tabs, activeTab: tabs.some((t) => t.id === saved!.activeTab) ? saved!.activeTab : tabs[0]!.id }
   } catch {
     // Unreadable tab state is not worth reporting; start with the home page.
@@ -99,6 +106,8 @@ export const useApp = create<AppState>()((set, get) => ({
   files: [],
   tabs: [HOME],
   activeTab: HOME.id,
+  splitTab: null,
+  speech: null,
   sidebarView: 'files',
   bottomView: 'terminal',
   focusMode: false,
@@ -144,7 +153,7 @@ export const useApp = create<AppState>()((set, get) => ({
       const project = await api('projects:open', id)
       const conversations = await api('conversations:list', id)
       useDocs.getState().reset()
-      set({ project, conversations, git: null, files: [], problems: [], projects: await api('projects:list'), ...restoreTabs(id, conversations) })
+      set({ project, conversations, git: null, files: [], problems: [], splitTab: null, projects: await api('projects:list'), ...restoreTabs(id, conversations) })
       void get().refreshGit()
       void api('files:index', id).then((files) => { if (get().project?.id === id) set({ files }) }).catch(() => {})
     } catch (error) {
@@ -173,17 +182,33 @@ export const useApp = create<AppState>()((set, get) => ({
     get().open({ id: `file:${path}`, type: 'file', path })
   },
   openChat: (conversationId) => get().open({ id: `chat:${conversationId}`, type: 'chat', conversationId }),
+  openCompare: (groupId) => get().open({ id: `compare:${groupId}`, type: 'compare', groupId }),
+  toggleSplit() {
+    const { tabs, activeTab, splitTab } = get()
+    if (splitTab) {
+      set({ splitTab: null })
+      return
+    }
+    const at = tabs.findIndex((t) => t.id === activeTab)
+    const left = tabs[at - 1] ?? tabs[at + 1] ?? (activeTab === HOME.id ? null : HOME)
+    if (!left) {
+      get().notify('info', 'Open something else first, then split the view.')
+      return
+    }
+    set({ splitTab: activeTab, activeTab: left.id, ...(tabs.includes(left) ? {} : { tabs: [left, ...tabs] }) })
+  },
   closeTab(id) {
-    const { tabs, activeTab } = get()
+    const { tabs, activeTab, splitTab } = get()
     const at = tabs.findIndex((t) => t.id === id)
     if (at < 0) return
     const tab = tabs[at]!
     if (tab.type === 'file') useDocs.getState().close(tab.path)
     const next = tabs.toSpliced(at, 1)
     if (next.length === 0) next.push(HOME)
+    if (splitTab === id) set({ splitTab: null })
     set({ tabs: next, ...(activeTab === id ? { activeTab: next[Math.min(at, next.length - 1)]!.id } : {}) })
   },
-  async newConversation(agentId, draft) {
+  async newConversation(agentId, draft, role) {
     const { project, settings, agents } = get()
     if (!project) {
       get().notify('info', 'Open a project first.')
@@ -193,7 +218,7 @@ export const useApp = create<AppState>()((set, get) => ({
     const agent = agents.some((a) => a.id === wanted) ? wanted : 'claude'
     try {
       let conversation = await api('conversations:create', project.id, agent)
-      if (draft) conversation = await api('conversations:update', conversation.id, { draft })
+      if (draft || role) conversation = await api('conversations:update', conversation.id, { ...(draft ? { draft } : {}), ...(role ? { role } : {}) })
       set({ conversations: [conversation, ...get().conversations.filter((c) => c.id !== conversation.id)] })
       get().openChat(conversation.id)
       return conversation
@@ -234,6 +259,12 @@ export const useApp = create<AppState>()((set, get) => ({
 }))
 
 useApp.subscribe((s, prev) => {
+  // Choosing the tab on the right swaps the two sides, so both stay in view.
+  if (s.splitTab && s.splitTab === s.activeTab) {
+    const other = prev.activeTab
+    useApp.setState({ splitTab: other !== s.activeTab && s.tabs.some((t) => t.id === other) ? other : null })
+    return
+  }
   if (s.project && s.ready && (s.tabs !== prev.tabs || s.activeTab !== prev.activeTab) && s.project === prev.project) {
     localStorage.setItem(tabsKey(s.project.id), JSON.stringify({ tabs: s.tabs, activeTab: s.activeTab }))
   }
@@ -250,6 +281,7 @@ export const onFilesChanged = (fn: (paths: string[]) => void): (() => void) => {
 export function subscribeToMain(): void {
   const { getState: get, setState: set } = useApp
   on('agents:updated', (agents) => set({ agents }))
+  on('speech:status', (speech) => set({ speech }))
   on('approval:request', (request) => {
     set({ approvals: [...get().approvals, request] })
     const active = get().tabs.find((t) => t.id === get().activeTab)
@@ -290,5 +322,6 @@ export const tabTitle = (tab: Tab, conversations: Conversation[]): string => {
   if (tab.type === 'chat') return conversations.find((c) => c.id === tab.conversationId)?.title ?? 'Conversation'
   if (tab.type === 'file') return basename(tab.path)
   if (tab.type === 'diff') return tab.title
-  return { home: 'Home', agents: 'Agents', memory: 'Shared memory', tasks: 'Tasks', timeline: 'History', settings: 'Settings' }[tab.page]
+  if (tab.type === 'compare') return `Compare: ${conversations.find((c) => c.groupId === tab.groupId)?.title ?? 'deleted'}`
+  return { home: 'Home', agents: 'Agents', memory: 'Shared memory', tasks: 'Tasks', timeline: 'History', compare: 'Compare agents', extensions: 'Extensions', settings: 'Settings' }[tab.page]
 }

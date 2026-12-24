@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { which } from '../../src/main/services/exec'
 import { harness, type Harness } from '../fixtures/harness'
-import { anthropicServer, type ModelServer, type Step } from '../fixtures/model-servers'
+import { anthropicServer, FIXTURE_EXTENSION, type ModelServer, type Step } from '../fixtures/model-servers'
 
 /** Runs the installed Claude Code program for real; only the model behind it is scripted. */
 describe.skipIf(!which('claude'))('Claude Code', () => {
@@ -36,7 +36,7 @@ describe.skipIf(!which('claude'))('Claude Code', () => {
     await setup([])
     const file = join(h.project, 'hello.txt')
     await server.close()
-    server = await anthropicServer([{ tool: 'Write', input: { file_path: file, content: 'hello\n' } }, { text: 'I created hello.txt for you.' }])
+    server = await anthropicServer([{ tool: 'Write', input: { file_path: 'hello.txt', content: 'hello\n' } }, { text: 'I created hello.txt for you.' }])
     process.env.ANTHROPIC_BASE_URL = server.url
     const c = h.conversation('claude', 'manual')
     await h.manager.send(c.id, 'Create hello.txt', [])
@@ -51,7 +51,7 @@ describe.skipIf(!which('claude'))('Claude Code', () => {
 
     const [change] = h.store.changes(c.id)
     expect(change).toMatchObject({ path: 'hello.txt', kind: 'added', additions: 1, agentId: 'claude' })
-    expect(h.store.memories(h.projectId)[0]).toMatchObject({ category: 'completed', source: 'automatic' })
+    expect(h.memory.list(h.projectId)[0]).toMatchObject({ category: 'completed', source: 'automatic' })
     expect(h.store.session(c.id, 'claude')?.providerSessionId).toBeTruthy()
   }, 60_000)
 
@@ -77,7 +77,7 @@ describe.skipIf(!which('claude'))('Claude Code', () => {
 
   it('resumes the same session after the app restarts, and shares memory once', async () => {
     await setup([{ text: 'First answer.' }, { text: 'Second answer.' }])
-    h.store.createMemory(h.projectId, { category: 'conventions', title: 'Indentation', content: 'Always indent with tabs.' }, 'user')
+    h.memory.create(h.projectId, { category: 'conventions', title: 'Indentation', content: 'Always indent with tabs.' }, 'user')
     const c = h.conversation('claude', 'manual')
     await h.manager.send(c.id, 'What indentation do we use?', [])
     const first = h.store.session(c.id, 'claude')!.providerSessionId
@@ -110,5 +110,16 @@ describe.skipIf(!which('claude'))('Claude Code', () => {
     await h.manager.send(c.id, 'Hello', [])
     expect(h.store.messages(c.id).at(-1)!.status).toBe('error')
     expect(h.store.conversationEvents(c.id).some((e) => e.kind === 'error' && e.detail.output)).toBe(true)
+  }, 60_000)
+
+  it('uses an extension after asking', async () => {
+    await setup([{ tool: 'mcp__fixture__greet', input: { name: 'Ana' } }, { text: 'Greeted.' }])
+    h.store.setSettings({ mcpServers: [FIXTURE_EXTENSION] })
+    h.manager.setMcpSecret('one', 'FIXTURE_TOKEN', 'abcde')
+    const c = h.conversation('claude', 'automatic')
+    await h.manager.send(c.id, 'Greet Ana', [])
+    expect(h.store.messages(c.id).at(-1)).toMatchObject({ status: 'complete', content: 'Greeted.' })
+    expect(h.approvals).toMatchObject([{ kind: 'tool' }])
+    expect(JSON.stringify(server.requests.at(-1))).toContain('Hello Ana, secret has 5 letters')
   }, 60_000)
 })

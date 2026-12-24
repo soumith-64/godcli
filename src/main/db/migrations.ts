@@ -100,5 +100,33 @@ export const MIGRATIONS: string[] = [
     turn_id TEXT PRIMARY KEY, conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
     agent_id TEXT NOT NULL, usage TEXT NOT NULL, created_at INTEGER NOT NULL
   ) STRICT;
+  `,
+  `
+  -- Parallel work: a conversation may run in its own copy of the project, made from \`base_tree\`.
+  ALTER TABLE conversations ADD COLUMN role TEXT;
+  ALTER TABLE conversations ADD COLUMN workspace TEXT;
+  ALTER TABLE conversations ADD COLUMN base_tree TEXT;
+  ALTER TABLE conversations ADD COLUMN group_id TEXT;
+  -- The folder a checkpoint covers. NULL means the project folder itself.
+  ALTER TABLE checkpoints ADD COLUMN root TEXT;
+
+  CREATE TABLE memory_vectors (
+    memory_id TEXT PRIMARY KEY REFERENCES memories(id) ON DELETE CASCADE,
+    model TEXT NOT NULL, memory_updated_at INTEGER NOT NULL, vector BLOB NOT NULL
+  ) STRICT;
+  `,
+  `
+  ALTER TABLE messages ADD COLUMN model TEXT;
+  ALTER TABLE messages ADD COLUMN first_word_ms INTEGER;
+  CREATE TABLE request_counts (
+    agent_id TEXT NOT NULL, day TEXT NOT NULL, model TEXT NOT NULL, requests INTEGER NOT NULL,
+    PRIMARY KEY (agent_id, day, model)
+  ) STRICT;
+  `,
+  `
+  -- Memories are text files in each project now. Vectors are only a cache, found by the text they were made from.
+  -- The memories table stays until each project's own have been moved into its folder.
+  DROP TABLE memory_vectors;
+  CREATE TABLE memory_vectors (hash TEXT NOT NULL, model TEXT NOT NULL, vector BLOB NOT NULL, PRIMARY KEY (hash, model)) STRICT;
   `
 ]

@@ -1,5 +1,5 @@
 import { isAbsolute, relative, resolve } from 'node:path'
-import type { PermissionProfile } from '@shared/types'
+import type { PermissionProfile, PermissionRules } from '@shared/types'
 import { isSensitivePath } from './redact'
 
 export interface ProposedAction {
@@ -72,9 +72,28 @@ export function isInside(root: string, path: string): boolean {
   return rel === '' || (!/^\.\.(\/|\\|$)/.test(rel) && !isAbsolute(rel))
 }
 
-export function evaluate(profile: PermissionProfile, action: ProposedAction, root: string): Verdict {
+const NO_RULES: PermissionRules = { allow: [], block: [], folders: [] }
+const words = (text: string): string[] => text.trim().split(/\s+/).filter(Boolean)
+
+/** The person's own rule must match whole words from the start, and every joined command must match one. */
+export function isAllowedByRule(command: string, allow: string[]): boolean {
+  if (allow.length === 0 || UNSAFE_SYNTAX.test(command)) return false
+  return command.split(/&&|\|\|/).every((part) => {
+    const have = words(part)
+    return allow.some((rule) => {
+      const want = words(rule)
+      return want.length > 0 && want.every((w, i) => have[i] === w)
+    })
+  })
+}
+export function blockedByRule(command: string, block: string[]): string | undefined {
+  const text = ` ${words(command.replace(/["'`;|&()]/g, ' ')).join(' ')} `
+  return block.find((rule) => rule.trim() && text.includes(` ${words(rule).join(' ')} `))
+}
+
+export function evaluate(profile: PermissionProfile, action: ProposedAction, root: string, rules: PermissionRules = NO_RULES): Verdict {
   const paths = action.paths ?? []
-  const outside = paths.find((p) => !isInside(root, p))
+  const outside = paths.find((p) => !isInside(root, p) && !rules.folders.some((f) => isAbsolute(p) && isInside(f, p)))
   const sensitive = paths.find(isSensitivePath)
   const gitInternals = action.kind === 'edit' && paths.some((p) => p.replace(/\\/g, '/').split('/').includes('.git'))
 
@@ -87,9 +106,11 @@ export function evaluate(profile: PermissionProfile, action: ProposedAction, roo
 
   if (action.kind === 'command') {
     const command = unwrapShell(action.command ?? '')
+    const blocked = blockedByRule(command, rules.block)
+    if (blocked) return { action: 'deny', risk: 'high', reason: `Your rules block “${blocked}”` }
     const { risk, reason } = commandRisk(command)
     if (risk === 'high') return { action: 'ask', risk, reason }
-    return { action: profile === 'automatic' && isRoutineCommand(command) ? 'allow' : 'ask', risk }
+    return { action: isAllowedByRule(command, rules.allow) || (profile === 'automatic' && isRoutineCommand(command)) ? 'allow' : 'ask', risk }
   }
   if (action.kind === 'edit') {
     if (outside) return { action: 'ask', risk: 'high', reason: `Outside the project: ${outside}` }

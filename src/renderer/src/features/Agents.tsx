@@ -1,28 +1,80 @@
 import { Check, Copy, ExternalLink, KeyRound, Plus, RefreshCw, SquareTerminal, Star, Trash2 } from 'lucide-react'
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import type { AgentCapabilities, AgentInfo, CustomAgent } from '@shared/types'
 import { api, errorText } from '@/lib/api'
 import { cn } from '@/lib/utils'
 import { useApp } from '@/state/app'
 import { openTerminal } from '@/components/Bottom'
-import { AgentGlyph, StateDot } from '@/components/marks'
+import { AgentGlyph, missingText, StateDot } from '@/components/marks'
 import { Button, Dialog, IconButton, Page, useConfirm } from '@/components/ui'
 
 const CAPABILITIES: [keyof AgentCapabilities, string][] = [['resume', 'Resumes sessions'], ['approvals', 'Asks for approval here'], ['images', 'Accepts images'], ['effort', 'Reasoning effort'], ['usage', 'Reports usage']]
 const fail = (e: unknown): void => useApp.getState().notify('error', errorText(e))
 
+/** Services with an OpenAI-compatible chat interface, as their own documentation gives the address. */
+const PRESETS: { name: string; baseUrl: string; hint: string }[] = [
+  { name: 'OpenRouter', baseUrl: 'https://openrouter.ai/api/v1', hint: 'One key for models from many companies' },
+  { name: 'Groq', baseUrl: 'https://api.groq.com/openai/v1', hint: 'Open models, answered quickly' },
+  { name: 'Mistral', baseUrl: 'https://api.mistral.ai/v1', hint: 'Mistral and Codestral models' },
+  { name: 'DeepSeek', baseUrl: 'https://api.deepseek.com/v1', hint: 'DeepSeek models' },
+  { name: 'LM Studio', baseUrl: 'http://127.0.0.1:1234/v1', hint: 'Models on this computer, no key needed' }
+]
+
 export default function Agents() {
   const agents = useApp((s) => s.agents)
-  const [adding, setAdding] = useState(false)
+  const [adding, setAdding] = useState<null | 'program' | 'key'>(null)
   const [refreshing, setRefreshing] = useState(false)
+  const groups: { title: string; text: string; list: AgentInfo[]; add?: ReactNode }[] = [
+    { title: 'With an API key', text: 'Paste a key and start. Nothing to install. Each company has its own key, and each key covers only that company\'s models.', list: agents.filter((a) => a.setup === 'key'), add: <Button onClick={() => setAdding('key')}><Plus size={14} />Add provider</Button> },
+    { title: 'On this computer', text: 'Free models that run locally, without the internet.', list: agents.filter((a) => a.id === 'ollama') },
+    { title: 'Installed agents', text: 'Full coding agents you install yourself. Each one signs in through its own company, so a subscription you already pay for works here.', list: agents.filter((a) => a.setup === 'program' && a.id !== 'ollama'), add: <Button onClick={() => setAdding('program')}><Plus size={14} />Add agent</Button> }
+  ]
   return (
-    <Page title="Agents" description="NeuroDesk runs the agents installed on this computer. Each one signs in through its own provider." actions={<>
+    <Page title="Agents" description="Connect one to begin. You can use several and switch between them in the middle of a task." actions={
       <Button disabled={refreshing} onClick={() => { setRefreshing(true); void api('agents:refresh').catch(fail).finally(() => setRefreshing(false)) }}><RefreshCw size={14} className={refreshing ? 'animate-spin' : ''} />Look again</Button>
-      <Button onClick={() => setAdding(true)}><Plus size={14} />Add agent</Button>
-    </>}>
-      <div className="divide-y divide-line border-y border-line">{agents.map((a) => <Row key={a.id} agent={a} />)}</div>
-      {adding && <AddAgent onClose={() => setAdding(false)} />}
+    }>
+      {groups.map((g) => (
+        <section key={g.title} aria-label={g.title} className="mb-9">
+          <header className="mb-2 flex items-end gap-4"><div className="flex-1"><h2 className="text-base font-semibold">{g.title}</h2><p className="max-w-[64ch] text-text-2">{g.text}</p></div>{g.add}</header>
+          <div className="divide-y divide-line border-y border-line">{g.list.map((a) => <Row key={a.id} agent={a} />)}</div>
+        </section>
+      ))}
+      {adding === 'program' && <AddAgent onClose={() => setAdding(null)} />}
+      {adding === 'key' && <AddProvider onClose={() => setAdding(null)} />}
     </Page>
+  )
+}
+
+function AddProvider({ onClose }: { onClose: () => void }) {
+  const settings = useApp((s) => s.settings)
+  const [name, setName] = useState('')
+  const [baseUrl, setBaseUrl] = useState('')
+  const [key, setKey] = useState('')
+  const [saving, setSaving] = useState(false)
+  const save = async (): Promise<void> => {
+    setSaving(true)
+    const id = `key:${crypto.randomUUID()}`
+    try {
+      useApp.setState({ settings: await api('settings:set', { customProviders: [...settings.customProviders, { id, name: name.trim(), baseUrl: baseUrl.trim() }] }) })
+      await api('agents:refresh')
+      if (key.trim()) await api('agents:setApiKey', id, key.trim())
+      else await api('agents:connect', id)
+      onClose()
+    } catch (e) {
+      fail(e)
+      setSaving(false)
+    }
+  }
+  return (
+    <Dialog open onClose={onClose} title="Add a provider" description="Works with any service or local server that offers an OpenAI-compatible chat interface. Models that can use tools work best.">
+      <div className="mb-4 flex flex-wrap gap-1.5">{PRESETS.map((p) => <Button key={p.name} size="sm" title={p.hint} aria-pressed={baseUrl === p.baseUrl} onClick={() => { setName(p.name); setBaseUrl(p.baseUrl) }}>{p.name}</Button>)}</div>
+      <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); void save() }}>
+        <label className="block"><span className="mb-1 block text-text-2">Name</span><input autoFocus className="field" value={name} onChange={(e) => setName(e.target.value)} /></label>
+        <label className="block"><span className="mb-1 block text-text-2">Address, usually ending in /v1</span><input className="field font-mono" value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} placeholder="https://" /></label>
+        <label className="block"><span className="mb-1 block text-text-2">API key{baseUrl.startsWith('http:') ? ', if the server needs one' : ''}</span><input type="password" autoComplete="off" className="field font-mono" value={key} onChange={(e) => setKey(e.target.value)} /></label>
+        <div className="flex justify-end gap-2 pt-1"><Button onClick={onClose}>Cancel</Button><Button type="submit" variant="primary" disabled={saving || !name.trim() || !baseUrl.trim() || (baseUrl.startsWith('https:') && key.trim().length < 8)}>{saving ? 'Connecting…' : 'Add and connect'}</Button></div>
+      </form>
+    </Dialog>
   )
 }
 
@@ -34,7 +86,7 @@ function Row({ agent: a }: { agent: AgentInfo }) {
   const [copied, setCopied] = useState(false)
   const confirm = useConfirm()
   const isDefault = settings.defaultAgent === a.id
-  const status = !a.installed ? 'Not installed' : a.connected ? 'Connected' : a.auth === 'signed-out' ? 'Signed out' : a.auth === 'signed-in' ? 'Signed in, not connected yet' : 'Installed, not connected yet'
+  const status = !a.installed ? missingText(a) : a.connected ? 'Connected' : a.auth === 'signed-out' ? (a.setup === 'key' ? 'Key not accepted' : 'Signed out') : a.auth === 'signed-in' ? (a.setup === 'key' ? 'Key saved, not connected yet' : 'Signed in, not connected yet') : a.setup === 'key' ? 'Key saved, not connected yet' : 'Installed, not connected yet'
   const connect = async (): Promise<void> => {
     setTesting(true)
     try {
@@ -73,7 +125,7 @@ function Row({ agent: a }: { agent: AgentInfo }) {
             <p className="selectable mt-2 text-xs text-text-3">{[a.version && `Version ${a.version}`, a.authDetail, a.models.length > 0 && `${a.models.length} models`, a.executable].filter(Boolean).join('  ·  ')}</p>
             <ul className="mt-1.5 flex flex-wrap gap-x-4 text-xs text-text-2">{CAPABILITIES.filter(([k]) => a.capabilities[k]).map(([k, label]) => <li key={k} className="flex items-center gap-1"><Check size={11} className="text-ok" />{label}</li>)}</ul>
           </>
-        ) : !a.custom && (
+        ) : !a.custom && a.setup === 'program' && (
           <div className="mt-2.5 flex flex-wrap items-center gap-2">
             <code className="selectable rounded-md border border-line bg-bg/50 px-2 py-1 font-mono text-xs">{a.installHelp.command}</code>
             <IconButton label={copied ? 'Copied' : 'Copy command'} onClick={() => void navigator.clipboard.writeText(a.installHelp.command).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500) })}>{copied ? <Check size={13} /> : <Copy size={13} />}</IconButton>
@@ -82,13 +134,14 @@ function Row({ agent: a }: { agent: AgentInfo }) {
         )}
       </div>
       <div className="flex shrink-0 flex-col items-end gap-1.5">
+        {a.setup === 'key' && !a.installed && <><Button variant="primary" onClick={() => setKeyOpen(true)}><KeyRound size={13} />Add key</Button>{a.installHelp.url && <Button variant="ghost" size="sm" onClick={() => void api('app:openExternal', a.installHelp.url)}>Get a key<ExternalLink size={12} /></Button>}</>}
         {a.installed && (a.connected ? <Button onClick={() => void api('agents:disconnect', a.id).catch(fail)}>Disconnect</Button> : <Button variant={a.auth === 'signed-out' ? 'secondary' : 'primary'} disabled={testing} onClick={() => void connect()}>{testing ? 'Connecting…' : 'Connect'}</Button>)}
         {a.installed && a.auth === 'signed-out' && a.loginCommand && <Button variant="primary" onClick={() => void signIn()}>{a.id === 'codex' ? <ExternalLink size={13} /> : <SquareTerminal size={13} />}Sign in</Button>}
         <span className="flex">
           {a.installed && !isDefault && <IconButton label="Make default" onClick={() => void setSettings({ defaultAgent: a.id })}><Star size={14} /></IconButton>}
-          {a.apiKeyEnv && <IconButton label={a.hasApiKey ? 'Change API key' : 'Use an API key'} active={a.hasApiKey} onClick={() => setKeyOpen(true)}><KeyRound size={14} /></IconButton>}
+          {a.apiKeyEnv && (a.setup === 'program' || a.installed) && <IconButton label={a.hasApiKey ? 'Change API key' : 'Use an API key'} active={a.hasApiKey} onClick={() => setKeyOpen(true)}><KeyRound size={14} /></IconButton>}
           {a.custom && <IconButton label="Remove" onClick={async () => {
-            if (await confirm({ title: `Remove ${a.name}?`, body: 'Conversations that used it are kept.', action: 'Remove', danger: true })) await setSettings({ customAgents: settings.customAgents.filter((c) => c.id !== a.id), ...(isDefault ? { defaultAgent: 'claude' } : {}) })
+            if (await confirm({ title: `Remove ${a.name}?`, body: a.setup === 'key' ? 'Its saved key is deleted. Conversations that used it are kept.' : 'Conversations that used it are kept.', action: 'Remove', danger: true })) await setSettings({ customAgents: settings.customAgents.filter((c) => c.id !== a.id), customProviders: settings.customProviders.filter((c) => c.id !== a.id), ...(isDefault ? { defaultAgent: 'claude' } : {}) })
           }}><Trash2 size={14} /></IconButton>}
         </span>
       </div>
@@ -97,22 +150,32 @@ function Row({ agent: a }: { agent: AgentInfo }) {
   )
 }
 
-function KeyDialog({ agent: a, onClose }: { agent: AgentInfo; onClose: () => void }) {
+export function KeyDialog({ agent: a, onClose }: { agent: AgentInfo; onClose: () => void }) {
   const [key, setKey] = useState('')
+  const [saving, setSaving] = useState(false)
   const save = async (value: string | null): Promise<void> => {
+    setSaving(true)
     try {
-      await api('agents:setApiKey', a.id, value)
-      useApp.getState().notify('success', value ? 'Key saved.' : 'Key removed.')
+      const next = (await api('agents:setApiKey', a.id, value)).find((x) => x.id === a.id)
+      if (!value) useApp.getState().notify('success', 'Key removed.')
+      else if (next?.connected) {
+        const { settings, agents, setSettings, notify } = useApp.getState()
+        notify('success', `${a.name} is connected, with ${next.models.length} models.`)
+        // A default that cannot start would make the first conversation fail.
+        if (!agents.find((x) => x.id === settings.defaultAgent)?.installed) await setSettings({ defaultAgent: a.id })
+      }
+      else if (a.setup === 'program') useApp.getState().notify('success', 'Key saved.')
       onClose()
     } catch (e) {
       fail(e)
+      setSaving(false)
     }
   }
   return (
-    <Dialog open onClose={onClose} title={`${a.name} API key`} description={`Encrypted with your system's credential storage and given only to ${a.name}, as ${a.apiKeyEnv}. Your provider bills usage to this key.`}>
+    <Dialog open onClose={onClose} title={`${a.name} API key`} description={`Encrypted with your system's credential storage and ${a.setup === 'key' ? `sent only to ${a.provider}` : `given only to ${a.name}, as ${a.apiKeyEnv}`}. ${a.provider} counts usage against this key.`}>
       <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); void save(key) }}>
         <input autoFocus type="password" autoComplete="off" className="field font-mono" aria-label="API key" placeholder={a.hasApiKey ? 'A key is saved. Enter a new one to replace it' : 'Paste your key'} value={key} onChange={(e) => setKey(e.target.value)} />
-        <Button type="submit" variant="primary" disabled={key.trim().length < 8}>Save key</Button>
+        <Button type="submit" variant="primary" disabled={saving || key.trim().length < 8}>{saving ? 'Checking…' : 'Save key'}</Button>
       </form>
       {a.hasApiKey && <Button variant="danger" className="mt-3" onClick={() => void save(null)}>Remove saved key</Button>}
     </Dialog>

@@ -1,8 +1,15 @@
 import { createServer, type IncomingMessage, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
+import { join } from 'node:path'
+import type { McpServer } from '../../src/shared/types'
 
 /** One scripted model reply: either plain text or a tool call. */
 export type Step = { text: string } | { tool: string; input: Record<string, unknown> }
+/** The sample extension server, as the person would set it up. */
+export const FIXTURE_EXTENSION: McpServer = {
+  id: 'one', name: 'fixture', command: process.execPath, args: [join(import.meta.dirname, 'mcp-server.mjs')], url: '', secrets: ['FIXTURE_TOKEN'], enabled: true
+}
+
 export interface ModelServer {
   url: string
   requests: Record<string, unknown>[]
@@ -75,8 +82,9 @@ export function openaiServer(steps: Step[]): Promise<ModelServer> {
       for (const delta of step.text.split(/(?<= )/)) send({ type: 'response.output_text.delta', item_id: item.id, output_index: 0, content_index: 0, delta })
       send({ type: 'response.output_item.done', output_index: 0, item })
     } else {
-      const item = step.tool === 'apply_patch'
-        ? { type: 'custom_tool_call', id: `item_${turn}`, call_id: `call_${turn}`, name: step.tool, input: step.input.patch }
+      // These two take plain text in place of named arguments.
+      const item = step.tool === 'apply_patch' || step.tool === 'exec'
+        ? { type: 'custom_tool_call', id: `item_${turn}`, call_id: `call_${turn}`, name: step.tool, input: step.input.patch ?? step.input.script }
         : { type: 'function_call', id: `item_${turn}`, call_id: `call_${turn}`, name: step.tool, arguments: JSON.stringify(step.input) }
       send({ type: 'response.output_item.done', output_index: 0, item })
     }

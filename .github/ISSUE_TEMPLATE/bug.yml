@@ -1,0 +1,17 @@
+name: Something is broken
+description: Tell us what happened and how to see it again
+labels: [bug]
+body:
+  - type: textarea
+    attributes: { label: What happened, description: And what you expected instead. }
+    validations: { required: true }
+  - type: textarea
+    attributes: { label: Steps to see it, placeholder: "1. Open a project\n2. ..." }
+    validations: { required: true }
+  - type: input
+    attributes: { label: System, placeholder: "macOS 27 on Apple Silicon, or Windows 11" }
+    validations: { required: true }
+  - type: input
+    attributes: { label: Agent and version, placeholder: "Claude Code 2.1.358" }
+  - type: textarea
+    attributes: { label: Logs, description: "From the Logs view in the bottom panel. Keys are removed, but read it before you paste it." }
