@@ -1,6 +1,6 @@
 # Roadmap
 
-"Done" means built and covered by an automated run on Linux with scripted models. On macOS the tests pass and the app installs and starts, but nobody has clicked through it there yet. With a real key, only one short message to Gemini has been answered. It has not been run on Windows.
+"Done" means built and covered by an automated run on Linux with scripted models. On macOS the tests pass and the app installs and starts, but nobody has clicked through it there yet. With a real key, only one short message to Gemini has been answered. On Windows, GitHub's checks install it from nothing, pass the tests and open the first page with `npm start`; nobody has clicked through it there and the installer is untested.
 
 ## Phase 1: working application. Done
 Launch, onboarding, project folders, file tree, editor, terminal, Claude Code, activity, approvals, change review and undo, history that survives a restart.

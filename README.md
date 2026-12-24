@@ -9,7 +9,7 @@
 </div>
 
 > [!NOTE]
-> **This is an early build (0.1.0).** It works on Linux, where it is developed and tested. On a Mac with an Apple chip it installs, starts and has answered a short message using a real Google key. Real coding tasks, other companies' keys and accounts, and Windows have not been tried yet. [What works today](#what-works-today) has the honest list.
+> **This is an early build (0.1.0).** It works on Linux, where it is developed and tested. On a Mac with an Apple chip it installs, starts and has answered a short message using a real Google key. On Windows, GitHub's automatic checks install it and open the first page, but nobody has clicked through it there yet. Real coding tasks and other companies' keys and accounts have not been tried. [What works today](#what-works-today) has the honest list.
 
 ## See it work
 
@@ -167,17 +167,25 @@ A window with a blinking cursor opens. You paste a line, press Enter, and wait f
 
 ### 2. Install two free tools
 
-- **[Node.js](https://nodejs.org)**, version 22.12 or later. It runs the app's code. Download the version marked LTS and click through the installer.
-- **[Git](https://git-scm.com/downloads)**. It downloads the project and keeps track of changes.
+- **[Node.js](https://nodejs.org)** runs the app's code. Download the version marked LTS and click through the installer.
+- **[Git](https://git-scm.com/downloads)** downloads the project and keeps track of changes.
 
-Close the terminal and open it again. Then check that both are there:
+**Close the terminal and open a new one.** Then check both:
 
 ```
 node --version
 git --version
 ```
 
-Two version numbers mean you are ready.
+You should see two version numbers. The first one, for Node.js, must be **22.12 or higher**, such as `v22.12.0` or `v24.1.0`.
+
+If it is lower, such as `v20`, you have an old Node.js. Install the LTS version from [nodejs.org](https://nodejs.org) over it. On Windows you can paste this instead:
+
+```
+winget install OpenJS.NodeJS.LTS
+```
+
+Then open a new terminal and check again.
 
 ### 3. Choose how to connect an AI
 
@@ -208,11 +216,12 @@ Paste these one at a time. The third can take a few minutes.
 git clone https://github.com/soumith-64/godcli.git
 cd godcli
 npm install
-npm run build
 npm start
 ```
 
-The first `npm start` takes longer, because it downloads Electron, the program that shows the app's window. That is a little over 100 MB. Then the NeuroDesk AI window opens.
+`npm install` also downloads Electron, the program that shows the app's window, which is a little over 100 MB. If your Node.js is too old, it stops and tells you how to update.
+
+`npm start` prepares the app and opens the NeuroDesk AI window.
 
 Next time you only need the `cd godcli` and `npm start` lines.
 
@@ -236,9 +245,19 @@ The tool is not installed, or the terminal was open while you installed it. Clos
 </details>
 
 <details>
+<summary><b>"Cannot find native binding" or "ERR_REQUIRE_ESM"</b></summary>
+
+Your Node.js is too old. Newer copies of NeuroDesk AI say this in plain words when you run `npm install`.
+
+1. Install the LTS version from [nodejs.org](https://nodejs.org). On Windows you can use `winget install OpenJS.NodeJS.LTS`.
+2. Close the terminal, open a new one, and check that `node --version` shows 22.12 or higher.
+3. Go back to the project with `cd godcli`, then run `npm install` and `npm start`.
+</details>
+
+<details>
 <summary><b>"Error: Electron uninstall"</b></summary>
 
-Your copy of NeuroDesk AI is from before this was fixed. In the `godcli` folder, run these two lines:
+Electron, the program that shows the app's window, was not downloaded. In the `godcli` folder, run these two lines:
 
 ```
 node node_modules/electron/install.js
@@ -265,12 +284,6 @@ Open the **Agents** page and choose **Sign in**, or run `claude` or `codex` in t
 </details>
 
 <details>
-<summary><b>GitHub says the repository was not found</b></summary>
-
-The project is private until its owner opens it. You need to be invited before you can download it.
-</details>
-
-<details>
 <summary><b>Something else</b></summary>
 
 [Open an issue](https://github.com/soumith-64/godcli/issues). Say what you did, what you expected and what happened. A screenshot helps a lot, but check that it doesn't show a key or password.
@@ -292,7 +305,7 @@ The project is private until its owner opens it. You need to be invited before y
 | GitHub Copilot and Antigravity | Built. Not tried with a real account |
 | Taking screenshots | Built. Not tried on a real screen |
 | macOS | Installs, starts and answers a message on an Apple chip. Not tried out fully yet |
-| Windows | Built for. Not run yet |
+| Windows | Installs and opens its first page in GitHub's automatic checks. Not tried by a person yet |
 | Ready-made installers and updates | Not yet |
 
 [ROADMAP.md](ROADMAP.md) has the full plan.
