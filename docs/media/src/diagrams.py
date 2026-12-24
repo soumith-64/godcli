@@ -1,4 +1,5 @@
-"""Draws the README's animated pictures: hero.svg, how-it-works.svg and your-computer.svg.
+"""Draws the README's animated pictures: hero, how-it-works, your-computer,
+shared-memory, architecture and security, all .svg.
 
 GitHub shows SVG files without outside fonts or scripts, so letters become outlines and all movement is CSS.
 Every picture is complete with its animation off, which is what people who ask for reduced motion get.
@@ -73,7 +74,7 @@ def save(name, w, h, css, body, title):
 
 def glow(i, color, x, y, r, cls=''):
     return (f'<radialGradient id="g{i}" gradientUnits="userSpaceOnUse" cx="{x}" cy="{y}" r="{r}"><stop stop-color="{color}" stop-opacity=".5"/><stop offset="1" stop-color="{color}" stop-opacity="0"/></radialGradient>'
-            f'<rect class="{cls}" width="1200" height="600" fill="url(#g{i})"/>')
+            f'<rect class="{cls}" width="1200" height="800" fill="url(#g{i})"/>')
 
 
 def hero():
@@ -148,6 +149,81 @@ def computer():
     save('your-computer.svg', 1200, 490, css, body, 'Your work stays on your computer. Your messages and the files the AI reads go to the AI company you chose.')
 
 
+def lines(x, y, rows, size, fill=INK, weight=550, anchor='start', step=1.3, **more):
+    return ''.join(text(x, y + i * size * step, row, size, fill, weight, anchor, **more) for i, row in enumerate(rows))
+
+
+def memory():
+    # Nine seconds: a note leaves the first agent, is written in the folder, then goes out to two others.
+    css = ('.a{animation:a 9s infinite both cubic-bezier(.5,0,.3,1)}@keyframes a{0%,8%{transform:none;opacity:0}11%{opacity:1;transform:none}27%{transform:translateX(150px);opacity:1}30%,100%{transform:translateX(150px);opacity:0}}'
+           '.w{stroke-dasharray:1;animation:w 9s infinite both}@keyframes w{0%,30%{stroke-dashoffset:1}42%,95%{stroke-dashoffset:0;opacity:1}100%{stroke-dashoffset:0;opacity:0}}'
+           '.b{animation:b 9s infinite both cubic-bezier(.5,0,.3,1)}@keyframes b{0%,48%{transform:none;opacity:0}51%{transform:none;opacity:1}68%{transform:translate(170px,-106px);opacity:1}71%,100%{transform:translate(170px,-106px);opacity:0}}'
+           '.c{animation:c 9s infinite both cubic-bezier(.5,0,.3,1)}@keyframes c{0%,52%{transform:none;opacity:0}55%{transform:none;opacity:1}72%{transform:translate(170px,106px);opacity:1}75%,100%{transform:translate(170px,106px);opacity:0}}'
+           '.k{animation:k 9s infinite both}.k2{animation-delay:.35s}@keyframes k{0%,68%{opacity:.35}74%,96%{opacity:1}100%{opacity:.35}}')
+    body = glow(0, CLAUDE, 60, 40, 520) + glow(1, VIOLET, 600, 640, 620) + glow(2, CODEX, 1180, 80, 520)
+    body += '<path d="M338 250H446M792 214C850 214 880 158 940 140M792 286C850 286 880 342 940 360" stroke="#5a596b" stroke-width="3" stroke-dasharray="3 10" stroke-linecap="round" fill="none"/>'
+    body += token(140, 78, 'Cl', CLAUDE, 96) + text(188, 212, 'Claude Code', 26, INK, 600, 'middle')
+    body += f'<path d="M54 240h258a18 18 0 0 1 18 18v92a18 18 0 0 1-18 18H54a18 18 0 0 1-18-18v-92a18 18 0 0 1 18-18z" fill="#7c3623"/>' + lines(183, 294, ['“Always write amounts', 'by the handful.”'], 24.5, '#fff', 550, 'middle')
+    # The folder in the project.
+    body += '<path d="M456 104h120l26 30h174a16 16 0 0 1 16 16v236a16 16 0 0 1-16 16H456a16 16 0 0 1-16-16V120a16 16 0 0 1 16-16z" fill="#1c1a29" stroke="#8b7cf6" stroke-width="2.5"/>'
+    body += text(464, 180, '.neurodesk', 32, INK, 600, name='jetbrains-mono')
+    for i, (file, what) in enumerate((('MEMORY.md', 'what to know'), ('history/', 'past chats'), ('ARCHIVE.md', 'old notes'))):
+        y = 226 + i * 58
+        body += text(464, y + 8, file, 24, '#c9c1ff', 500, name='jetbrains-mono') + text(770, y + 8, what, 24, SOFT, 500, 'end')
+    body += f'<path class="w" pathLength="1" d="M464 252H768" stroke="{CLAUDE}" stroke-width="6" stroke-linecap="round"/>'
+    body += f'<circle class="a" cx="312" cy="250" r="11" fill="{CLAUDE}"/><circle class="b" cx="784" cy="240" r="11" fill="{VIOLET}"/><circle class="c" cx="784" cy="262" r="11" fill="{VIOLET}"/>'
+    for cls, letters, label, color, y in (('k', 'Cx', 'Codex', CODEX, 92), ('k k2', 'G', 'Gemini', GEMINI, 312)):
+        body += f'<g class="{cls}">' + token(956, y, letters, color, 96) + text(1070, y + 44, label, 28, INK, 650) + text(1070, y + 78, 'knows it', 25, color, 600) + '</g>'
+    for x, title, rows in ((183, 'You say it once', ['Passwords and keys are', 'taken out first']), (616, 'It is saved as text', ['in your own project,', 'not in a cloud']), (1024, 'Every agent is told', ['only the notes that fit', 'the question'])):
+        body += text(x, 472, title, 33, INK, 650, 'middle') + lines(x, 512, rows, 25, SOFT, 500, 'middle')
+    save('shared-memory.svg', 1200, 590, css, body, 'You tell one agent something once. It is saved as text in the .neurodesk folder of your project. Every other agent is told.')
+
+
+def architecture():
+    css = ('.v{animation:v 5s infinite both cubic-bezier(.5,0,.4,1)}@keyframes v{0%,4%{transform:none;opacity:0}8%{transform:none;opacity:1}40%{transform:translateY(74px);opacity:1}45%,100%{transform:translateY(74px);opacity:0}}'
+           '.u{animation:u 5s infinite both cubic-bezier(.5,0,.4,1)}@keyframes u{0%,52%{transform:none;opacity:0}56%{transform:none;opacity:1}90%{transform:translateY(-74px);opacity:1}95%,100%{transform:translateY(-74px);opacity:0}}'
+           '.z{animation:z 6s infinite both}@keyframes z{0%,12%{stroke:#8b7cf6}20%,92%{stroke:#30303d}100%{stroke:#8b7cf6}}' + ''.join(f'.z{i}{{animation-delay:{i}s}}' for i in range(1, 6)))
+    body = glow(0, INDIGO, 200, 40, 760) + glow(1, VIOLET, 1100, 780, 700)
+    body += rect(60, 44, 1080, 104, 22, '#17171f', '#7db2ff') + text(96, 90, 'The window you see', 32, INK, 650) + text(96, 126, 'Chat, files, terminal, memory. Locked in a sandbox.', 25, SOFT, 500) + text(1104, 106, 'React', 26, SKY, 600, 'end')
+    body += '<path d="M200 156V226M1000 156V226" stroke="#5a596b" stroke-width="3" stroke-dasharray="3 10" stroke-linecap="round"/>' + text(600, 200, 'Only calls on a fixed list get through, and each one is checked', 25, '#dcdaf0', 550, 'middle')
+    body += rect(60, 234, 1080, 246, 22, '#1a1827', '#8b7cf6') + text(96, 284, 'The engine', 32, INK, 650) + text(1104, 284, 'Electron and TypeScript', 26, '#c9c1ff', 600, 'end')
+    for i, (title, sub) in enumerate((('Agent manager', 'runs every turn'), ('Shared memory', 'keeps and picks notes'), ('Permission policy', 'allow, ask or block'), ('Checkpoints', 'show and undo changes'), ('Key store', 'encrypted by your system'), ('Files, Git, terminal', 'for the open project'))):
+        x, y = 88 + (i % 3) * 346, 306 + (i // 3) * 82
+        cls = f'z z{i}' if i else 'z'
+        body += rect(x, y, 332, 72, 13, CARD, LINE, f'class="{cls}"') + text(x + 18, y + 31, title, 25, INK, 650) + text(x + 18, y + 59, sub, 22, SOFT, 500)
+    columns = (('Agent programs', ['Claude Code', 'Codex, Copilot', 'Gemini CLI'], CLAUDE), ('With your key', ['Gemini, Claude', 'OpenAI, Grok', 'or local Ollama'], CODEX), ('Your project', ['your files', '.neurodesk', 'your own Git'], SKY), ('App folder', ['chats, tasks', 'settings', 'undo copies'], VIOLET))
+    for i, (title, rows, color) in enumerate(columns):
+        x = 60 + i * 275
+        body += f'<path d="M{x + 127} 488V558" stroke="#5a596b" stroke-width="3" stroke-dasharray="3 10" stroke-linecap="round"/>'
+        body += f'<circle class="v" cx="{x + 127}" cy="486" r="9" fill="{color}" style="animation-delay:{i * .6}s"/><circle class="u" cx="{x + 127}" cy="560" r="9" fill="{color}" style="animation-delay:{i * .6}s"/>'
+        body += rect(x, 566, 255, 178, 20, CARD, color) + text(x + 24, 610, title, 27, INK, 650) + lines(x + 24, 648, rows, 24, SOFT, 500, step=1.32)
+    body += f'<circle class="v" cx="200" cy="154" r="9" fill="{SKY}"/><circle class="u" cx="1000" cy="228" r="9" fill="{VIOLET}"/>'
+    save('architecture.svg', 1200, 788, css, body, 'The window talks to the engine through checked calls. The engine runs the agents, shared memory, permissions, checkpoints, keys and files.')
+
+
+def security():
+    # What services/policy.ts decides on the Automatic setting, the one that asks least.
+    rows = (('Read a page of your project', 'Goes ahead', OK), ('npm test', 'Goes ahead', OK), ('Open .env, where keys live', 'Asks you', '#f5b83d'), ('rm -rf, sudo, git push', 'Asks you', '#f5b83d'), ('A command on your block list', 'Refused', '#ff6b6b'))
+    css = ('.m{animation:m 10s infinite both cubic-bezier(.5,0,.4,1)}@keyframes m{0%,2%{transform:none;opacity:0}4%{transform:none;opacity:1}10%{transform:translateX(120px);opacity:1}12%{transform:translateX(120px);opacity:0}13%{transform:translateX(262px);opacity:0}14%{transform:translateX(262px);opacity:1}19%{transform:translateX(352px);opacity:1}21%,100%{transform:translateX(352px);opacity:0}}'
+           '.o{transform-box:fill-box;transform-origin:center;animation:o 10s infinite both}@keyframes o{0%,18%{opacity:.35;transform:scale(.94)}22%{opacity:1;transform:scale(1.08)}26%,94%{opacity:1;transform:none}100%{opacity:.35;transform:scale(.94)}}'
+           '.s{animation:s 2s infinite both}@keyframes s{0%,100%{stroke-opacity:1}50%{stroke-opacity:.45}}')
+    body = glow(0, INDIGO, 640, 0, 700) + glow(1, CODEX, 1150, 640, 420)
+    body += text(60, 78, 'An agent wants to', 32, INK, 650) + text(684, 78, 'NeuroDesk checks', 32, INK, 650, 'middle') + text(1016, 78, 'What happens', 32, INK, 650, 'middle')
+    body += '<path class="s" d="M684 112l104 40v170c0 98-52 158-104 190-52-32-104-92-104-190V152z" fill="#1c1a29" stroke="#8b7cf6" stroke-width="4"/>'
+    body += lines(684, 250, ['Is it inside', 'the project?', 'Is it risky?', 'Your rules?'], 25, '#dcdaf0', 550, 'middle', 1.5)
+    for i, (label, verdict, color) in enumerate(rows):
+        y = 116 + i * 82
+        mono = label[0].islower()
+        body += rect(60, y, 420, 62, 14) + text(84, y + 40, label, 24 if mono else 25, INK, 550 if not mono else 500, name='jetbrains-mono' if mono else 'instrument-sans')
+        body += f'<path d="M492 {y + 31}H568M800 {y + 31}H892" stroke="#5a596b" stroke-width="3" stroke-dasharray="3 10" stroke-linecap="round"/>'
+        body += f'<circle class="m" cx="494" cy="{y + 31}" r="10" fill="{color}" style="animation-delay:{i * 1.2}s"/>'
+        body += f'<g class="o" style="animation-delay:{i * 1.2}s">' + f'<rect x="904" y="{y + 2}" width="224" height="58" rx="29" fill="{color}" fill-opacity=".18" stroke="{color}" stroke-width="2.5"/>' + text(1016, y + 40, verdict, 27, color, 650, 'middle') + '</g>'
+    save('security.svg', 1200, 556, css, body, 'On the Automatic setting, ordinary reading and tests go ahead, risky steps ask you, and commands you block are refused.')
+
+
 hero()
 how()
 computer()
+memory()
+architecture()
+security()

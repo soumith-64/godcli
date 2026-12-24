@@ -2,24 +2,127 @@
 
 <p><img src="docs/media/hero.svg" alt="NeuroDesk AI. Your agents. Your memory. Your machine. Three AI helpers take turns writing in one shared notebook." width="100%"></p>
 
-**Several AI coding helpers. One friendly window. One shared memory.**
+**Tell one AI something once. Every AI you use knows it.**
 
-[See it work](#see-it-work) · [What is this?](#what-is-this-in-plain-words) · [Features](#what-you-can-do) · [Install it](#install-it-step-by-step) · [Questions](#questions-people-ask) · [For developers](#for-developers)
+[Watch the film](#watch-the-film) · [Shared memory](#one-memory-for-every-ai) · [Agents together](#many-agents-one-window) · [Security](#security) · [Architecture](#architecture) · [Install it](#install-it-step-by-step)
+
+**New to AI?** Start with [what this is, in plain words](#what-is-this-in-plain-words).
 
 </div>
 
 > [!NOTE]
 > **This is an early build (0.1.0).** It works on Linux, where it is developed and tested. On a Mac with an Apple chip it installs, starts and has answered a short message using a real Google key. On Windows, GitHub's automatic checks install it and open the first page, but nobody has clicked through it there yet. Real coding tasks and other companies' keys and accounts have not been tried. [What works today](#what-works-today) has the honest list.
 
-## See it work
+## Watch the film
 
-Someone has a small recipe website and wants a dark mode button. They type that sentence. That is all the "coding" they do.
+<p><a href="docs/media/film.mp4"><img src="docs/media/film.webp" alt="Animated film. One AI is told to write amounts by the handful, and the next one has no idea. With NeuroDesk AI the rule is written down in the project, and Codex and Gemini both know it." width="100%"></a></p>
 
-<p><img src="docs/media/ask.webp" alt="A person types: Add a dark mode button to my recipe website. Claude Code lists its steps, then asks permission before writing a file. The person chooses Approve once, and the work is finished." width="100%"></p>
+**[▶ Play the whole film, about 90 seconds, with captions](docs/media/film.mp4)** · [Or watch the plain screen recording](docs/media/tour.mp4)
 
-**[Watch the short tour with captions](docs/media/tour.mp4)**
+This is the real app running the real Claude Code and Codex programs. The AI's replies were written in advance, so filming needed no paid account. The memory is not staged: the filming script stops if the app did not really give Codex and Gemini the note.
 
-This is the real app running the real Claude Code and Codex programs. The AI's replies were written in advance, so filming needed no paid account.
+## One memory for every AI
+
+Every AI starts out knowing nothing about you. You explain your project to Claude, then you open Codex and explain it all again. **NeuroDesk AI keeps one memory for each project and gives it to every agent.** You do not have to set anything up.
+
+<p><img src="docs/media/shared-memory.svg" alt="You tell Claude Code something once. It is saved as text in the .neurodesk folder of your project, with passwords and keys taken out. Codex and Gemini are then told the notes that fit the question." width="100%"></p>
+
+### 1. You say it once
+
+*"Always write amounts by the handful, never in grams."* NeuroDesk notices a lasting rule like this and writes it down word for word. It also notes what each task did and which files changed.
+
+<p><img src="docs/media/remember.webp" alt="Claude Code adds a recipe. The steps show Remembered: Always write amounts by the handful. The note is then shown on the Shared memory page and in the MEMORY.md file." width="100%"></p>
+
+### 2. Every other agent knows it
+
+A new conversation, with a different AI from a different company. Nobody repeats the rule. Codex writes the next recipe in handfuls, and Gemini can tell you why.
+
+<p><img src="docs/media/knows.webp" alt="Codex is asked for a tomato chutney recipe. Its steps show Shared 1 memory with Codex, and the recipe uses handfuls. Gemini is asked how amounts are written here and answers: by the handful, never in grams." width="100%"></p>
+
+### 3. You can open it, read it and change it
+
+The memory is not hidden in a database or on a server. It is ordinary text in your own project:
+
+```
+your-project/
+├── .neurodesk/
+│   ├── MEMORY.md      what every agent should know
+│   ├── ARCHIVE.md     old notes, kept but no longer given to agents
+│   ├── history/       one file for each past conversation
+│   └── .gitignore     keeps all of this out of Git
+└── ... your own files
+```
+
+<details>
+<summary><b>See what is inside MEMORY.md</b></summary>
+
+```markdown
+## Preferences
+
+### Always write amounts by the handful, never in grams.
+Always write amounts by the handful, never in grams.
+
+## Completed work
+
+### Add a tomato chutney recipe
+Request: Add a tomato chutney recipe
+Outcome reported by the agent: The tomato chutney recipe is ready. ...
+Files: recipes/tomato-chutney.html (added)
+```
+
+Each note also has a small hidden line that says when it was written and by which agent. You can add a note by typing a `###` heading with text under it. NeuroDesk reads the file again whenever it changes.
+</details>
+
+<details>
+<summary><b>How it chooses what to tell an agent</b></summary>
+
+Sending everything every time would be slow and would cost you more. So for each message NeuroDesk:
+
+1. takes the notes you **pinned**,
+2. searches the rest for notes that match your words,
+3. stops at a size limit, which you can change in Settings,
+4. leaves out notes this conversation already has.
+
+The agent is also told where the files are, so it can look up older work when you mention it. A simple "hello" gets no notes at all. If you use Ollama, you can switch on search by meaning, so "colours" also finds "palette".
+</details>
+
+<details>
+<summary><b>How you stay in charge of it</b></summary>
+
+- **Edit, pin, archive or delete** any note on the Shared memory page, or in the file itself.
+- **Hide a note** from all agents. Hidden notes are kept outside the project.
+- **Choose which agents** may read the memory, or turn automatic notes off.
+- **Clear old conversations** by hand, or after a number of days.
+- Known kinds of passwords and keys are removed before anything is written. See [Security](#security).
+</details>
+
+## Many agents, one window
+
+Claude Code, Codex, Gemini, Grok, a free model on your own computer: they all work in the same window, on the same project, with the same memory.
+
+### Swap helpers in the middle of a job
+
+One agent is stuck, or has reached its usage limit? Choose **Switch agent**. NeuroDesk writes a handover note with the goal, the files changed and what is left. You can read and edit the note before it is sent. Then the next agent carries on.
+
+The whole window changes colour too, so you always know who you are talking to.
+
+<p><img src="docs/media/handover.webp" alt="Claude Code hands its task to Codex. The handover note is shown for checking, the window turns from orange to green, and Codex finishes the job." width="100%"></p>
+
+### Ask several AIs at once
+
+Not sure which one is better? Give the same task to several. Each works in its own copy of your project, so nothing real changes. Read the answers side by side and apply the one you like. This costs as much as asking each one separately.
+
+<p><img src="docs/media/compare.webp" alt="Claude Code, Codex and Gemini each write an About page, side by side. The person applies Claude Code's version to the project." width="100%"></p>
+
+### See everything they did
+
+The memory, the task list and the history are shared too. You can always check who did what, and when.
+
+<p><img src="docs/media/memory.webp" alt="The Shared memory page, the Tasks page and the History page, each showing the recipe website work." width="100%"></p>
+
+### Give each one a job
+
+Create roles, such as a reviewer that may only read. If an agent reaches its usage limit, another one you chose can take over by itself, with a handover note.
 
 ## What is this, in plain words?
 
@@ -51,7 +154,9 @@ There are several of these agents, made by different companies. Each normally li
 3. **You decide.** In the normal setting, it stops and shows you before it changes a file or runs a command.
 4. **It is done.** You see exactly what changed. If you don't like it, undo it.
 
-## What you can do
+<p><img src="docs/media/ask.webp" alt="A person types: Add a dark mode button to my recipe website. Claude Code lists its steps, then asks permission before writing a file. The person chooses Approve once, and the work is finished." width="100%"></p>
+
+## What else you can do
 
 ### Start with one key, or an AI you already have
 
@@ -69,33 +174,11 @@ Green lines were added. Red lines were removed. NeuroDesk works this out by comp
 
 <p><img src="docs/media/review.webp" alt="Opening a changed file. The four new lines are highlighted in green." width="100%"></p>
 
-### Swap helpers in the middle of a job
-
-One agent is stuck, or has reached its usage limit? Choose **Switch agent**. NeuroDesk writes a handover note with the goal, the files changed and what is left. You can read and edit the note before it is sent. Then the next agent carries on.
-
-The whole window changes colour too, so you always know who you are talking to.
-
-<p><img src="docs/media/handover.webp" alt="Claude Code hands its task to Codex. The handover note is shown for checking, the window turns from orange to green, and Codex finishes the job." width="100%"></p>
-
-### Ask two AIs at once
-
-Not sure which one is better? Give the same task to several. Each works in its own copy of your project, so nothing real changes. Read the answers side by side and apply the one you like. This costs as much as asking each one separately.
-
-<p><img src="docs/media/compare.webp" alt="Claude Code and Codex both write an About page, side by side. The person applies Claude Code's version to the project." width="100%"></p>
-
 ### Change your mind
 
 Undo one file and keep the rest. This works even if you have never used Git.
 
 <p><img src="docs/media/undo.webp" alt="Choosing Undo this change on style.css. The file is marked as undone while the other change stays." width="100%"></p>
-
-### Never explain it twice
-
-NeuroDesk writes down what was done and what you decided, by itself. There is nothing to set up. The next time you ask for something related, whichever agent you use gets the notes that matter.
-
-The notes are ordinary text files in your project, in a folder called `.neurodesk`. You can open them, change them, delete them, or hide a note from the agents. There is also a task list, and a history of everything the agents did.
-
-<p><img src="docs/media/memory.webp" alt="The Shared memory page, the Tasks page and the History page, each showing the recipe website work." width="100%"></p>
 
 ### Make it yours
 
@@ -110,7 +193,6 @@ Let the colours follow your agent, or pick one theme and keep it. There is light
 | **Speak instead of typing** | Your voice is turned into text on your own computer. The first use downloads a speech model of about 200 MB. |
 | **Hand it documents** | PDF, Word, Excel, PowerPoint and pictures, including iPhone photos. You can also copy the text out of a picture. |
 | **Break down a big goal** | Describe what you want, get a list of small tasks, and keep the ones you agree with. |
-| **Give an agent a role** | For example, a reviewer that may only read. |
 | **Set your own rules** | Commands that are always fine, and commands that are never allowed. |
 | **Add extensions** | Extra tools, such as a web browser, through the open Model Context Protocol (MCP). |
 | **Work like a developer** | Code editor, terminal, split view, project search, Git changes, command palette and focus mode. |
@@ -126,6 +208,48 @@ You choose how much the agents may do alone, and you can change it in any conver
 | **Automatic** | It edits and runs routine checks alone. It still asks when something is risky. | People who know the project well |
 
 Risky things need your yes even on **Automatic**: deleting folders, publishing, files outside your project, and files that look like they hold passwords. You can allow extra folders in your own rules.
+
+## Security
+
+An agent can change files and run commands, so it needs limits. This is what happens on **Automatic**, the setting that asks you least:
+
+<p><img src="docs/media/security.svg" alt="Reading a page of your project and running npm test go ahead. Opening .env, or running rm -rf, sudo or git push, asks you first. A command on your block list is refused." width="100%"></p>
+
+| What is protected | How |
+| --- | --- |
+| **Your keys** | Encrypted with your computer's own secure store: Keychain on a Mac, DPAPI on Windows. If there is no secure store, NeuroDesk refuses to save the key. It never writes one as plain text. |
+| **Your secrets** | Passwords and keys are removed before anything goes into logs, history or shared memory. |
+| **Your files** | Reading or changing something outside the project asks first. So does opening files that usually hold keys, such as `.env`. |
+| **Your computer** | Deleting folders, `sudo`, `git push`, publishing, and scripts straight from the internet always ask, even on **Automatic**. |
+| **Your work** | A private copy is taken before each task, so changes can be shown and undone. Your own Git history is not touched. |
+| **Your privacy** | No NeuroDesk account, no NeuroDesk server, no tracking. Shared memory stays out of Git unless you choose otherwise. |
+
+<details>
+<summary><b>Which secrets are recognised</b></summary>
+
+Private key blocks, keys in the formats of OpenAI, Anthropic, Google, GitHub, AWS and Slack, login tokens (JWT), passwords inside web addresses, and anything written like `password=...` or `API_KEY: ...`. An unusual secret can be missed, so do not paste one into a chat.
+</details>
+
+<details>
+<summary><b>How the app itself is locked down</b></summary>
+
+- The window runs in a sandbox with no access to Node.js or your files. It can only make calls from a fixed list.
+- The engine checks who sent each call and validates every value in it.
+- A strict Content Security Policy blocks scripts and connections from anywhere else. Links open in your own browser, and only over HTTPS.
+- The microphone can be used only in the seconds after you press its button.
+- The speech model is checked against a known fingerprint after it is downloaded.
+</details>
+
+<details>
+<summary><b>What it cannot protect you from</b></summary>
+
+- An installed agent such as Claude Code is its own program and runs with your access. NeuroDesk passes on what it asks. It cannot stop something the agent does without asking.
+- Extensions are programs too. Add only ones you trust.
+- What you send to an AI company is handled under that company's terms. A local model keeps it on your computer.
+- If someone sends you a project with a `.neurodesk` folder in it, read it first. Agents would read those notes.
+</details>
+
+Found a problem? [SECURITY.md](SECURITY.md) says how to report it privately.
 
 ## Where your things live
 
@@ -344,7 +468,69 @@ If one agent does everything you need, that may be the better choice. NeuroDesk 
 
 ## The scrolling tour
 
-There is also a page where the film above moves as you scroll. GitHub can't run it inside a README, so download the project and open [`docs/index.html`](docs/index.html) in your browser.
+There is also a page where the screen recording moves as you scroll. GitHub can't run it inside a README, so download the project and open [`docs/index.html`](docs/index.html) in your browser.
+
+## Architecture
+
+You don't need this part to use the app. It is for the curious.
+
+<p><img src="docs/media/architecture.svg" alt="The window you see, made with React and locked in a sandbox, talks to the engine through a fixed list of checked calls. The engine holds the agent manager, shared memory, permission policy, checkpoints, key store, and files, Git and terminal. Below it are the agent programs, models used with your key, your project and the app folder." width="100%"></p>
+
+### What happens when you send one message
+
+```mermaid
+sequenceDiagram
+    actor You
+    participant App as NeuroDesk AI
+    participant Memory as .neurodesk
+    participant Agent as Claude, Codex, Gemini...
+    You->>App: "Add a tomato chutney recipe"
+    App->>App: Take a private copy, for undo
+    App->>Memory: Which notes fit this message?
+    Memory-->>App: "Always write amounts by the handful"
+    App->>Agent: Your message and the notes
+    Agent->>App: I want to write chutney.html
+    App->>You: Is this all right?
+    You->>App: Approve
+    App->>Agent: Go ahead
+    Agent-->>App: Done
+    App->>App: Compare the files before and after
+    App->>Memory: Write down what was done
+    App->>You: The answer, and every changed line
+```
+
+### Where the code is
+
+```
+godcli/
+├── src/
+│   ├── main/                the engine
+│   │   ├── agents/          one file for each kind of agent, and the manager
+│   │   │   └── direct/      models used with a key, or through Ollama
+│   │   ├── services/        shared memory, permissions, undo, keys, Git, files
+│   │   ├── media/           documents, text in pictures, speech
+│   │   ├── db/              chats and settings, in SQLite
+│   │   └── ipc.ts           every call the window may make, checked
+│   ├── preload/             the narrow bridge between the two
+│   ├── renderer/            the window, in React
+│   └── shared/              types and colour themes used by both
+├── tests/                   unit, integration, and runs of the real app
+└── docs/                    this page's pictures, and the scrolling tour
+```
+
+<details>
+<summary><b>Choices we made, and why</b></summary>
+
+| Choice | Why |
+| --- | --- |
+| Memory as text files, not a database | You and any agent can read it, and it moves with the project |
+| Your own installed `claude` and `codex` | They sign in by themselves, and NeuroDesk never sees your login |
+| Changes are measured by comparing files | It does not depend on what the AI says it did |
+| Undo copies are kept outside your project | Your own Git history is never touched |
+| Short messages go to a fast model | A quick question should get a quick answer |
+</details>
+
+[ARCHITECTURE.md](ARCHITECTURE.md) goes deeper.
 
 ## For developers
 

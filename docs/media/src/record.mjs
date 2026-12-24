@@ -8,9 +8,12 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { _electron as electron } from 'playwright-core'
 import { anthropicServer, openaiServer } from '../../../tests/fixtures/model-servers.ts'
+import { directServer } from '../../../tests/fixtures/direct-server.ts'
 import { slowly } from './slowly.mjs'
 
 const out = resolve(process.argv[2])
+// Extra sharpness for the parts the trailer moves close to.
+const SCALE = 1.5
 mkdirSync(out, { recursive: true })
 const dir = mkdtempSync(join(tmpdir(), 'neurodesk-film-'))
 const project = join(dir, 'recipe-site')
@@ -32,14 +35,18 @@ put('index.html', `<!doctype html>
 </html>
 `)
 put('style.css', 'body {\n  color: #222;\n  background: #fff;\n  font-family: sans-serif;\n}\n')
-put('recipes/dosa.html', '<h1>Masala dosa</h1>\n')
+put('recipes/dosa.html', '<h1>Masala dosa</h1>\n<ul>\n  <li>Rice</li>\n  <li>Urad dal</li>\n  <li>Potatoes</li>\n</ul>\n')
 put('recipes/payasam.html', '<h1>Payasam</h1>\n')
 const git = (...args) => execFileSync('git', ['-c', 'user.name=Demo', '-c', 'user.email=demo@example.com', '-c', 'commit.gpgsign=false', ...args], { cwd: project })
 git('init', '-q', '-b', 'main')
 git('add', '-A')
 git('commit', '-qm', 'Start')
 
-const claude = await slowly(await anthropicServer([
+const RULE = 'Always write amounts by the handful, never in grams.'
+const claudeModel = await anthropicServer([
+  { tool: 'Read', input: { file_path: join(project, 'recipes/dosa.html') } },
+  { tool: 'Write', input: { file_path: join(project, 'recipes/lemon-rice.html'), content: '<h1>Lemon rice</h1>\n<ul>\n  <li>4 handfuls of cooked rice</li>\n  <li>1 handful of peanuts</li>\n  <li>Juice of one lemon</li>\n</ul>\n' } },
+  { text: 'I added the lemon rice recipe, with every amount **by the handful**.' },
   { tool: 'TaskCreate', input: { subject: 'Look at the page', description: 'Read the page and its styles' } },
   { tool: 'TaskCreate', input: { subject: 'Add a dark mode button', description: 'A small script the page can load' } },
   { tool: 'TaskUpdate', input: { taskId: '1', status: 'in_progress' } },
@@ -51,7 +58,8 @@ const claude = await slowly(await anthropicServer([
   { text: 'I made the dark mode button in `dark-mode.js`.\n\nTwo small things are left:\n\n1. Load it from `index.html`.\n2. Add the dark colours to `style.css`.' },
   { tool: 'Write', input: { file_path: '{{folder}}/about.html', content: '<h1>About Grandma</h1>\n<p>She cooked for eleven people every Sunday, and never once used a measuring cup.</p>\n<a href="index.html">Back to the recipes</a>\n' } },
   { text: 'I wrote `about.html`. It opens with **a story** about Sunday lunches, then links back to the recipes.' }
-]))
+])
+const claude = await slowly(claudeModel)
 const patch = `*** Begin Patch
 *** Update File: index.html
 @@
@@ -76,15 +84,32 @@ const about = `*** Begin Patch
 +  <li>Most take under an hour</li>
 +</ul>
 *** End Patch`
-const codex = await slowly(await openaiServer([{ tool: 'apply_patch', input: { patch } }, { text: 'Done. The page now loads the button, and dark mode has its own colours.' },
-  { tool: 'apply_patch', input: { patch: about } }, { text: 'I wrote `about.html`. It is **a short list** of facts, so visitors can read it at a glance.' }]))
+const chutney = `*** Begin Patch
+*** Add File: recipes/tomato-chutney.html
++<h1>Tomato chutney</h1>
++<ul>
++  <li>2 handfuls of tomatoes</li>
++  <li>Half a handful of dry chillies</li>
++  <li>A pinch of mustard seeds</li>
++</ul>
+*** End Patch`
+const codexModel = await openaiServer([{ tool: 'apply_patch', input: { patch: chutney } }, { text: 'The tomato chutney recipe is ready. The amounts are in handfuls, as you asked before.' },
+  { tool: 'apply_patch', input: { patch } }, { text: 'Done. The page now loads the button, and dark mode has its own colours.' },
+  { tool: 'apply_patch', input: { patch: about } }, { text: 'I wrote `about.html`. It is **a short list** of facts, so visitors can read it at a glance.' }])
+const codex = await slowly(codexModel)
+const googleModel = await directServer([{ text: 'By the handful, never in grams. The lemon rice and tomato chutney recipes already follow that.' },
+  { tool: 'write_file', input: { path: 'about.html', content: '<h1>Cook with us</h1>\n<p>Which dish did your grandmother make best? Send us the recipe.</p>\n' } },
+  { text: 'I wrote `about.html`. It **asks a question**, so visitors want to join in.' }], ['gemini-3.8-flash', 'gemini-3.5-flash-lite'])
+const google = await slowly(googleModel, { before: 400, perEvent: 0 })
 writeFileSync(join(home, '.codex/config.toml'), `model = "gpt-6.3-astra"\nmodel_provider = "local"\n[model_providers.local]\nname = "local"\nbase_url = "${codex.url}/v1"\nwire_api = "responses"\n`)
 
 const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(CLAUDE|ANTHROPIC|OPENAI|XAI|OLLAMA|COPILOT|CODEX|GEMINI|GOOGLE|ELECTRON)/.test(k)))
-Object.assign(env, { HOME: home, SHELL: '/bin/bash', NEURODESK_DATA_DIR: join(dir, 'data'), CODEX_HOME: join(home, '.codex'), ANTHROPIC_BASE_URL: claude.url, ANTHROPIC_API_KEY: 'test-key-for-local-server', NO_PROXY: '127.0.0.1', DISABLE_AUTOUPDATER: '1', CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1' })
+Object.assign(env, { HOME: home, SHELL: '/bin/bash', NEURODESK_DATA_DIR: join(dir, 'data'), CODEX_HOME: join(home, '.codex'), ANTHROPIC_BASE_URL: claude.url, ANTHROPIC_API_KEY: 'test-key-for-local-server', NO_PROXY: '127.0.0.1', GOOGLE_GEMINI_BASE_URL: google.url, DISABLE_AUTOUPDATER: '1', CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1' })
 
-const app = await electron.launch({ args: [resolve('.'), ...(process.getuid?.() === 0 ? ['--no-sandbox'] : [])], env })
+const app = await electron.launch({ args: [resolve('.'), `--force-device-scale-factor=${SCALE}`, ...(process.getuid?.() === 0 ? ['--no-sandbox'] : [])], env })
 await app.evaluate(({ dialog }, path) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [path] }) }, project)
+// This machine may have no system key store, so filming brings its own, as the end-to-end test does.
+await app.evaluate(({ safeStorage }) => Object.assign(safeStorage, { isEncryptionAvailable: () => true, encryptString: (s) => Buffer.from(s, 'utf8').reverse(), decryptString: (b) => Buffer.from(b).reverse().toString('utf8') }))
 const page = await app.firstWindow()
 page.setDefaultTimeout(20_000)
 const button = (name, exact = false) => page.getByRole('button', { name, exact })
@@ -110,6 +135,18 @@ async function click(locator, pause = 180) {
 const frames = []
 const marks = []
 const now = () => Date.now() / 1000
+/** Where something is on the screen and when, so the trailer can move the camera to it. */
+const boxes = {}
+const look = async (name, locator) => {
+  // Tab titles repeat the text of what they open, so anything as high as the tabs is passed over.
+  let found
+  for (let i = 0; i < 100 && !found; i++) {
+    if (i) await wait(100)
+    found = (await Promise.all((await locator.all()).map((l) => l.boundingBox()))).find((box) => box && box.y > 80)
+  }
+  if (!found) throw new Error(`${name} is not on the screen`)
+  boxes[name] = { ...found, at: now() }
+}
 const mark = (name) => { marks.push({ name, at: now() }); console.log(name) }
 
 try {
@@ -118,11 +155,11 @@ try {
   cdp.on('Page.screencastFrame', ({ data, metadata, sessionId }) => {
     const file = `${String(frames.length).padStart(5, '0')}.jpg`
     frames.push({ file, at: metadata.timestamp })
-    writeFileSync(join(out, file), Buffer.from(data, 'base64'))
     void cdp.send('Page.screencastFrameAck', { sessionId }).catch(() => {})
+    writeFileSync(join(out, file), Buffer.from(data, 'base64'))
   })
   await pointer()
-  await cdp.send('Page.startScreencast', { format: 'jpeg', quality: 92, everyNthFrame: 2 })
+  await cdp.send('Page.startScreencast', { format: 'jpeg', quality: 90, everyNthFrame: 1 })
 
   mark('welcome')
   await wait(1500)
@@ -144,13 +181,79 @@ try {
   await wait(1700)
   await click(byKey.getByRole('button', { name: 'Add key' }).first(), 300)
   await page.getByRole('textbox', { name: 'API key' }).waitFor()
-  await wait(2000)
-  await page.keyboard.press('Escape')
+  await page.keyboard.type('a-key-for-the-local-server', { delay: 25 })
   await wait(500)
+  await click(page.getByRole('button', { name: 'Save key' }), 200)
+  await page.getByText(/Gemini is connected/).waitFor()
+  await wait(1400)
+
+  // The heart of the app: one agent is told something once, and two others know it.
+  const message = page.getByRole('textbox', { name: 'Message' })
+  const go = (name) => click(page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name, exact: true }))
+  const start = async (agent, text) => {
+    await click(button('New conversation').first())
+    if (agent) {
+      await click(button(/^Agent: /))
+      await click(page.getByRole('menuitem', { name: agent, exact: true }))
+    }
+    await click(message)
+    await message.pressSequentially(text, { delay: 36 })
+    await wait(400)
+    await message.press('Enter')
+  }
+  /** The film may only show an agent knowing the rule if the app really gave it the note. */
+  const told = (server, name) => { if (!JSON.stringify(server.requests.at(-1)).includes(RULE)) throw new Error(`${name} was not given the note`) }
+  await click(button('Side panel'))
+  const steps = () => click(button(/^\d+ steps?$/).last(), 200)
+  mark('teach')
+  await start(null, `${RULE} Add a lemon rice recipe.`)
+  await look('told', page.getByText(RULE))
+  await page.getByRole('region', { name: 'Approval needed' }).waitFor()
+  await wait(1500)
+  await click(button('Approve once'), 300)
+  await page.getByRole('region', { name: 'Changed files' }).waitFor()
+  await wait(900)
+  await steps()
+  await page.getByText(/^Remembered/).first().waitFor()
+  await wait(400)
+  await look('remembered', page.getByText(/^Remembered/).first())
+  await wait(2200)
+  mark('note')
+  await go('Shared memory')
+  await page.getByRole('main').getByText(RULE).last().waitFor()
+  await look('note', page.getByRole('main').getByText(RULE, { exact: true }))
+  await wait(2200)
+  mark('file')
+  await click(button('Open .neurodesk/MEMORY.md'))
+  await page.getByRole('tab', { name: 'MEMORY.md' }).waitFor()
+  const written = page.locator('.view-line', { hasText: '### Always write amounts' }).first()
+  await written.waitFor()
+  await look('text', written)
+  await wait(2600)
+  mark('second')
+  await start('Codex', 'Add a tomato chutney recipe')
+  await page.getByRole('region', { name: 'Approval needed' }).waitFor()
+  told(codexModel, 'Codex')
+  await wait(2200)
+  await click(button('Approve once'), 300)
+  await page.getByText('as you asked before').waitFor()
+  await page.getByRole('region', { name: 'Changed files' }).waitFor()
+  await wait(900)
+  await steps()
+  await page.getByText(/^Shared \d+ memor/).first().waitFor()
+  await wait(400)
+  await look('shared', page.getByText(/^Shared \d+ memor/).first())
+  await look('chutney', page.getByText('as you asked before'))
+  await wait(2400)
+  mark('third')
+  await start('Gemini', 'How do we write amounts here?')
+  await page.getByText('already follow that').waitFor()
+  told(googleModel, 'Gemini')
+  await look('handful', page.getByText('already follow that'))
+  await wait(2600)
 
   mark('ask')
   await click(button('New conversation').first())
-  const message = page.getByRole('textbox', { name: 'Message' })
   await click(message)
   await message.pressSequentially('Add a dark mode button to my recipe website', { delay: 42 })
   await wait(500)
@@ -158,6 +261,7 @@ try {
   mark('work')
   await page.getByRole('region', { name: 'Approval needed' }).waitFor()
   mark('approve')
+  await look('approval', page.getByRole('region', { name: 'Approval needed' }))
   await wait(2200)
   await click(button('Approve once'), 500)
   await page.getByText('Add the dark colours to').waitFor()
@@ -167,6 +271,7 @@ try {
   mark('review')
   await click(page.getByRole('region', { name: 'Changed files' }).getByRole('button', { name: /dark-mode\.js/ }))
   await page.locator('.monaco-diff-editor .view-lines', { hasText: 'createElement' }).first().waitFor()
+  await look('diff', page.locator('.monaco-diff-editor'))
   await wait(2400)
   await click(page.getByRole('tab', { name: /Add a dark mode/ }))
   await wait(500)
@@ -175,6 +280,8 @@ try {
   await click(button('Switch agent'))
   await click(page.getByRole('menuitem', { name: 'Codex' }))
   await page.getByRole('textbox', { name: 'Handover note' }).waitFor()
+  await wait(400)
+  await look('handover', page.getByRole('dialog'))
   await wait(2600)
   await click(button('Switch and continue'), 400)
   await page.getByRole('region', { name: 'Approval needed' }).waitFor()
@@ -190,17 +297,22 @@ try {
   await wait(900)
   await click(button('Undo change'), 300)
   await last.getByText('undone').waitFor()
+  await look('undone', last)
   await wait(1500)
 
   mark('compare')
+  await click(button('Agent panel'))
   await click(page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Compare agents', exact: true }))
   const task = page.getByRole('textbox', { name: 'Task' })
   await click(task)
   await task.pressSequentially('Write a short About page', { delay: 42 })
-  await click(button('Start 2 agents'), 400)
-  const [first, second] = [page.getByRole('region', { name: 'Claude Code' }), page.getByRole('region', { name: 'Codex' })]
+  await click(page.getByRole('checkbox', { name: 'Gemini', exact: true }))
+  await click(button('Start 3 agents'), 400)
+  const [first, second, third] = ['Claude Code', 'Codex', 'Gemini'].map((name) => page.getByRole('region', { name, exact: true }))
   await first.getByText('1 file to apply').waitFor()
   await second.getByText('1 file to apply').waitFor()
+  await third.getByText('1 file to apply').waitFor()
+  await look('columns', first)
   await wait(2000)
   await click(first.getByRole('button', { name: 'Apply to project' }), 400)
   await first.getByText('the same as your project').waitFor()
@@ -214,7 +326,7 @@ try {
   }
   mark('end')
   await cdp.send('Page.stopScreencast')
-  writeFileSync(join(out, 'marks.json'), JSON.stringify({ frames, marks }))
+  writeFileSync(join(out, 'marks.json'), JSON.stringify({ frames, marks, boxes }))
   console.log(`${frames.length} frames, ${(marks.at(-1).at - marks[0].at).toFixed(1)} s`)
 
   // Stills: the same conversation in light mode, and the settings page in each agent's colours.
@@ -233,6 +345,6 @@ try {
   process.exitCode = 1
 } finally {
   await app.close().catch(() => {})
-  await Promise.all([claude.close(), codex.close()])
+  await Promise.all([claude.close(), codex.close(), google.close()])
   rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })
 }

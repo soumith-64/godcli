@@ -9,7 +9,7 @@ import { chromium } from 'playwright-core'
 const run = promisify(execFile)
 const dir = resolve(process.argv[2])
 const media = resolve('docs/media')
-const { frames, marks } = JSON.parse(readFileSync(join(dir, 'marks.json'), 'utf8'))
+const { frames, marks, boxes } = JSON.parse(readFileSync(join(dir, 'marks.json'), 'utf8'))
 const at = Object.fromEntries(marks.map((m) => [m.name, m.at]))
 const start = at.welcome
 const end = at.end
@@ -17,13 +17,18 @@ const end = at.end
 const CAPTIONS = [
   ['welcome', 'A short setup finds the AI helpers already on your computer.'],
   ['keys', 'Or paste one key and start, with nothing else to install.'],
+  ['teach', 'Tell one AI how you like things.'],
+  ['note', 'NeuroDesk remembers it, word for word.'],
+  ['file', 'It is plain text in your own project.'],
+  ['second', 'A different AI already knows.'],
+  ['third', 'And so does the next one.'],
   ['ask', 'Ask for what you want in plain words.'],
   ['work', 'Watch each step as it happens.'],
   ['approve', 'Nothing is written until you say yes.'],
   ['review', 'See exactly what changed. Green lines are new.'],
   ['handover', 'Hand the job to a different AI, with notes included.'],
   ['undo', 'Changed your mind? Undo a single file.'],
-  ['compare', 'Ask two AIs at once and keep the answer you like.'],
+  ['compare', 'Ask three AIs at once and keep the answer you like.'],
   ['memory', 'Everything is remembered, on your own computer.']
 ]
 
@@ -48,22 +53,24 @@ const overlays = CAPTIONS.map(([name], i) => {
   return `[v${i}][${i + 1}:v]overlay=0:900:enable='between(t,${from.toFixed(2)},${to.toFixed(2)})'[v${i + 1}]`
 })
 const tour = run('ffmpeg', ['-v', 'error', '-y', ...source, ...CAPTIONS.flatMap((_, i) => ['-i', join(dir, `caption-${i}.png`)]),
-  '-filter_complex', `[0:v]fps=24,pad=1440:1000:0:0:0x0c0c11[v0];${overlays.join(';')}`, '-map', `[v${CAPTIONS.length}]`,
+  '-filter_complex', `[0:v]fps=24,scale=1440:900:flags=lanczos,pad=1440:1000:0:0:0x0c0c11[v0];${overlays.join(';')}`, '-map', `[v${CAPTIONS.length}]`,
   // A keyframe every half second lets the scrolling page move through the film smoothly.
-  '-c:v', 'libx264', '-preset', 'medium', '-crf', '29', '-g', '10', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', join(media, 'tour.mp4')])
+  '-c:v', 'libx264', '-preset', 'medium', '-crf', '32', '-g', '10', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', join(media, 'tour.mp4')])
 
 // Looping clips for the README: [name, from, to, crop, width]
 const CLIPS = [
-  ['keys', at.keys + 1.1, at.ask, '994:700:444:44', 1000],
-  ['ask', at.ask + 2, at.review, '994:856:444:44', 1000],
-  ['review', at.review, at.handover, '994:630:444:44', 1000],
+  ['keys', at.keys + 1.1, at.teach, '994:700:444:44', 1000],
+  ['remember', boxes.remembered.at - 1.6, at.second - 0.2, '1263:856:177:44', 1100],
+  ['knows', at.second + 2.6, at.ask - 0.2, '1263:856:177:44', 1100],
+  ['ask', at.ask + 2, at.review, '1263:856:177:44', 1100],
+  ['review', at.review, at.handover, '1263:500:177:44', 1000],
   ['handover', at.handover, at.undo, '1440:900:0:0', 1200],
-  ['undo', at.undo, at.compare, '994:470:444:430', 1000],
-  ['compare', at.compare + 1.1, at.memory, '994:856:444:44', 1000],
-  ['memory', at.memory + 1.1, end, '994:700:444:44', 1000]
+  ['undo', at.undo, at.compare, '963:470:177:430', 1000],
+  ['compare', at.compare + 2, at.memory, '1263:856:177:44', 1200],
+  ['memory', at.memory + 1.1, end, '1263:700:177:44', 1000]
 ]
 const clips = CLIPS.map(([name, from, to, crop, width]) => run('ffmpeg', ['-v', 'error', '-y', ...source, '-ss', (from - start).toFixed(2), '-t', (to - from).toFixed(2),
-  '-vf', `fps=12,crop=${crop},scale=${width}:-2:flags=lanczos`, '-c:v', 'libwebp_anim', '-quality', '72', '-compression_level', '4', '-loop', '0', join(media, `${name}.webp`)]))
+  '-vf', `fps=12,scale=1440:900:flags=lanczos,crop=${crop},scale=${width}:-2:flags=lanczos`, '-c:v', 'libwebp_anim', '-quality', '72', '-compression_level', '4', '-loop', '0', join(media, `${name}.webp`)]))
 await Promise.all([tour, ...clips])
 
 // The same conversation in each colour theme, fading from one to the next.
