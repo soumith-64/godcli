@@ -2,16 +2,78 @@
 
 Newest first. Update after every milestone.
 
+## 2026-12-24: the app is called Linkit AI
+
+**Asked for by the owner.** It was NeuroDesk AI until now; notes below use the old name.
+
+- `src/main/home.ts` keeps using the old data folder, database and keychain name on a computer that has them, so chats, settings and saved keys stay. A new installation uses the new names.
+- A project's `.neurodesk` folder is renamed to `.linkit` the first time the project is used.
+- The colour theme's id stays `neurodesk`, because it is stored in people's settings.
+- The installers are `Linkit-AI-<version>-...`, and the app id is `ai.linkit.desktop`. On a Mac it installs beside the old app, which should be removed.
+
+**Not checked.** That a key saved on a Mac under the old name can still be read.
+
+## 2026-12-24: Orchestra, a live window, visible memory and local models (0.7.0)
+
+**Asked for by the owner.** Shared memory as the headline, a team mode with rule sets, a separate window that shows what an agent does, no raw errors, moving on from slow agents, and local models that fit the computer.
+
+**Changed**
+- Orchestra page (`agents/orchestra.ts`, `shared/orchestra.ts`, `features/Orchestra.tsx`): a lead plans at most five steps, members do them, a reviewer checks. Teams and rules are ready made, and people can write their own.
+- `?activity=<id>` opens `features/Activity.tsx` in its own window. It shows only what agents report.
+- `shared/problems.ts` turns errors into one plain sentence; the raw text stays under "Technical details". A lost connection is tried once more without a word.
+- An agent that sends nothing for 90 s is replaced by another connected one (`watch` in `manager.ts`; four times longer for local models). The chat says who took over. It can be turned off in Settings, Agents.
+- Shared memory shows who learned a note and who used it (`MemoryFlow.tsx`, `Notes.tsx`).
+- `services/hardware.ts` reads memory, processor, graphics and disk space. It stays on the computer. `shared/local-models.ts` says which models fit. `services/ollama-setup.ts` downloads Ollama from ollama.com, checks its signature and starts it, then the model is downloaded and connected.
+- Anthropic offers no Claude to download, and Amazon's open model needs a server (checked 24 December 2026). The app says so and never puts another model under those names.
+
+**Checked on Linux.** Unit and integration tests, and the end-to-end run with scripted models.
+
+**Not checked.** Installing Ollama on Windows or macOS: the `local-models` job in `check.yml` does it, but has not run. Orchestra with real accounts. Anything here by hand on a Mac or on Windows.
+
+## 2026-12-24: web preview, busy models, commands without asking, Windows download
+
+**Asked for by the owner.** An in-app web preview, moving on when a model is busy, letting agents run commands, and an `.exe` people can download from GitHub.
+
+**Changed**
+- Web preview tab (`Preview.tsx`, `state/preview.ts`): project pages through the `preview:` protocol, and servers on this computer. It loads again when files change, has tablet and phone widths, and offers a page's errors to the agent. Hidden files and credentials are never served.
+- `run_command` takes `background`, for web servers (`services/servers.ts`). They are listed under Running and end with the app.
+- A Google model the person chose no longer has to answer alone: when it is busy or used up, another Google model answers and the app says so (`switchWhenBusy`). `limitFallback` now also covers an agent that is too busy.
+- "Allow commands" permission (`full`, stored as `automatic` with `run_all`), and "Allow all commands here" on an approval. Commands recognised as risky, blocked commands, credentials and files outside the project still ask.
+- `windows.yml` builds the installer, installs it, opens it, and publishes a release when a new version number reaches `main`.
+
+- "Free to use" on the Agents page: Gemini, OpenRouter (Automatic uses only its free models), Groq, local models, and Codex with a ChatGPT account. OpenAI's own way to share a ChatGPT plan with other apps covers only Plus and Pro (checked 24 December 2026), so it is not a free route.
+- Local models are downloaded in the app (`services/local-models.ts`), and Ollama is started when it is installed but closed. They answer one at a time, and Compare can use several of them.
+- Everything that is ready connects by itself at the start (`connectAll`), and an agent being installed or signed in connects when it is done (`expect`). What the person disconnected stays away.
+- Each folder has one chat it returns to (`chatId`). New tabs go to the end, the live view is no longer a tab, and the agent named at the top is the one in the folder's chat instead of the default.
+
+**Not checked.** On a Mac, on Windows by hand, with a real model, or with a real OpenRouter, Groq or Ollama.
+
+## 2026-12-24: faster tasks, and files and commands shown live
+
+**Asked for by the owner.** Faster execution, a terminal that is easy to find, and the files an agent writes shown as it works.
+
+**Changed**
+- Small, clear work (`isBrief`) starts with low thinking on Gemini Flash. It returns to Google's default after six steps or as soon as something fails.
+- The model gets the project's file names at the start and is asked to do several things in one reply. Neighbouring reads run together. A command is skipped when an earlier step in the same reply failed.
+- Search reads 32 files at a time. A busy command updates the window about 12 times a second instead of for every line. The window no longer waits for the login shell.
+- The log records the time for each tool, the wait for approval and the whole turn.
+- `Live.tsx`: files and commands beside the conversation, opened by `follow` in `state/live.ts` when the agent starts one. A file is marked as proposed until it is approved. Google sends a whole file at once, so it appears at once; there is no made-up typing.
+- "Terminal" is in the bar on the left. The button at the top right is now "Bottom panel".
+
+**Checked on Linux.** 124 tests, and the end-to-end run from source with a scripted Google.
+
+**Not checked.** How much time this saves with the real Google service.
+
 ## 2026-12-24: README and tour match the project memory files
 
-The README explains `.neurodesk`, and the clips and video were filmed again with it, the names beside the icons and the snow. `encode.mjs` crops the clips for the wider bar on the left.
+The README explains `.linkit`, and the clips and video were filmed again with it, the names beside the icons and the snow. `encode.mjs` crops the clips for the wider bar on the left.
 
 ## 2026-12-24: shared memory in the project folder
 
 **Asked for by the owner.** Memory as text files in the project instead of the database, collected and given to every agent without setting anything up, and something playful around the message box.
 
 **Changed**
-- `.neurodesk/MEMORY.md`, `ARCHIVE.md` and `history/`, made when a project is opened. Old memories move out of the database the first time a project is used; the database file is backed up first.
+- `.linkit/MEMORY.md`, `ARCHIVE.md` and `history/`, made when a project is opened. Old memories move out of the database the first time a project is used; the database file is backed up first.
 - Every exchange is written to the conversation's own file. Lasting statements such as "Always use pnpm" become notes, word for word.
 - Greetings get no memory. An agent does not get notes from the conversation it is already in.
 - Deleting a conversation, clearing data and the retention setting also cover the files.

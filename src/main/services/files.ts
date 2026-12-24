@@ -6,7 +6,7 @@ import { isInside } from './policy'
 
 export const IGNORED_DIRS = new Set([
   'node_modules', '.git', '.hg', '.svn', 'dist', 'build', 'out', 'release', 'coverage', '.next', '.nuxt', '.turbo',
-  '.cache', '.venv', 'venv', '__pycache__', '.pytest_cache', 'target', 'Pods', 'DerivedData', '.gradle', '.idea', '.neurodesk'
+  '.cache', '.venv', 'venv', '__pycache__', '.pytest_cache', 'target', 'Pods', 'DerivedData', '.gradle', '.idea', '.linkit', '.neurodesk'
 ])
 const MAX_TEXT = 5_000_000
 const MAX_IMAGE = 20_000_000
@@ -133,24 +133,33 @@ export async function searchFiles(root: string, query: string, limit = 300, fold
   const needle = query.toLowerCase()
   const hits: SearchHit[] = []
   if (!needle) return hits
-  for await (const path of walk(root, { count: 0 }, 20_000, folder)) {
+  const inFile = async (path: string): Promise<SearchHit[]> => {
     try {
       const target = join(root, path)
-      if ((await stat(target)).size > 1_000_000) continue
+      if ((await stat(target)).size > 1_000_000) return []
       const buffer = await readFile(target)
-      if (buffer.subarray(0, 8000).includes(0)) continue
+      if (buffer.subarray(0, 8000).includes(0)) return []
       const text = buffer.toString('utf8')
-      if (!text.toLowerCase().includes(needle)) continue
-      for (const [i, line] of text.split('\n').entries()) {
-        if (!line.toLowerCase().includes(needle)) continue
-        hits.push({ path, line: i + 1, preview: line.trim().slice(0, 240) })
-        if (hits.length >= limit) return hits
-      }
+      if (!text.toLowerCase().includes(needle)) return []
+      return text.split('\n').flatMap((line, i) => (line.toLowerCase().includes(needle) ? [{ path, line: i + 1, preview: line.trim().slice(0, 240) }] : [])).slice(0, limit)
     } catch {
       // The file vanished or is unreadable; skip it.
+      return []
     }
   }
-  return hits
+  // Several files at a time, because most of the time goes on waiting for the disk.
+  let group: string[] = []
+  const readGroup = async (): Promise<void> => {
+    hits.push(...(await Promise.all(group.map(inFile))).flat())
+    group = []
+  }
+  for await (const path of walk(root, { count: 0 }, 20_000, folder)) {
+    if (group.push(path) < 32) continue
+    await readGroup()
+    if (hits.length >= limit) return hits.slice(0, limit)
+  }
+  await readGroup()
+  return hits.slice(0, limit)
 }
 
 /** Watches one project at a time and reports changes in debounced batches. */
@@ -166,7 +175,7 @@ export class ProjectWatcher {
     this.watcher = watch(root, { recursive: true }, (_event, file) => {
       if (!file) return
       const path = toPosix(relative(root, resolve(root, file.toString())))
-      if (path.split('/').some((part) => IGNORED_DIRS.has(part)) && !/^(\.git\/(HEAD|index)|\.neurodesk\/(MEMORY|ARCHIVE)\.md)$/.test(path)) return
+      if (path.split('/').some((part) => IGNORED_DIRS.has(part)) && !/^(\.git\/(HEAD|index)|\.linkit\/(MEMORY|ARCHIVE)\.md)$/.test(path)) return
       this.pending.add(path)
       this.timer ??= setTimeout(() => {
         this.timer = null

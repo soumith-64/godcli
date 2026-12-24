@@ -27,7 +27,7 @@ export const Step = memo(function Step({ event: e }: { event: ActivityEvent }) {
   const [open, setOpen] = useState(false)
   const running = e.status === 'running' || e.status === 'waiting'
   const now = useClock(running)
-  const body = [e.detail.command && e.detail.command !== e.title ? `$ ${e.detail.command}` : '', e.detail.output ?? '', !e.detail.output && !e.detail.command ? (e.detail.text ?? '') : ''].filter(Boolean).join('\n')
+  const body = [e.detail.command && e.detail.command !== e.title ? `$ ${e.detail.command}` : '', e.detail.output ?? '', !e.detail.output && !e.detail.command ? (e.detail.change?.text ?? e.detail.text ?? '') : ''].filter(Boolean).join('\n')
   const expandable = body.trim().length > 0
   const files = e.detail.files ?? []
   return (

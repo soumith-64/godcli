@@ -1,11 +1,11 @@
-appId: ai.neurodesk.desktop
-productName: NeuroDesk AI
-copyright: Copyright © 2026 NeuroDesk AI
+appId: ai.linkit.desktop
+productName: Linkit AI
+copyright: Copyright © 2026 Linkit AI
 directories: { output: release, buildResources: build }
 files:
   - out/**
   - package.json
-  # People run their own installed Claude Code; its program is never shipped with NeuroDesk.
+  # People run their own installed Claude Code; its program is never shipped with Linkit.
   - "!node_modules/@anthropic-ai/claude-agent-sdk-*/**"
   - "!node_modules/node-pty/{deps,src,third_party,scripts,typings}/**"
   - "!**/*.pdb"
@@ -28,12 +28,12 @@ mac:
   identity: "-"
   hardenedRuntime: true
   extendInfo:
-    NSMicrophoneUsageDescription: NeuroDesk AI turns what you say into text on this Mac while you hold a recording open.
+    NSMicrophoneUsageDescription: Linkit AI turns what you say into text on this Mac while you hold a recording open.
   entitlements: build/entitlements.mac.plist
   entitlementsInherit: build/entitlements.mac.plist
-  artifactName: NeuroDesk-AI-${version}-mac-${arch}.${ext}
+  artifactName: Linkit-AI-${version}-mac-${arch}.${ext}
 win:
   target: [{ target: nsis, arch: [x64, arm64] }]
-  artifactName: NeuroDesk-AI-${version}-windows-${arch}.${ext}
+  artifactName: Linkit-AI-${version}-windows-${arch}.${ext}
 nsis: { oneClick: false, perMachine: false, allowToChangeInstallationDirectory: true, deleteAppDataOnUninstall: false }
 linux: { target: dir, category: Development }

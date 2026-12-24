@@ -11,7 +11,7 @@ const LONGEST = 600
 interface Recording { stop(): void; samples(): Float32Array }
 
 async function record(onLevel: (level: number) => void): Promise<Recording> {
-  if (!(await api('speech:arm'))) throw new Error('macOS has not allowed the microphone. Turn on NeuroDesk AI in System Settings, under Privacy & Security, Microphone.')
+  if (!(await api('speech:arm'))) throw new Error('macOS has not allowed the microphone. Turn on Linkit AI in System Settings, under Privacy & Security, Microphone.')
   const stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } })
   const chunks: Float32Array[] = []
   const context = new AudioContext({ sampleRate: RATE })
@@ -99,7 +99,7 @@ export function Voice({ onText }: { onText: (text: string) => void }) {
       {state === 'recording'
         ? <IconButton label="Stop and write it down" side="top" className="text-danger" onClick={() => void finish()}><Square size={12} fill="currentColor" /></IconButton>
         : <IconButton label={state === 'writing' ? 'Writing down what you said' : 'Speak your message'} side="top" disabled={state === 'writing'} onClick={() => void start()}>{state === 'writing' ? <LoaderCircle size={15} className="animate-spin" /> : <Mic size={15} />}</IconButton>}
-      <Dialog open={asking} onClose={() => setAsking(false)} title="Set up speaking" description="NeuroDesk turns speech into text on this computer, so no sound leaves it. That needs one download."><SpeechModel /></Dialog>
+      <Dialog open={asking} onClose={() => setAsking(false)} title="Set up speaking" description="Linkit turns speech into text on this computer, so no sound leaves it. That needs one download."><SpeechModel /></Dialog>
     </>
   )
 }

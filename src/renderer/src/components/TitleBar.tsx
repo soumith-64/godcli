@@ -76,7 +76,7 @@ export function TitleBar() {
         items={notices.slice(0, 20).map((n) => ({ label: <span className="whitespace-normal">{n.text}</span>, hint: ago(n.time), onSelect: () => {} }))}
       />
       <IconButton label="Side panel" active={layout.sidebar && !focusMode} onClick={() => runCommand('toggle-sidebar')}><PanelLeft size={15} /></IconButton>
-      <IconButton label="Terminal" active={layout.bottom && !focusMode} onClick={() => runCommand('toggle-bottom')}><PanelBottom size={15} /></IconButton>
+      <IconButton label="Bottom panel" active={layout.bottom && !focusMode} onClick={() => runCommand('toggle-bottom')}><PanelBottom size={15} /></IconButton>
       <IconButton label="Agent panel" active={layout.intel && !focusMode} onClick={() => runCommand('toggle-intel')}><PanelRight size={15} /></IconButton>
       <IconButton label="Focus mode" active={focusMode} onClick={() => runCommand('focus-mode')}><Scan size={15} /></IconButton>
       <NewProjectDialog open={creating} onClose={() => setCreating(false)} />

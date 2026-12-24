@@ -23,16 +23,17 @@ const POLICY: Record<PermissionProfile, { sandbox: string; approvalPolicy: strin
   'read-only': { sandbox: 'read-only', approvalPolicy: 'never' },
   // The read-only sandbox makes Codex ask before every write or command that needs more.
   manual: { sandbox: 'read-only', approvalPolicy: 'on-request' },
-  automatic: { sandbox: 'workspace-write', approvalPolicy: 'on-request' }
+  automatic: { sandbox: 'workspace-write', approvalPolicy: 'on-request' },
+  full: { sandbox: 'workspace-write', approvalPolicy: 'on-request' }
 }
-const DECISION: Record<ApprovalDecision, string> = { once: 'accept', session: 'acceptForSession', reject: 'decline', cancel: 'cancel' }
+const DECISION: Record<ApprovalDecision, string> = { once: 'accept', session: 'acceptForSession', commands: 'accept', reject: 'decline', cancel: 'cancel' }
 
 export function describeItem(item: Item): { kind: ActivityKind; title: string; detail: ActivityDetail } | null {
   switch (item.type) {
     case 'commandExecution':
       return { kind: 'command', title: unwrapShell(item.command), detail: { command: unwrapShell(item.command) } }
     case 'fileChange':
-      return { kind: 'edit', title: item.changes.length === 1 ? 'Edit file' : `Edit ${item.changes.length} files`, detail: { files: item.changes.map((c) => c.path) } }
+      return { kind: 'edit', title: item.changes.length === 1 ? 'Edit file' : `Edit ${item.changes.length} files`, detail: { files: item.changes.map((c) => c.path), change: { text: item.changes.map((c) => (item.changes.length > 1 ? `${c.path}\n${c.diff}` : c.diff)).join('\n\n'), whole: false } } }
     case 'mcpToolCall':
       return { kind: 'tool', title: `${item.server}: ${item.tool}`, detail: { text: JSON.stringify(item.arguments ?? {}).slice(0, 2000) } }
     case 'webSearch':
@@ -50,7 +51,7 @@ async function connect(ctx: AdapterContext, log: (line: string) => void, cwd?: s
   const rpc = new RpcProcess(executable, ['app-server'], { ...(cwd ? { cwd } : {}), env: ctx.env('codex', null), log })
   try {
     await rpc.request('initialize', {
-      clientInfo: { name: 'neurodesk_ai', title: 'NeuroDesk AI', version: ctx.version },
+      clientInfo: { name: 'linkit_ai', title: 'Linkit AI', version: ctx.version },
       capabilities: { experimentalApi: false, requestAttestation: false }
     }, 30_000)
     rpc.notify('initialized')
@@ -145,6 +146,7 @@ class CodexSession implements AgentSession {
 
   private notification(method: string, params: Record<string, unknown>): void {
     if (params.threadId !== undefined && this.providerSessionId && params.threadId !== this.providerSessionId) return
+    this.host.emit({ type: 'alive' })
     switch (method) {
       case 'turn/started':
         this.turnId = (params.turn as { id: string }).id
@@ -197,7 +199,7 @@ class CodexSession implements AgentSession {
       }
       case 'error': {
         const { error, willRetry } = params as unknown as { error: TurnError; willRetry: boolean }
-        if (willRetry) this.host.emit({ type: 'notice', level: 'warn', text: `Codex is retrying: ${error.message}` })
+        if (willRetry) this.host.log(`Codex is trying again: ${error.message}`)
         else this.lastError = error.message
         break
       }
@@ -239,7 +241,7 @@ class CodexSession implements AgentSession {
       return { action: decision === 'cancel' ? 'cancel' : decision === 'reject' ? 'decline' : 'accept', content: null, _meta: null }
     } else {
       // Anything newer or broader is declined rather than guessed at.
-      throw new RpcError(`NeuroDesk AI does not support ${method}`, -32601)
+      throw new RpcError(`Linkit AI does not support ${method}`, -32601)
     }
     return { decision: DECISION[await this.host.approve(ask)] }
   }
@@ -263,10 +265,11 @@ export function codexAdapter(ctx: AdapterContext): AgentAdapter {
     setup: 'program',
     description: 'Runs the Codex you have installed, through the Codex app server.',
     capabilities: { models: true, resume: true, images: true, approvals: true, effort: true, usage: true },
-    installHelp: { command: 'npm install -g @openai/codex', url: 'https://developers.openai.com/codex/cli' },
+    free: 'May work with a free ChatGPT account. OpenAI includes a little Codex use with one, but promises it only in its own desktop app, so it can refuse here.',
+    installHelp: { command: process.platform === 'win32' ? 'irm https://chatgpt.com/codex/install.ps1 | iex' : 'curl -fsSL https://chatgpt.com/codex/install.sh | sh', url: 'https://developers.openai.com/codex/cli' },
     loginCommand: 'codex login',
     apiKeyEnv: null,
-    notice: null,
+    notice: 'Sign in with your ChatGPT account, in your browser. No API key is needed. Codex keeps the login itself.',
     async detect() {
       const executable = ctx.executable('codex', 'codex')
       if (!executable) return { installed: false, version: null, executable: null, auth: 'unknown', authDetail: null }

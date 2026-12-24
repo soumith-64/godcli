@@ -34,7 +34,7 @@ interface Listed {
 export const DEFAULT_GEMINI = 'gemini-flash-latest'
 const base = (): string => (process.env.GOOGLE_GEMINI_BASE_URL ?? 'https://generativelanguage.googleapis.com').replace(/\/$/, '')
 
-const GREETING = 'You are a coding agent in NeuroDesk AI, a desktop app, working in the user\'s project. Reply to this greeting in one or two short, friendly sentences.'
+const GREETING = 'You are a coding agent in Linkit AI, a desktop app, working in the user\'s project. Reply to this greeting in one or two short, friendly sentences.'
 
 class GeminiWire extends History<Content> implements Wire {
   constructor(private readonly key: string, private readonly options: WireOptions, previous: Wire | null) {
@@ -110,14 +110,14 @@ export function geminiProvider(key: () => string): Provider {
     pickDefault: (models) => (models.length === 0 || models.some((m) => m.id === DEFAULT_GEMINI) ? DEFAULT_GEMINI : (models.find((m) => /flash/.test(m.id)) ?? models[0]!).id),
     // Flash-Lite answers soonest. Flash is Google's quick model for coding; the larger ones are slower and cost
     // more, so they are left for the person to choose.
-    route: (models, quick) => {
+    route: (models, quick, brief) => {
       const ids = models.map((m) => m.id)
       const pick = (kind: RegExp): string[] => newestFirst(ids.filter((id) => kind.test(id)))
       const flash = [...pick(/^gemini-[\d.]+-flash$/), ...pick(/^gemini-flash-latest$/)].slice(0, 2)
       const lite = [...pick(/^gemini-[\d.]+-flash-lite$/), ...pick(/^gemini-flash-lite-latest$/)].slice(0, 2)
       return quick
         ? [...lite, ...flash].map((model): Choice => ({ model, effort: takesEffort(model) ? 'low' : null }))
-        : [...flash, ...lite.slice(0, 1)].map((model): Choice => ({ model, effort: null }))
+        : [...flash, ...lite.slice(0, 1)].map((model): Choice => ({ model, effort: brief && takesEffort(model) ? 'low' : null }))
     },
     wire: (options, previous) => {
       const wire = new GeminiWire(key(), options, previous)

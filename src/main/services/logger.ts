@@ -14,7 +14,7 @@ export class Logger {
 
   writeTo(dir: string): void {
     mkdirSync(dir, { recursive: true })
-    this.file = join(dir, 'neurodesk.log')
+    this.file = join(dir, 'linkit.log')
     if (existsSync(this.file) && statSync(this.file).size > MAX_FILE) renameSync(this.file, `${this.file}.1`)
   }
   info(scope: string, message: string): void {

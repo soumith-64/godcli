@@ -1,8 +1,8 @@
 import { createHash, randomUUID } from 'node:crypto'
-import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import {
-  MEMORY_CATEGORIES, MEMORY_FILE, MEMORY_FOLDER, MEMORY_LABELS, type ActivityEvent, type Conversation, type FileChange, type Memory, type MemoryCategory, type MemoryInput, type MemoryPatch, type Message
+  EARLIER_MEMORY_FOLDER, MEMORY_CATEGORIES, MEMORY_FILE, MEMORY_FOLDER, MEMORY_LABELS, type ActivityEvent, type Conversation, type FileChange, type Memory, type MemoryCategory, type MemoryInput, type MemoryPatch, type Message
 } from '@shared/types'
 import { Database, type Row } from '../db/database'
 import { ftsQuery, type Store } from '../db/store'
@@ -14,7 +14,7 @@ const HISTORY = `${MEMORY_FOLDER}/history`
 const ARCHIVE = `${MEMORY_FOLDER}/ARCHIVE.md`
 const HEADER = `# Project memory
 
-Kept by NeuroDesk AI and shared with every agent used on this project. You can edit this file: write a note as a third-level heading with text below it, under any of the headings here. Keep passwords and keys out of it.
+Kept by Linkit AI and shared with every agent used on this project. You can edit this file: write a note as a third-level heading with text below it, under any of the headings here. Keep passwords and keys out of it.
 
 Earlier conversations are in the \`history\` folder beside this file, and notes that no longer apply are in \`ARCHIVE.md\`. Git ignores this folder. To share it through Git, delete the \`.gitignore\` file in it.
 `
@@ -173,7 +173,21 @@ export class ProjectMemory {
     const project = this.store.projects().find((p) => p.id === projectId)
     if (!project) throw new Error('Project not found')
     if (!existsSync(project.path)) throw new Error('The project folder is missing')
+    this.rename(project.path)
     return project.path
+  }
+  /** Projects used before the app was called Linkit keep their notes and history, under the folder's new name. */
+  private rename(root: string): void {
+    const before = join(root, EARLIER_MEMORY_FOLDER)
+    const after = join(root, MEMORY_FOLDER)
+    if (existsSync(after) || !lstatSync(before, { throwIfNoEntry: false })?.isDirectory()) return
+    renameSync(before, after)
+    log.info('memory', `Renamed ${EARLIER_MEMORY_FOLDER} to ${MEMORY_FOLDER}`)
+    const file = join(after, 'MEMORY.md')
+    if (!lstatSync(file, { throwIfNoEntry: false })?.isFile()) return
+    const text = readFileSync(file, 'utf8')
+    const updated = text.replace('Kept by NeuroDesk AI and', 'Kept by Linkit AI and')
+    if (updated !== text) this.put(file, updated)
   }
   private file(projectId: string, root: string, place: Place): string {
     if (place !== 'private') return resolveInside(root, place === 'current' ? MEMORY_FILE : ARCHIVE)

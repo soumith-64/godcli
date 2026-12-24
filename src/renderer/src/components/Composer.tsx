@@ -1,4 +1,4 @@
-import { ArrowUp, ChevronDown, Columns3, CopyPlus, FileText, Lock, LockOpen, MonitorUp, Paperclip, ScanText, ShieldQuestion, Snowflake, Sparkles, Square, Users, X } from 'lucide-react'
+import { ArrowUp, ChevronDown, Columns3, CopyPlus, FileText, Lock, LockOpen, MonitorUp, Paperclip, ScanText, ShieldQuestion, Snowflake, Sparkles, Square, Users, X, SquareTerminal } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent, type ReactNode, type ComponentProps } from 'react'
 import type { Conversation, PendingAttachment, PermissionProfile } from '@shared/types'
 import { api, errorText } from '@/lib/api'
@@ -22,7 +22,8 @@ const TEMPLATES: [string, string][] = [
 export const PERMISSIONS: Record<PermissionProfile, { label: string; hint: string; icon: ReactNode }> = {
   'read-only': { label: 'Read only', hint: 'Can look, cannot change anything', icon: <Lock size={13} /> },
   manual: { label: 'Ask first', hint: 'Asks before edits and commands', icon: <ShieldQuestion size={13} /> },
-  automatic: { label: 'Automatic', hint: 'Edits and runs routine commands; asks when risky', icon: <LockOpen size={13} /> }
+  automatic: { label: 'Automatic', hint: 'Edits and runs routine commands; asks when risky', icon: <LockOpen size={13} /> },
+  full: { label: 'Allow commands', hint: 'Edits and runs commands without asking, except ones it knows are risky', icon: <SquareTerminal size={13} /> }
 }
 
 const EFFECTS = {
@@ -84,6 +85,16 @@ export function Composer({ conversation: c }: { conversation: Conversation }) {
     el.style.height = `${Math.min(el.scrollHeight, 260)}px`
   }, [text])
   useEffect(() => { unsent.set(c.id, { text, files: images }) }, [c.id, text, images])
+  // Another part of the window can put a request here for the person to check and send.
+  useEffect(() => {
+    const fill = (e: Event): void => {
+      const { id, text: next } = (e as CustomEvent<{ id: string; text: string }>).detail
+      // What the person has begun to write is kept.
+      if (id === c.id) setText((t) => (t.trim() ? `${t.trimEnd()}\n\n${next}` : next))
+    }
+    window.addEventListener('linkit:draft', fill)
+    return () => window.removeEventListener('linkit:draft', fill)
+  }, [c.id])
   // Keep the draft across restarts.
   useEffect(() => {
     if (text === c.draft) return
@@ -278,7 +289,7 @@ export function Composer({ conversation: c }: { conversation: Conversation }) {
         <textarea
           ref={area} value={text} rows={1} aria-label="Message" placeholder={busy ? `${agent?.name} is working. You can write the next message now.` : 'What should we work on? @ for files, / for templates'}
           onChange={(e) => { setText(e.target.value); setCaret(e.target.selectionStart); setDismissed(false); setHistoryAt(-1) }} onSelect={(e) => setCaret(e.currentTarget.selectionStart)} onKeyDown={keyDown} onPaste={paste}
-          className="block max-h-[260px] min-h-11 w-full resize-none bg-transparent px-4 pt-3 pb-1 text-base"
+          className="block placeholder-shown:overflow-hidden placeholder-shown:text-ellipsis placeholder-shown:whitespace-nowrap max-h-[260px] min-h-11 w-full resize-none bg-transparent px-4 pt-3 pb-1 text-base"
         />
         <div className="flex flex-wrap items-center gap-0.5 px-2 pb-2">
           <Menu header={started ? 'Hand over to' : 'Agent'} trigger={<Pick label="Agent"><AgentGlyph id={c.agentId} size={15} /><span className="truncate">{agent?.name ?? c.agentId}</span></Pick>} items={agents.map((a) => ({ label: a.name, icon: <AgentGlyph id={a.id} size={18} />, checked: a.id === c.agentId, disabled: !a.installed || busy, ...(a.installed ? {} : { hint: missingText(a) }), onSelect: () => chooseAgent(a.id) }))} />

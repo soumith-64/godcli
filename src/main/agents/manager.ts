@@ -7,7 +7,11 @@ import type {
   ActivityEvent, AgentInfo, ApplyResult, ApprovalDecision, ApprovalRequest, Attachment, Conversation, CopyChange, DiffContent, FileChange, Handover, McpServer, Memory,
   Message, PendingAttachment, PushEvent, PushEvents, Role, RunningProcess, Settings
 } from '@shared/types'
+import { readyAgents } from '@shared/orchestra'
+import { LOCAL_MODELS } from '@shared/local-models'
+import { isHiccup, problem, type ProblemKind } from '@shared/problems'
 import { CONTINUE_PROMPT } from '@shared/types'
+import type { LocalState } from '@shared/types'
 import type { Store } from '../db/store'
 import type { Checkpoints } from '../services/checkpoints'
 import type { Credentials } from '../services/credentials'
@@ -19,15 +23,17 @@ import { buildHandover, INTRODUCED, memoryBlock, memoryGuide, selectMemories, st
 import { evaluate, isInside } from '../services/policy'
 import type { ProjectMemory } from '../services/project-memory'
 import { redact } from '../services/redact'
+import { LocalModels } from '../services/local-models'
+import { Servers } from '../services/servers'
 import type { Workspaces } from '../services/workspaces'
 import { acpAdapter, ANTIGRAVITY, COPILOT, GEMINI } from './acp'
 import { claudeAdapter } from './claude'
 import { codexAdapter } from './codex'
-import { directAdapters, type Kept } from './direct'
+import { directAdapters, ollamaProgram, type Kept } from './direct'
 import { McpTools } from './direct/mcp'
 import { FreeQuota } from './direct/quota'
-import { isGreeting, isQuick } from './direct/route'
-import type { AdapterContext, AgentAdapter, AgentEvent, AgentSession, ApprovalAsk, McpLaunch, SessionHost, TurnOutcome } from './types'
+import { isBrief, isGreeting, isQuick } from './direct/route'
+import type { AdapterContext, AgentAdapter, AgentEvent, AgentSession, ApprovalAsk, McpLaunch, PromptInput, SessionHost, TurnOutcome } from './types'
 
 export type Push = <E extends PushEvent>(event: E, payload: PushEvents[E]) => void
 
@@ -48,12 +54,38 @@ interface Turn {
   events: Map<string, ActivityEvent>
   startedAt: number
   saveTimer: NodeJS.Timeout | null
+  /** Steps whose latest output is about to be sent to the window. */
+  outputTimers: Set<string>
   /** Where the text after the latest step begins: the agent's closing answer. */
   answerFrom: number
   cancelled: boolean
   /** The project as it was before the turn. Every change waits for it. */
   before: Promise<string | null>
+  /** When the agent last sent anything, and whether it was stopped for sending nothing. */
+  heard: number
+  slow: boolean
 }
+export interface SendOptions {
+  /** Set on the message that asks another agent to carry on, so that two stuck agents cannot pass it back and forth. */
+  takingOver?: boolean
+  /** Takes the place of the conversation's own role. */
+  role?: Role
+  /** What the shared memory calls this work, when that is not the message itself. */
+  about?: string
+}
+export interface TurnResult {
+  status: TurnOutcome['status']
+  /** The closing answer, after the last step. */
+  answer: string
+  error: string | null
+}
+
+const ALL_COMMANDS = 'command:every'
+const RETRY_PROMPT = 'A technical fault interrupted you. Carry on with the last request from where you stopped, and do not repeat finished work.'
+/** How long an agent that failed is not chosen to take over from another. */
+const REST = 10 * 60_000
+/** A model on this computer may need minutes to load. */
+const LOCAL_PATIENCE = 4
 
 export class AgentManager {
   private adapters = new Map<string, AgentAdapter>()
@@ -62,6 +94,8 @@ export class AgentManager {
   private readonly turns = new Map<string, Turn>()
   private readonly approvals = new Map<string, { request: ApprovalRequest; resolve: (d: ApprovalDecision) => void }>()
   private closing = false
+  /** Agents that just failed, and until when they are not chosen to take over. */
+  private readonly failing = new Map<string, number>()
   private memoryWarned = false
   private readonly resting = new Map<string, number>()
   private readonly googleQuota: FreeQuota
@@ -69,6 +103,11 @@ export class AgentManager {
   private readonly sessionGrants = new Map<string, Set<string>>()
   /** Conversations whose separate copy is being made or applied. */
   private readonly copying = new Set<string>()
+
+  readonly local = new LocalModels(() => ollamaProgram(this.context()), (pulls) => { if (!this.closing) this.push('local:pulls', pulls) }, (model) => void this.modelArrived(model))
+  readonly servers = new Servers((conversationId, url) => this.push('preview:url', { conversationId, url }))
+
+  private readonly expected = new Set<string>()
 
   constructor(
     private readonly store: Store,
@@ -92,6 +131,7 @@ export class AgentManager {
       models: (id) => this.info.get(id)?.models ?? [],
       quota: (id) => (id === 'gemini-api' ? this.googleQuota : null),
       resting: this.resting,
+      startOllama: (executable) => this.local.start(executable),
       executable: (id, name) => {
         const override = this.store.settings().executableOverrides[id]
         if (override) return existsSync(override) ? override : null
@@ -128,7 +168,7 @@ export class AgentManager {
       const known = this.info.get(a.id)
       return {
         id: a.id, name: a.name, provider: a.provider, theme: a.theme, description: a.description, capabilities: a.capabilities, setup: a.setup,
-        installHelp: a.installHelp, loginCommand: a.loginCommand, apiKeyEnv: a.apiKeyEnv, notice: a.notice, custom: /^(custom|key):/.test(a.id),
+        installHelp: a.installHelp, loginCommand: a.loginCommand, apiKeyEnv: a.apiKeyEnv, notice: a.notice, free: a.free ?? null, custom: /^(custom|key):/.test(a.id),
         installed: known?.installed ?? false, version: known?.version ?? null, executable: known?.executable ?? null, auth: known?.auth ?? 'unknown',
         authDetail: known?.authDetail ?? null, connected: known?.connected ?? false, models: known?.models ?? [], error: known?.error ?? null,
         freeUse: a.id === 'gemini-api' ? this.googleQuota.list((model) => known?.models.find((m) => m.id === model)?.name ?? model) : [],
@@ -160,23 +200,87 @@ export class AgentManager {
     }))
     return this.list()
   }
-  /** Loads the model lists of saved keys at launch, so that the first message does not wait for one. */
-  async warmUp(): Promise<void> {
-    await Promise.all(this.list().filter((a) => a.setup === 'key' && a.hasApiKey).map((a) => this.connect(a.id)))
+  /**
+   * Connects everything that is ready: saved keys, local models, and installed agents that are signed in. Keys go
+   * first and together, so that the first message does not wait. Programs follow one at a time, because each one
+   * keeps the computer busy as it starts.
+   */
+  async connectAll(): Promise<void> {
+    const { disconnected } = this.store.settings()
+    const ready = this.list().filter((a) => a.installed && !a.connected && !a.error && a.auth !== 'signed-out' && !disconnected.includes(a.id))
+    const heavy = ready.filter((a) => a.setup === 'program' && a.id !== 'ollama')
+    await Promise.all(ready.filter((a) => !heavy.includes(a)).map((a) => this.connect(a.id, true)))
+    for (const a of heavy) {
+      if (this.closing) return
+      if (!this.info.get(a.id)?.connected) await this.connect(a.id, true)
+    }
   }
-  async connect(id: string): Promise<AgentInfo[]> {
+  /** Waits for the person to finish installing an agent or signing in, for up to ten minutes, and connects it. */
+  expect(id: string): void {
+    if (this.expected.has(id)) return
+    this.expected.add(id)
+    void (async () => {
+      const until = Date.now() + 10 * 60_000
+      while (Date.now() < until && !this.closing && !this.info.get(id)?.connected) {
+        // Some agents only show whether they are signed in by being started, which is done less often.
+        const known = this.info.get(id)
+        await new Promise((r) => setTimeout(r, known?.installed && known.auth === 'unknown' ? 15_000 : 4_000))
+        const adapter = this.adapters.get(id)
+        if (!adapter || this.closing) return
+        const found = await adapter.detect().catch(() => null)
+        if (!found) continue
+        const before = this.info.get(id)
+        if (before?.installed !== found.installed || before.auth !== found.auth) this.patchInfo(id, { ...found, error: found.error ?? null })
+        if (!found.installed || found.auth === 'signed-out') continue
+        await this.connect(id, true)
+        // It is signed in, so trying again would only fail the same way. The Agents page shows why.
+        if (found.auth === 'signed-in') break
+      }
+      const now = this.info.get(id)
+      if (now?.connected && !this.closing) this.push('notice', { level: 'info', text: `${now.name} is connected.` })
+    })().catch((error: Error) => log.error(id, error)).finally(() => this.expected.delete(id))
+  }
+  /** Connects a model as soon as its download ends, and makes it the default when there is nothing else to use. */
+  private async modelArrived(model: string | null): Promise<void> {
+    if (this.closing) return
+    const found = await this.adapter('ollama').detect().catch(() => null)
+    if (found) this.patchInfo('ollama', { ...found, error: found.error ?? null })
+    await this.connect('ollama')
+    const ollama = this.info.get('ollama')
+    if (!model || this.closing) return
+    const name = LOCAL_MODELS.find((m) => m.id === model)?.name ?? model
+    if (!ollama?.connected) return
+    if (!ollama.models.some((m) => m.id.replace(/:latest$/, '') === model.replace(/:latest$/, ''))) {
+      this.push('notice', { level: 'warn', text: `${name} is downloaded, but it cannot use tools, so it cannot work on files.` })
+      return
+    }
+    const now = this.info.get(this.store.settings().defaultAgent)
+    const first = !now?.installed || now.auth === 'signed-out'
+    if (first) this.push('settings:changed', this.store.setSettings({ defaultAgent: 'ollama' }))
+    this.push('notice', { level: 'success', text: `${name} is ready and connected.${first ? ' New conversations use it.' : ' Choose Ollama below the message box to use it.'}` })
+  }
+  localState(): Promise<LocalState> {
+    return this.local.state(ollamaProgram(this.context()))
+  }
+  async connect(id: string, byItself = false): Promise<AgentInfo[]> {
     const adapter = this.adapter(id)
+    if (!byItself) this.keepAway(id, false)
     try {
       const probe = await adapter.probe()
       this.patchInfo(id, { ...probe, installed: true, connected: probe.auth !== 'signed-out', error: null })
       log.info(id, `Connected, ${probe.models?.length ?? 0} models reported`)
     } catch (error) {
       log.error(id, error)
-      this.patchInfo(id, { connected: false, error: redact((error as Error).message) })
+      this.patchInfo(id, { connected: false, error: problem(redact((error as Error).message), adapter.name).text })
     }
     return this.list()
   }
+  private keepAway(id: string, away: boolean): void {
+    const { disconnected } = this.store.settings()
+    if (disconnected.includes(id) !== away) this.store.setSettings({ disconnected: away ? [...disconnected, id] : disconnected.filter((x) => x !== id) })
+  }
   disconnect(id: string): AgentInfo[] {
+    this.keepAway(id, true)
     for (const [conversationId, live] of this.live) {
       if (live.agentId !== id) continue
       void this.interrupt(conversationId)
@@ -240,10 +344,10 @@ export class AgentManager {
 
   // Processes ------------------------------------------------------------
   processes(): RunningProcess[] {
-    return [...this.live].map(([conversationId, live]) => ({
+    return [...this.servers.list(), ...[...this.live].map(([conversationId, live]): RunningProcess => ({
       id: conversationId, kind: 'agent', title: this.store.conversation(conversationId).title, agentId: live.agentId, conversationId,
       busy: this.turns.has(conversationId), startedAt: live.startedAt
-    }))
+    }))]
   }
   /** Ends an agent's session. The conversation stays, and the next message starts a new session. */
   async endSession(conversationId: string): Promise<void> {
@@ -258,7 +362,7 @@ export class AgentManager {
     return [...this.turns.keys()]
   }
 
-  async send(conversationId: string, text: string, pending: PendingAttachment[], takingOver = false): Promise<void> {
+  async send(conversationId: string, text: string, pending: PendingAttachment[], options: SendOptions = {}): Promise<TurnResult> {
     if (this.turns.has(conversationId)) throw new Error('The agent is still working on the previous message')
     if (this.copying.has(conversationId)) throw new Error('The separate copy is still being prepared')
     let conversation = this.store.conversation(conversationId)
@@ -268,12 +372,12 @@ export class AgentManager {
     const settings = this.store.settings()
     const root = conversation.workspace ?? project.path
     if (!existsSync(root)) throw new Error('The separate copy this conversation works in is missing. Start a new conversation.')
-    const role = settings.roles.find((r) => r.id === conversation.role) ?? null
+    const role = options.role ?? settings.roles.find((r) => r.id === conversation.role) ?? null
 
     const turnId = randomUUID()
     const now = Date.now()
     const turn: Turn = {
-      id: turnId, conversation: underRole(conversation, role), root, events: new Map(), startedAt: now, saveTimer: null, answerFrom: 0, cancelled: false, before: Promise.resolve(null),
+      id: turnId, conversation: underRole(conversation, role), root, events: new Map(), startedAt: now, saveTimer: null, answerFrom: 0, cancelled: false, outputTimers: new Set(), before: Promise.resolve(null), heard: now, slow: false,
       message: { id: randomUUID(), conversationId, turnId, role: 'assistant', agentId: adapter.id, content: '', status: 'streaming', createdAt: now + 1, attachments: [] }
     }
     // Reserved before the first await so a second click cannot start a second turn.
@@ -281,6 +385,7 @@ export class AgentManager {
     this.push('turn:state', { conversationId, running: true, startedAt: now })
     let outcome: TurnOutcome = { status: 'error', error: 'The turn did not finish' }
     let memoryIds: string[] = []
+    let next: AgentInfo | null = null
     try {
       const { attachments, images, documents } = await this.storeAttachments(pending)
       const user: Message = { id: randomUUID(), conversationId, turnId, role: 'user', agentId: adapter.id, content: text, status: 'complete', createdAt: now, attachments }
@@ -304,7 +409,7 @@ export class AgentManager {
         const { memories, guide } = greeting || settings.memoryBlockedAgents.includes(adapter.id) ? { memories: [], guide: '' } : await this.recall(turn, text, known?.sentMemories ?? [], settings)
         memoryIds = [...memories.map((m) => m.id), ...(guide ? [INTRODUCED] : [])]
         if (memories.length > 0) {
-          this.event(turn, { kind: 'memory', title: `Shared ${memories.length} ${memories.length === 1 ? 'memory' : 'memories'} with ${adapter.name}`, status: 'done', endedAt: Date.now(), detail: { text: memories.map((m) => m.title).join('\n') } })
+          this.event(turn, { kind: 'memory', title: `Shared ${memories.length} ${memories.length === 1 ? 'memory' : 'memories'} with ${adapter.name}`, status: 'done', endedAt: Date.now(), detail: { text: memories.map((m) => m.title).join('\n'), notes: memories.map((m) => ({ title: m.title, from: m.agentId })) } })
         }
         const handover = this.store.pendingHandover(conversationId)
         const live = this.live.get(conversationId)
@@ -313,9 +418,10 @@ export class AgentManager {
         const prompt = [roleNote, handover, memoryBlock(memories, guide), text, ...documents].filter(Boolean).join('\n\n')
         if (live) live.role = roleText
         const plain = !role && !handover && images.length === 0 && documents.length === 0
-        outcome = await session.send({ text: prompt, images, quick: plain && isQuick(text), greeting: plain && greeting })
-        if (session.providerSessionId && outcome.status !== 'error') {
-          this.store.saveSession(conversationId, adapter.id, session.providerSessionId, [...(known?.sentMemories ?? []), ...memoryIds])
+        outcome = await this.ask(turn, session, adapter, root, settings, { text: prompt, images, quick: plain && isQuick(text), brief: plain && isBrief(text), greeting: plain && greeting })
+        const used = this.live.get(conversationId)?.session ?? session
+        if (used.providerSessionId && outcome.status !== 'error') {
+          this.store.saveSession(conversationId, adapter.id, used.providerSessionId, [...(known?.sentMemories ?? []), ...memoryIds])
           if (handover) this.store.setPendingHandover(conversationId, null)
         }
         if (outcome.status === 'complete') this.patchInfo(adapter.id, { connected: true, auth: 'signed-in', error: null })
@@ -323,25 +429,92 @@ export class AgentManager {
     } catch (error) {
       outcome = turn.cancelled ? { status: 'cancelled' } : { status: 'error', error: (error as Error).message }
     } finally {
-      await this.finishTurn(turn, adapter, text, outcome, await turn.before, settings)
+      next = turn.cancelled || options.takingOver ? null : this.stand(adapter, outcome, settings)
+      await this.finishTurn(turn, adapter, options.about ?? text, outcome, await turn.before, settings, next)
     }
-    // One takeover for each request, so two limited agents cannot pass it back and forth.
-    if (outcome.limit && !turn.cancelled && !takingOver) await this.takeOver(conversationId, adapter, settings.limitFallback)
+    if (!next) return { status: outcome.status, answer: turn.message.content.slice(turn.answerFrom).trim(), error: outcome.status === 'error' ? problem(outcome.error ?? '', adapter.name).text : null }
+    const local = next.id === 'ollama' ? 'It runs on this computer.' : `Your request and a summary of the work go to ${next.provider}.`
+    this.push('notice', { level: 'info', text: `${adapter.name} ${whyNot(outcome)}, so ${next.name} is carrying on. ${local} You can turn this off in Settings, under Agents.` })
+    this.switchAgent(conversationId, next.id, this.handover(conversationId).text)
+    return this.send(conversationId, CONTINUE_PROMPT, [], { ...options, takingOver: true })
   }
 
-  private async takeOver(conversationId: string, from: AgentAdapter, to: string | null): Promise<void> {
-    if (!to || to === from.id || !this.adapters.has(to)) return
-    const info = this.list().find((a) => a.id === to)!
-    if (!info.installed || info.auth === 'signed-out') {
-      this.push('notice', { level: 'warn', text: `${from.name} reached a usage limit, and ${info.name} is not ready to take over.` })
-      return
+  /** Asks the agent, and once more when a passing fault got in the way. Nobody has to see a fault that a second try mends. */
+  private async ask(turn: Turn, session: AgentSession, adapter: AgentAdapter, root: string, settings: Settings, input: PromptInput): Promise<TurnOutcome> {
+    const { id } = turn.conversation
+    const attempt = async (on: AgentSession, prompt: PromptInput): Promise<TurnOutcome> => {
+      const stop = this.watch(turn, on, adapter, settings)
+      try {
+        return await on.send(prompt)
+      } catch (error) {
+        return { status: 'error', error: (error as Error).message }
+      } finally {
+        stop()
+      }
     }
-    this.push('notice', { level: 'info', text: `${from.name} reached a usage limit. ${info.name} is carrying on.` })
-    this.switchAgent(conversationId, to, this.handover(conversationId).text)
-    await this.send(conversationId, CONTINUE_PROMPT, [], true)
+    const stuck = (outcome: TurnOutcome): TurnOutcome => (turn.slow ? { status: 'error', error: `${adapter.name} sent nothing for ${settings.slowAfter * (adapter.id === 'ollama' ? LOCAL_PATIENCE : 1)} seconds, so it was stopped. Send your message again, or use another agent.`, slow: true } : outcome)
+    const first = stuck(await attempt(session, input))
+    if (first.status !== 'error' || first.slow || first.limit || first.busy || turn.cancelled || !isHiccup(problem(first.error ?? '', adapter.name).kind)) return first
+    log.info(adapter.id, `Trying once more after: ${redact(first.error ?? '')}`)
+    this.push('turn:waiting', { conversationId: id, text: 'Trying again' })
+    const begun = turn.message.content !== '' || [...turn.events.values()].some((e) => !['prompt', 'memory'].includes(e.kind))
+    await new Promise((r) => setTimeout(r, 700))
+    if (turn.cancelled) return { status: 'cancelled' }
+    // The same session still knows the request, so a short reminder is enough.
+    const kept = this.live.get(id)?.session
+    const light = { ...input, images: [], quick: false, brief: false, greeting: false }
+    if (kept) return stuck(await attempt(kept, { ...light, text: RETRY_PROMPT }))
+    try {
+      const fresh = await this.ensureSession(turn.conversation, root, adapter, settings)
+      return stuck(await attempt(fresh, begun ? { ...light, text: [this.handover(id).text, RETRY_PROMPT].filter(Boolean).join('\n\n') } : input))
+    } catch (error) {
+      return { status: 'error', error: (error as Error).message }
+    }
+  }
+  /** Stops an agent that sends nothing for too long. A running step or a question to the person is not silence. */
+  private watch(turn: Turn, session: AgentSession, adapter: AgentAdapter, settings: Settings): () => void {
+    turn.heard = Date.now()
+    const { id } = turn.conversation
+    const limit = settings.slowAfter * 1000 * (adapter.id === 'ollama' ? LOCAL_PATIENCE : 1)
+    const timer = setInterval(() => {
+      if ([...turn.events.values()].some((e) => e.status === 'running' || e.status === 'waiting')) turn.heard = Date.now()
+      const silent = Date.now() - turn.heard
+      if (silent < limit || turn.cancelled || turn.slow) return
+      // Without another agent to turn to, waiting is better than giving up.
+      if (!settings.switchWhenSlow || !this.other(adapter.id, settings)) {
+        this.push('turn:waiting', { conversationId: id, text: `Nothing from ${adapter.name} for ${Math.round(silent / 1000)} s` })
+        return
+      }
+      turn.slow = true
+      log.info(adapter.id, `Stopped after ${silent} ms without a sign of life`)
+      const end = (): void => {
+        session.close()
+        if (this.live.get(id)?.session === session) this.live.delete(id)
+      }
+      const force = setTimeout(end, 4000)
+      void session.interrupt().catch(end).finally(() => clearTimeout(force))
+    }, Math.min(2000, limit / 4))
+    return () => clearInterval(timer)
+  }
+  /** The agent that would take over from this one, if the person allows it and one is ready. */
+  private other(from: string, settings: Settings): AgentInfo | null {
+    const choice = settings.limitFallback
+    if (!choice) return null
+    const rested = (a: AgentInfo): boolean => (this.failing.get(a.id) ?? 0) < Date.now()
+    if (choice !== 'auto') return this.list().find((a) => a.id === choice && a.id !== from && a.installed && a.auth !== 'signed-out') ?? null
+    return readyAgents(this.list()).find((a) => a.id !== from && a.connected && rested(a)) ?? null
+  }
+  private stand(from: AgentAdapter, outcome: TurnOutcome, settings: Settings): AgentInfo | null {
+    if (outcome.status !== 'error') {
+      this.failing.delete(from.id)
+      return null
+    }
+    this.failing.set(from.id, Date.now() + REST)
+    const { kind } = problem(outcome.error ?? '', from.name)
+    return outcome.limit || outcome.busy || outcome.slow || kind === 'account' || isHiccup(kind) ? this.other(from.id, settings) : null
   }
 
-  private async finishTurn(turn: Turn, adapter: AgentAdapter, prompt: string, outcome: TurnOutcome, before: string | null, settings: Settings): Promise<void> {
+  private async finishTurn(turn: Turn, adapter: AgentAdapter, prompt: string, outcome: TurnOutcome, before: string | null, settings: Settings, next: AgentInfo | null): Promise<void> {
     const conversationId = turn.conversation.id
     if (turn.saveTimer) clearTimeout(turn.saveTimer)
     this.dropApprovals(conversationId)
@@ -354,7 +527,7 @@ export class AgentManager {
       if (outcome.status === 'error') {
         const error = redact(outcome.error ?? 'Unknown error')
         log.error(adapter.id, error)
-        this.event(turn, { kind: 'error', title: outcome.freeLimitOver ? 'Today\'s free limit is over' : outcome.limit ? `${adapter.name} reached a usage limit` : `${adapter.name} stopped with an error`, status: 'failed', endedAt: now, detail: { output: error, ...(outcome.freeLimitOver ? { freeLimitOver: true } : {}) } })
+        this.event(turn, { kind: 'error', title: outcome.freeLimitOver ? 'Today\'s free limit is over' : outcome.limit ? `${adapter.name} reached a usage limit` : outcome.slow ? `${adapter.name} took too long` : outcome.busy ? `${adapter.name} is too busy` : `${adapter.name} stopped with an error`, status: 'failed', endedAt: now, detail: { ...found(error, adapter.name), output: error, ...(outcome.freeLimitOver ? { freeLimitOver: true } : {}), ...(next ? { handedTo: next.name } : {}) } })
       }
       const answer = turn.message.content.slice(turn.answerFrom).trim()
       turn.message = { ...turn.message, content: turn.message.content.trim(), status: outcome.status }
@@ -426,7 +599,7 @@ export class AgentManager {
       const [same] = similarMemories(this.memory.list(projectId).filter((m) => m.source === source && m.category === memory.category), memory, 0.8)
       if (same) this.memory.update(projectId, same.id, memory)
       else this.memory.create(projectId, memory, source, agentId, id)
-      this.event(turn, { kind: 'memory', title: `${same ? 'Updated memory' : 'Remembered'}: ${memory.title}`, status: 'done', endedAt: Date.now(), detail: { text: memory.content } })
+      this.event(turn, { kind: 'memory', title: `${same ? 'Updated' : 'Remembered'} ${stated ? 'your rule' : 'this task'}: ${memory.title}`, status: 'done', endedAt: Date.now(), detail: { text: memory.content, notes: [{ title: memory.title, from: agentId }] } })
     }
   }
 
@@ -449,7 +622,7 @@ export class AgentManager {
   private async ensureSession(conversation: Conversation, cwd: string, adapter: AgentAdapter, settings: Settings): Promise<AgentSession> {
     // Extensions can act on their own, so a read-only conversation gets none.
     const mcp = conversation.permission === 'read-only' ? [] : settings.mcpServers.filter((s) => s.enabled).map((s) => this.launch(s))
-    const signature = JSON.stringify([cwd, conversation.model, conversation.effort, conversation.permission, mcp])
+    const signature = JSON.stringify([cwd, conversation.model, conversation.effort, conversation.permission, settings.switchWhenBusy, mcp])
     const current = this.live.get(conversation.id)
     if (current && current.agentId === adapter.id && current.signature === signature) return current.session
     if (current) {
@@ -459,7 +632,7 @@ export class AgentManager {
     const saved = this.store.session(conversation.id, adapter.id)
     let opened: AgentSession | null = null
     const session = await adapter.open(
-      { cwd, model: conversation.model, effort: conversation.effort, permission: conversation.permission, resumeId: saved?.providerSessionId ?? null, mcp },
+      { cwd, model: conversation.model, effort: conversation.effort, permission: conversation.permission, switchWhenBusy: settings.switchWhenBusy, resumeId: saved?.providerSessionId ?? null, mcp },
       this.host(conversation.id, adapter, () => {
         if (this.live.get(conversation.id)?.session === opened) this.live.delete(conversation.id)
         this.announce()
@@ -484,12 +657,18 @@ export class AgentManager {
       },
       approve: (ask) => this.approve(conversationId, adapter.id, ask),
       log: (line) => { if (line.trim()) log.info(adapter.id, line) },
+      serve: (command) => {
+        const turn = this.turns.get(conversationId)
+        if (!turn) throw new Error('The conversation has ended')
+        return this.servers.start(conversationId, turn.root, command)
+      },
       closed
     }
   }
 
   private handle(turn: Turn, event: AgentEvent): void {
     const conversationId = turn.conversation.id
+    turn.heard = Date.now()
     switch (event.type) {
       case 'text':
         // Paragraph breaks between message blocks are only useful after some text.
@@ -503,18 +682,30 @@ export class AgentManager {
         }, 1000)
         break
       case 'tool-start': {
-        const files = event.detail.files?.map((f) => (isInside(turn.root, f) ? relative(turn.root, resolve(turn.root, f)).replaceAll('\\', '/') || '.' : f))
+        const short = (f: string): string => (isInside(turn.root, f) ? relative(turn.root, resolve(turn.root, f)).replaceAll('\\', '/') || '.' : f)
+        const files = event.detail.files?.map(short)
+        const { change } = event.detail
+        // A patch of several files names each one on a line of its own.
+        const named = new Map((event.detail.files ?? []).map((f) => [f, short(f)]))
+        const shown = change && !change.whole ? { change: { ...change, text: change.text.split('\n').map((l) => named.get(l) ?? l).join('\n') } } : {}
         const existing = turn.events.get(event.callId)
         if (existing) break
         turn.answerFrom = turn.message.content.length
-        this.event(turn, { kind: event.kind, title: event.title, status: 'running', endedAt: null, detail: { ...event.detail, ...(files ? { files } : {}) } }, event.callId)
+        this.event(turn, { kind: event.kind, title: event.title, status: 'running', endedAt: null, detail: { ...event.detail, ...(files ? { files } : {}), ...shown } }, event.callId)
         break
       }
       case 'tool-output': {
         const e = turn.events.get(event.callId)
         if (!e) break
         e.detail = { ...e.detail, output: ((e.detail.output ?? '') + event.text).slice(-60_000) }
-        this.push('activity:upsert', { ...e, detail: { ...e.detail, output: redact(e.detail.output!) } })
+        // A busy command prints hundreds of times a second; the window needs far fewer updates.
+        if (turn.outputTimers.has(event.callId)) break
+        turn.outputTimers.add(event.callId)
+        setTimeout(() => {
+          turn.outputTimers.delete(event.callId)
+          const now = turn.events.get(event.callId)
+          if (now?.status === 'running') this.push('activity:upsert', { ...now, detail: { ...now.detail, output: redact(now.detail.output ?? '') } })
+        }, 80)
         break
       }
       case 'tool-end': {
@@ -551,6 +742,7 @@ export class AgentManager {
   private saveEvent(e: ActivityEvent, turn?: Turn, key?: string): void {
     const detail = { ...e.detail }
     for (const field of ['output', 'command', 'text'] as const) if (detail[field]) detail[field] = redact(detail[field])
+    if (detail.change) detail.change = { ...detail.change, text: redact(detail.change.text.length > 60_000 ? `${detail.change.text.slice(0, 60_000)}\n[Cut here]` : detail.change.text) }
     const safe = { ...e, title: redact(e.title).slice(0, 300), detail }
     if (turn && key) turn.events.set(key, safe)
     this.store.saveEvent(safe)
@@ -574,7 +766,8 @@ export class AgentManager {
     }
     // Session approval covers all edits inside the project, or one exact command; high-risk actions always ask.
     const grant = ask.kind === 'edit' ? 'edit' : `${ask.kind}:${ask.command ?? ask.title}`
-    if (verdict.risk === 'normal' && this.sessionGrants.get(conversationId)?.has(grant)) return 'once'
+    const granted = this.sessionGrants.get(conversationId)
+    if (verdict.risk === 'normal' && (granted?.has(grant) || (ask.kind === 'command' && granted?.has(ALL_COMMANDS)))) return 'once'
 
     const request: ApprovalRequest = {
       id: randomUUID(), conversationId, projectId: turn.conversation.projectId, agentId, kind: ask.kind, title: ask.title, detail: ask.detail,
@@ -588,12 +781,12 @@ export class AgentManager {
         resolve: (chosen) => {
           this.approvals.delete(request.id)
           this.push('approval:resolved', { id: request.id })
-          const decision = chosen === 'session' && verdict.risk === 'high' ? 'once' : chosen
-          if (decision === 'session') this.sessionGrants.set(conversationId, (this.sessionGrants.get(conversationId) ?? new Set()).add(grant))
+          const decision = (chosen === 'session' || chosen === 'commands') && verdict.risk === 'high' ? 'once' : chosen
+          if (decision === 'session' || decision === 'commands') this.sessionGrants.set(conversationId, (this.sessionGrants.get(conversationId) ?? new Set()).add(decision === 'commands' ? ALL_COMMANDS : grant))
           const e = turn.events.get(key)!
           this.saveEvent({ ...e, status: decision === 'reject' || decision === 'cancel' ? 'cancelled' : 'done', endedAt: Date.now() }, turn, key)
           // The provider is told "once" so that every later action still passes through this policy.
-          resolve(decision === 'session' ? 'once' : decision)
+          resolve(decision === 'session' || decision === 'commands' ? 'once' : decision)
           if (decision === 'cancel') void this.interrupt(conversationId)
         }
       })
@@ -666,18 +859,18 @@ export class AgentManager {
     }
   }
   /** Sends one prompt to several agents at once, each in its own copy of the same starting point. */
-  async compare(projectId: string, prompt: string, agentIds: string[]): Promise<Conversation[]> {
+  async compare(projectId: string, prompt: string, entries: { agentId: string; model: string | null }[]): Promise<Conversation[]> {
     const project = this.store.projects().find((p) => p.id === projectId)
     if (!project || !existsSync(project.path)) throw new Error('The project folder is missing')
-    for (const id of agentIds) this.adapter(id)
+    for (const { agentId } of entries) this.adapter(agentId)
     const groupId = randomUUID()
     const tree = await this.checkpoints.snapshot(projectId, project.path)
     const made: Conversation[] = []
     try {
-      for (const agentId of agentIds) {
+      for (const { agentId, model } of entries) {
         // Asking for approval in several places at once would be tiring, and nothing here can touch the project.
         const { id } = this.store.createConversation(projectId, agentId, 'automatic')
-        made.push(this.store.updateConversation(id, { title: titleFrom(prompt) }))
+        made.push(this.store.updateConversation(id, { title: titleFrom(prompt), ...(model ? { model } : {}) }))
         made[made.length - 1] = await this.isolate(id, groupId, tree)
       }
     } catch (error) {
@@ -730,7 +923,7 @@ export class AgentManager {
       this.push('turn:changes', { conversationId, changes: this.store.changes(conversationId) })
       this.push('files:changed', { projectId: project.id, paths: result.files })
       const messages = this.store.messages(conversationId, null, 200)
-      const record: Turn = { id: turnId, conversation, root: project.path, events: new Map(), startedAt: now, saveTimer: null, answerFrom: 0, cancelled: false, before: Promise.resolve(null), message: messages.at(-1)! }
+      const record: Turn = { id: turnId, conversation, root: project.path, events: new Map(), startedAt: now, saveTimer: null, answerFrom: 0, cancelled: false, outputTimers: new Set(), before: Promise.resolve(null), heard: now, slow: false, message: messages.at(-1)! }
       this.event(record, { kind: 'edit', title: `Applied ${changes.length} ${changes.length === 1 ? 'file' : 'files'} from a separate copy`, status: 'done', endedAt: Date.now(), detail: { files: result.files } })
       const ask = messages.findLast((m) => m.role === 'user')
       if (ask && this.store.settings().automaticMemory) {
@@ -777,6 +970,7 @@ export class AgentManager {
     this.live.get(conversationId)?.session.close()
     this.live.delete(conversationId)
     this.sessionGrants.delete(conversationId)
+    this.servers.stopFor(conversationId)
     await this.workspaces.remove(conversationId)
     for (const [agentId, kept] of this.keptWires) {
       const saved = this.store.session(conversationId, agentId)
@@ -807,6 +1001,11 @@ export class AgentManager {
     this.live.get(conversationId)?.session.close()
     this.live.delete(conversationId)
     const conversation = this.store.updateConversation(conversationId, { agentId, model: null, effort: null }, true)
+    // Nothing is handed over in a conversation that has not started.
+    if (this.store.messages(conversationId, null, 1).length === 0) {
+      this.push('conversation:upsert', conversation)
+      return conversation
+    }
     this.store.setPendingHandover(conversationId, handover.trim() || null)
     const now = Date.now()
     const message: Message = { id: randomUUID(), conversationId, turnId: null, role: 'handover', agentId, content: handover.trim(), status: 'complete', createdAt: now, attachments: [] }
@@ -823,11 +1022,18 @@ export class AgentManager {
 
   closeAll(): void {
     this.closing = true
+    this.servers.stopAll()
+    this.local.stop()
     for (const { session } of this.live.values()) session.close()
     this.live.clear()
   }
 }
 
+const found = (error: string, who: string): { text: string; problem: ProblemKind } => {
+  const { kind, text } = problem(error, who)
+  return { text, problem: kind }
+}
+const whyNot = (o: TurnOutcome): string => (o.limit ? 'reached a usage limit' : o.slow ? 'took too long' : o.busy ? 'is too busy' : 'ran into a problem')
 const secretName = (serverId: string, name: string): string => `mcp:${serverId}:${name}`
 const underRole = (conversation: Conversation, role: Role | null): Conversation => (role?.readOnly ? { ...conversation, permission: 'read-only' } : conversation)
 

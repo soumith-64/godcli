@@ -20,6 +20,8 @@ export interface Ask {
   /** How often to try the same model again when the service is busy. */
   retries: number
   onRetry(seconds: number): void
+  /** Says why nothing is happening yet, and that it is not the model's fault. Null when the wait is over. */
+  onWait(note: string | null): void
 }
 
 /** One conversation in a provider's own message format. History is only ever added to, except for `rewind`. */
@@ -55,8 +57,8 @@ export interface Provider {
   /** Asks the service which models this key or server offers. Fails when the key is not accepted. */
   models(): Promise<AgentModel[]>
   pickDefault(models: AgentModel[]): string | null
-  /** The models to use when the person leaves the choice to NeuroDesk, best first. */
-  route?(models: AgentModel[], quick: boolean): Choice[]
+  /** The models to use when the person leaves the choice to Linkit, best first. */
+  route?(models: AgentModel[], quick: boolean, brief: boolean): Choice[]
   wire(options: WireOptions, previous: Wire | null): Wire
 }
 

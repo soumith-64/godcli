@@ -3,14 +3,14 @@ import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSyn
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { statedMemory } from '../../src/main/services/memory'
-import { newMemory, parseMemories, renderMemories } from '../../src/main/services/project-memory'
+import { newMemory, parseMemories, ProjectMemory, renderMemories } from '../../src/main/services/project-memory'
 import { directServer, type DirectStep } from '../fixtures/direct-server'
 import { harness, type Harness } from '../fixtures/harness'
 
 describe('shared memory in the project folder', () => {
   let h: Harness
   let server: Awaited<ReturnType<typeof directServer>> | null = null
-  const file = (path: string): string => join(h.project, '.neurodesk', path)
+  const file = (path: string): string => join(h.project, '.linkit', path)
   const memoryText = (): string => readFileSync(file('MEMORY.md'), 'utf8')
   const history = (): string[] => readdirSync(file('history')).toSorted().map((f) => readFileSync(file(`history/${f}`), 'utf8'))
   const serve = async (steps: DirectStep[]): Promise<void> => {
@@ -41,7 +41,7 @@ describe('shared memory in the project folder', () => {
   it('does nothing by itself when it is switched off', () => {
     h.store.setSettings({ automaticMemory: false })
     h.manager.adoptProject(h.projectId)
-    expect(existsSync(join(h.project, '.neurodesk'))).toBe(false)
+    expect(existsSync(join(h.project, '.linkit'))).toBe(false)
   })
 
   it('writes down whole conversations, and gives another agent what it needs without being asked', async () => {
@@ -57,7 +57,7 @@ describe('shared memory in the project folder', () => {
 
     await h.manager.send(h.conversation('openai-api', 'manual').id, 'How do I install the packages?', [])
     expect(sent()).toContain('Always use pnpm for packages.')
-    expect(sent()).toContain('.neurodesk/history')
+    expect(sent()).toContain('.linkit/history')
   })
 
   it('tells an agent where the files are once, and leaves greetings alone', async () => {
@@ -128,10 +128,23 @@ describe('shared memory in the project folder', () => {
     expect(history()).toEqual([])
   })
 
+  it('keeps the memory of a project that was used under the app\'s earlier name', () => {
+    const old = join(h.project, '.neurodesk')
+    mkdirSync(join(old, 'history'), { recursive: true })
+    writeFileSync(join(old, 'MEMORY.md'), '# Project memory\n\nKept by NeuroDesk AI and shared with every agent.\n\n## Decisions\n\n### Use pnpm\nAlways.\n')
+    writeFileSync(join(old, 'history/a.md'), 'earlier talk')
+    const memory = new ProjectMemory(h.store, join(h.dir, 'private'))
+    expect(memory.list(h.projectId).map((m) => m.title)).toEqual(['Use pnpm'])
+    memory.close()
+    expect(existsSync(old)).toBe(false)
+    expect(memoryText()).toContain('Kept by Linkit AI and')
+    expect(history()).toEqual(['earlier talk'])
+  })
+
   it('does not follow a link out of the project, and a message still goes through', async () => {
     const outside = join(h.dir, 'outside')
     mkdirSync(outside)
-    symlinkSync(outside, join(h.project, '.neurodesk'))
+    symlinkSync(outside, join(h.project, '.linkit'))
     await serve([{ text: 'Fine.' }])
     const c = h.conversation('gemini-api', 'manual')
     await h.manager.send(c.id, 'Why is it slow?', [])
@@ -143,10 +156,10 @@ describe('shared memory in the project folder', () => {
   it('lets a model search past conversations only when it asks for that folder', async () => {
     h.manager.adoptProject(h.projectId)
     writeFileSync(file('history/old-12345678.md'), 'the zebra decision\n')
-    await serve([{ tool: 'search_text', input: { query: 'zebra' } }, { tool: 'search_text', input: { query: 'zebra', folder: '.neurodesk/history' } }, { text: 'Found.' }])
+    await serve([{ tool: 'search_text', input: { query: 'zebra' } }, { tool: 'search_text', input: { query: 'zebra', folder: '.linkit/history' } }, { text: 'Found.' }])
     await h.manager.send(h.conversation('gemini-api', 'manual').id, 'What about the animal?', [])
     expect(JSON.stringify(server!.requests[1])).toContain('Nothing matches.')
-    expect(sent()).toContain('.neurodesk/history/old-12345678.md:1: the zebra decision')
+    expect(sent()).toContain('.linkit/history/old-12345678.md:1: the zebra decision')
   })
 
   it('clears memories and conversations when asked, and nothing else', () => {

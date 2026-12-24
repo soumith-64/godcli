@@ -78,11 +78,15 @@ export default function Settings() {
       toggle('highContrast', 'High contrast', 'Stronger text and borders, solid panels, no background effects.')
     ],
     Agents: [
+      toggle('switchWhenBusy', 'Use another model when yours is busy', 'For Google models. Another Google model answers, and you see which one.'),
+      toggle('followAgent', 'Show files and commands as an agent works', 'Opens beside the conversation when an agent writes a file or runs a command.'),
       { label: 'Default agent', control: <Select label="Default agent" value={s.defaultAgent} onChange={(v) => set({ defaultAgent: v })} options={agents.map((a) => ({ value: a.id, label: a.name }))} /> },
       { label: 'Permissions for new conversations', hint: PERMISSIONS[s.defaultPermission].hint, control: <Select label="Permissions" value={s.defaultPermission} onChange={(v) => set({ defaultPermission: v })} options={(Object.keys(PERMISSIONS) as PermissionProfile[]).map((p) => ({ value: p, label: PERMISSIONS[p].label }))} /> },
       toggle('checkpoints', 'Checkpoint before each message', 'Lets you review and undo what an agent changed. Kept outside your project.'),
-      { label: 'When an agent reaches its usage limit', hint: 'Another agent can take over by itself. It gets a summary of the task and your next message goes to it too.', control: <Select label="When a limit is reached" value={s.limitFallback ?? 'none'} onChange={(v) => set({ limitFallback: v === 'none' ? null : v })} options={[{ value: 'none', label: 'Stop and tell me' }, ...agents.filter((a) => a.installed).map((a) => ({ value: a.id, label: `Continue with ${a.name}` }))]} /> },
-      { label: 'Stay within Google\'s free limit', hint: 'NeuroDesk counts the requests on your Google AI Studio key, warns at 50%, 85% and 90%, and stops at the limit. Turn this off once you have added balance.', control: <Switch label="Stay within Google's free limit" checked={s.freeLimit.on} onChange={(on) => set({ freeLimit: { ...s.freeLimit, on } })} /> },
+      { label: 'When an agent is stuck, too busy or at its limit', hint: 'Another agent takes over by itself. Your request, a summary of the work and your next messages then go to that agent and its company. You always see who took over.', control: <Select label="When an agent cannot go on" value={s.limitFallback ?? 'none'} onChange={(v) => set({ limitFallback: v === 'none' ? null : v })} options={[{ value: 'auto', label: 'Continue with any connected agent' }, { value: 'none', label: 'Stop and tell me' }, ...agents.filter((a) => a.installed).map((a) => ({ value: a.id, label: `Continue with ${a.name}` }))]} /> },
+      ...(s.limitFallback ? [toggle('switchWhenSlow', 'Also when an agent is slow', 'Counts as stuck when nothing arrives for a while. A running command or a question to you does not count.')] : []),
+      ...(s.limitFallback && s.switchWhenSlow ? [{ label: 'How long to wait', hint: 'Models on this computer get four times as long, because they may have to load first.', control: <Slider label="How long to wait" value={s.slowAfter} min={30} max={600} step={30} onChange={(v) => set({ slowAfter: v })} format={(v) => `${v} s`} /> }] : []),
+      { label: 'Stay within Google\'s free limit', hint: 'Linkit counts the requests on your Google AI Studio key, warns at 50%, 85% and 90%, and stops at the limit. Turn this off once you have added balance.', control: <Switch label="Stay within Google's free limit" checked={s.freeLimit.on} onChange={(on) => set({ freeLimit: { ...s.freeLimit, on } })} /> },
       ...(s.freeLimit.on ? (['flash', 'lite'] as const).map((k) => ({ label: `Free requests a day, ${k === 'flash' ? 'each Flash model' : 'each Flash-Lite model'}`, hint: 'Google does not tell apps the limit. Yours is in AI Studio, under Rate Limit.', control: <Amount label={`Free requests a day, ${k === 'flash' ? 'Flash' : 'Flash-Lite'}`} value={s.freeLimit[k]} onSave={(n) => set({ freeLimit: { ...s.freeLimit, [k]: n } })} /> })) : []),
       ...agents.filter((a) => !a.custom && a.setup === 'program' && a.id !== 'ollama').map((a) => ({ label: `${a.name} location`, hint: a.executable ?? 'Not found', control: <Override id={a.id} name={a.name} /> }))
     ],
@@ -94,7 +98,7 @@ export default function Settings() {
     ],
     Speaking: [{ label: 'Speech to text', hint: 'Runs on this computer. Sound is never stored or sent.', control: <SpeechModel />, stacked: true }],
     Memory: [
-      toggle('automaticMemory', 'Remember everything automatically', 'Work, decisions and whole conversations are written as text files in a .neurodesk folder in each project.'),
+      toggle('automaticMemory', 'Remember everything automatically', 'Work, decisions and whole conversations are written as text files in a .linkit folder in each project.'),
       { label: 'Most memory to share per message', hint: 'Larger amounts use more of the agent’s context.', control: <Slider label="Memory budget" value={s.memoryBudget} min={1000} max={20_000} step={1000} onChange={(v) => set({ memoryBudget: v })} format={(v) => `${v / 1000}k`} /> },
       { label: 'Find memories by meaning', hint: 'Name an embedding model you have in Ollama, such as nomic-embed-text. Leave empty to match words only.', control: <TextSetting label="Embedding model" value={s.embeddingModel} placeholder="Words only" onSave={(v) => set({ embeddingModel: v })} /> }
     ],
@@ -107,11 +111,11 @@ export default function Settings() {
       { label: 'Shell', hint: 'Leave empty to use your system’s default.', control: <TextSetting label="Shell" value={s.terminalShell} placeholder={info?.platform === 'win32' ? 'powershell.exe' : '/bin/zsh'} onSave={(v) => set({ terminalShell: v })} /> }
     ],
     Privacy: [
-      { label: 'Delete history automatically', hint: 'Applies to conversations, their copies in the project and activity, each time NeuroDesk starts.', control: <Select label="Delete history" value={String(s.retentionDays)} onChange={(v) => set({ retentionDays: Number(v) })} options={[{ value: '0', label: 'Never' }, { value: '30', label: 'After 30 days' }, { value: '90', label: 'After 90 days' }, { value: '365', label: 'After a year' }]} /> },
+      { label: 'Delete history automatically', hint: 'Applies to conversations, their copies in the project and activity, each time Linkit starts.', control: <Select label="Delete history" value={String(s.retentionDays)} onChange={(v) => set({ retentionDays: Number(v) })} options={[{ value: '0', label: 'Never' }, { value: '30', label: 'After 30 days' }, { value: '90', label: 'After 90 days' }, { value: '365', label: 'After a year' }]} /> },
       { label: 'Stored on this computer', control: <Privacy />, stacked: true }
     ],
     Shortcuts: COMMANDS.filter((c) => c.keys).map((c) => ({ label: c.title, control: <kbd className="font-sans text-text-2">{mod}{c.keys}</kbd> })),
-    About: [{ label: 'NeuroDesk AI', control: <div className="flex items-center gap-4"><Logo size={36} /><div><p className="font-semibold">NeuroDesk AI {info?.version}</p><p className="text-text-2">Your agents. Your memory. Your machine.</p><p className="selectable mt-1 text-xs text-text-3">Electron {info?.electron}, Chromium {info?.chrome}, Node.js {info?.node}</p></div></div>, stacked: true }]
+    About: [{ label: 'Linkit AI', control: <div className="flex items-center gap-4"><Logo size={36} /><div><p className="font-semibold">Linkit AI {info?.version}</p><p className="text-text-2">Your agents. Your memory. Your machine.</p><p className="selectable mt-1 text-xs text-text-3">Electron {info?.electron}, Chromium {info?.chrome}, Node.js {info?.node}</p></div></div>, stacked: true }]
   }
   const q = query.trim().toLowerCase()
   const visible = useMemo(() => Object.entries(sections).map(([name, rows]) => [name, q ? rows.filter((r) => `${name} ${r.label} ${r.hint ?? ''}`.toLowerCase().includes(q)) : rows] as const).filter(([name, rows]) => (q ? rows.length > 0 : name === section)), [sections, q, section])
@@ -204,7 +208,7 @@ function Privacy() {
     }
   }
   const rows: [string, string, () => void][] = [
-    ['Conversations and activity', `${stats.conversations} conversations, ${stats.messages} messages, ${stats.events} events`, () => void clear('conversations', 'Messages, activity and undo history are removed, with the copies in each project’s .neurodesk folder.')],
+    ['Conversations and activity', `${stats.conversations} conversations, ${stats.messages} messages, ${stats.events} events`, () => void clear('conversations', 'Messages, activity and undo history are removed, with the copies in each project’s .linkit folder.')],
     ['Project memories', String(stats.memories), () => void clear('memories', 'The memory files in each project are removed.')],
     ['Files you attached', bytes(stats.attachmentBytes), () => void clear('attachments', 'Images and documents disappear from past conversations.')],
     ['Undo checkpoints', bytes(stats.checkpointBytes), () => void clear('checkpoints', 'Past agent changes can no longer be reviewed or undone.')]
@@ -212,9 +216,9 @@ function Privacy() {
   return (
     <div>
       <div className="divide-y divide-line rounded-lg border border-line">{rows.map(([name, detail, run]) => <div key={name} className="flex items-center gap-4 px-3 py-2.5"><div className="flex-1"><p>{name}</p><p className="text-xs text-text-3 tabular-nums">{detail}</p></div><Button size="sm" variant="danger" onClick={run}>Delete…</Button></div>)}</div>
-      <p className="selectable mt-3 text-text-2">Kept in {stats.dataDir}. Shared memory and a copy of each conversation are in the project’s own .neurodesk folder, which Git ignores. API keys are {stats.encryptionAvailable ? 'encrypted by your operating system' : 'not stored, because this system offers no secure storage'}.</p>
+      <p className="selectable mt-3 text-text-2">Kept in {stats.dataDir}. Shared memory and a copy of each conversation are in the project’s own .linkit folder, which Git ignores. API keys are {stats.encryptionAvailable ? 'encrypted by your operating system' : 'not stored, because this system offers no secure storage'}.</p>
       <h2 className="mt-5 font-medium">What leaves this computer</h2>
-      <p className="mt-1 text-text-2">NeuroDesk has no servers and sends no analytics. When you send a message, the agent you chose receives your text, attached images and the text of attached documents, any handover note and the memories listed beside that message. It also reads project files as it works. Each agent passes that to its provider under your agreement with them.</p>
+      <p className="mt-1 text-text-2">Linkit has no servers and sends no analytics. When you send a message, the agent you chose receives your text, attached images and the text of attached documents, any handover note and the memories listed beside that message. It also reads project files as it works. Each agent passes that to its provider under your agreement with them.</p>
       <Button className="mt-4" onClick={() => void api('privacy:export').then((ok) => { if (ok) useApp.getState().notify('success', 'Export saved.') }).catch(fail)}>Export all data…</Button>
     </div>
   )
