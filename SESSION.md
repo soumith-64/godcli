@@ -2,6 +2,10 @@
 
 Newest first. Update after every milestone.
 
+## 2026-12-24: animated README and scrolling tour
+
+README.md is rewritten for beginners. `docs/` holds its pictures, clips and video, and `docs/index.html`, a page that plays the film as you scroll. They describe the first working version below. After the app changes, film again with `docs/media/src/record.mjs` and `encode.mjs`, then copy the new times from `marks.json` into `docs/index.html`.
+
 ## 2026-12-24: first working version
 
 **State.** Phase 1 is complete on Linux, with most of phases 2 and 3 and parts of 4 to 7. [ROADMAP.md](ROADMAP.md) lists what is missing.
