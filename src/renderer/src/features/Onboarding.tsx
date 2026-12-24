@@ -5,7 +5,7 @@ import type { AgentInfo, PermissionProfile } from '@shared/types'
 import { cn } from '@/lib/utils'
 import { useApp } from '@/state/app'
 import { PERMISSIONS } from '@/components/Composer'
-import { AgentGlyph, Logo, missingText, StateDot } from '@/components/marks'
+import { AgentGlyph, Logo, StateDot } from '@/components/marks'
 import { Button, Select, Switch } from '@/components/ui'
 import { KeyDialog } from './Agents'
 import { ThemePicker } from './Settings'
@@ -27,8 +27,8 @@ export default function Onboarding() {
       body: <div className="space-y-4"><ThemePicker /><div className="flex items-center gap-3"><Select label="Mode" value={s.colorMode} onChange={(v) => void set({ colorMode: v })} options={[{ value: 'dark', label: 'Dark' }, { value: 'light', label: 'Light' }]} /><label className="flex items-center gap-2"><Switch label="Seasonal background" checked={s.environmentEffects} onChange={(v) => void set({ environmentEffects: v })} />Seasonal background</label></div></div>
     },
     {
-      title: 'Choose your agents', text: installed.length ? 'Pick the one new conversations start with. You can add more on the Agents page at any time.' : 'You can start without paying: with a free key, for example from Google AI Studio, or with a model on this computer. Choose one below, or see them all on the Agents page.',
-      body: <div role="radiogroup" aria-label="Default agent" className="space-y-1.5">{agents.map((a) => <button key={a.id} type="button" role="radio" aria-checked={s.defaultAgent === a.id} disabled={!a.installed && a.setup === 'program'} onClick={() => (a.installed ? void set({ defaultAgent: a.id }) : setAddingKey(a))} className={cn('flex w-full items-center gap-3 rounded-lg border border-line px-3 py-2 text-left disabled:opacity-50', s.defaultAgent === a.id && a.installed && 'border-accent bg-primary/10')}><AgentGlyph id={a.id} size={24} /><span className="flex-1">{a.name}</span><span className="text-text-3">{!a.installed ? (a.setup === 'key' ? 'Add a key…' : missingText(a)) : a.auth === 'signed-out' ? 'Signed out' : a.version ? `Version ${a.version}` : 'Installed'}</span><StateDot state={a.installed ? 'idle' : 'offline'} /></button>)}</div>
+      title: 'Choose your agents', text: installed.length ? 'Pick the one new conversations start with. You can add more on the Agents page at any time.' : 'Sign in with an account you have, for example in Claude Code or Codex. You can also start without paying: with a free key, for example from Google AI Studio, or with a model on this computer. Choose one below, or see them all on the Agents page.',
+      body: <div role="radiogroup" aria-label="Default agent" className="space-y-1.5">{agents.map((a) => <button key={a.id} type="button" role="radio" aria-checked={s.defaultAgent === a.id} onClick={() => (a.installed ? void set({ defaultAgent: a.id }) : a.setup === 'key' ? setAddingKey(a) : finish('agents'))} className={cn('flex w-full items-center gap-3 rounded-lg border border-line px-3 py-2 text-left disabled:opacity-50', s.defaultAgent === a.id && a.installed && 'border-accent bg-primary/10')}><AgentGlyph id={a.id} size={24} /><span className="flex-1">{a.name}</span><span className="text-text-3">{!a.installed ? (a.setup === 'key' ? 'Add a key…' : 'Set up…') : a.auth === 'signed-out' ? 'Signed out' : a.version ? `Version ${a.version}` : 'Installed'}</span><StateDot state={a.installed ? 'idle' : 'offline'} /></button>)}</div>
     },
     {
       title: 'How much can agents do alone?', text: 'This is the starting point. You can change it in any conversation.',

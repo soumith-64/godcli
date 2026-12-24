@@ -2,9 +2,9 @@ import { Check, Copy, Download, ExternalLink, KeyRound, Plus, RefreshCw, SquareT
 import { useState, type ReactNode } from 'react'
 import type { AgentCapabilities, AgentInfo, CustomAgent } from '@shared/types'
 import { api, errorText } from '@/lib/api'
+import { install, signIn } from '@/lib/connect'
 import { cn } from '@/lib/utils'
 import { useApp } from '@/state/app'
-import { openTerminal } from '@/components/Bottom'
 import { AgentGlyph, missingText, StateDot } from '@/components/marks'
 import { LocalModels } from '@/components/LocalModels'
 import { Button, Dialog, IconButton, Page, useConfirm } from '@/components/ui'
@@ -25,12 +25,12 @@ export default function Agents() {
   const agents = useApp((s) => s.agents)
   const [adding, setAdding] = useState<null | 'program' | 'key'>(null)
   const [refreshing, setRefreshing] = useState(false)
-  const free = (a: AgentInfo): boolean => a.free !== null
+  const account = (a: AgentInfo): boolean => a.setup === 'program' && a.id !== 'ollama'
+  const free = (a: AgentInfo): boolean => a.free !== null && !account(a)
   const groups: { title: string; text: string; list: AgentInfo[]; add?: ReactNode }[] = [
-    { title: 'Free to use', text: 'Official ways to use these models without paying, with the limits each company sets. Paid models need that company\'s key or plan.', // Codex goes last, because a free account is not certain to work there.
-      list: agents.filter(free).toSorted((a, b) => Number(a.id === 'codex') - Number(b.id === 'codex')) },
-    { title: 'With a paid API key', text: 'Paste a key and start. Nothing to install. Each company has its own key and bills you for what you use.', list: agents.filter((a) => a.setup === 'key' && !free(a)), add: <Button onClick={() => setAdding('key')}><Plus size={14} />Add provider</Button> },
-    { title: 'Installed agents', text: 'Full coding agents. Each one signs in through its own company, so a subscription you already pay for works here.', list: agents.filter((a) => a.setup === 'program' && !free(a)), add: <Button onClick={() => setAdding('program')}><Plus size={14} />Add agent</Button> }
+    { title: 'Sign in with your account', text: 'Full coding agents from each company, running on this computer. You sign in on that company\'s own page, so a plan you already pay for works here. No key needed.', list: agents.filter(account), add: <Button onClick={() => setAdding('program')}><Plus size={14} />Add agent</Button> },
+    { title: 'Free to use', text: 'Official ways to use these models without paying, with the limits each company sets. Paid models need that company\'s key or plan.', list: agents.filter(free) },
+    { title: 'With a paid API key', text: 'Paste a key and start. Nothing to install. Each company has its own key and bills you for what you use.', list: agents.filter((a) => a.setup === 'key' && !free(a)), add: <Button onClick={() => setAdding('key')}><Plus size={14} />Add provider</Button> }
   ]
   return (
     <Page title="Agents" description="Whatever is signed in, has a key or runs on this computer connects by itself. You can use several and switch between them in the middle of a task." actions={
@@ -103,28 +103,8 @@ function Row({ agent: a }: { agent: AgentInfo }) {
       setTesting(false)
     }
   }
-  const signIn = async (): Promise<void> => {
-    try {
-      const { url, command } = await api('agents:login', a.id)
-      if (url) notify('info', `Finish signing in in your browser. ${a.name} then connects by itself.`)
-      else if (command) await openTerminal(command)
-      await api('agents:expect', a.id)
-    } catch (e) {
-      fail(e)
-    }
-  }
-  const install = async (): Promise<void> => {
-    try {
-      // The company's own installer runs in the terminal, where the person can see what it does.
-      if (a.installHelp.command) await openTerminal(a.installHelp.command)
-      else await api('app:openExternal', a.installHelp.url)
-      await api('agents:expect', a.id)
-    } catch (e) {
-      fail(e)
-    }
-  }
   return (
-    <article className="flex gap-4 py-5">
+    <article aria-label={a.name} className="flex gap-4 py-4">
       <AgentGlyph id={a.id} size={36} className={a.installed ? '' : 'opacity-45 grayscale'} />
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -138,10 +118,11 @@ function Row({ agent: a }: { agent: AgentInfo }) {
         {a.notice && <p className="mt-1 max-w-[68ch] text-text-3">{a.notice}</p>}
         {a.error && <p role="alert" className="selectable mt-2 rounded-md border border-danger/40 bg-danger/8 px-2.5 py-1.5 [overflow-wrap:anywhere]">{a.error}</p>}
         {a.installed ? (
-          <>
-            <p className="selectable mt-2 text-xs text-text-3">{[a.version && `Version ${a.version}`, a.authDetail, a.models.length > 0 && `${a.models.length} models`, a.executable].filter(Boolean).join('  ·  ')}</p>
-            <ul className="mt-1.5 flex flex-wrap gap-x-4 text-xs text-text-2">{CAPABILITIES.filter(([k]) => a.capabilities[k]).map(([k, label]) => <li key={k} className="flex items-center gap-1"><Check size={11} className="text-ok" />{label}</li>)}</ul>
-          </>
+          <details className="mt-1.5 text-xs text-text-3">
+            <summary className="w-fit cursor-pointer hover:text-text">Details</summary>
+            <p className="selectable mt-1.5">{[a.version && `Version ${a.version}`, a.authDetail, a.models.length > 0 && `${a.models.length} models`, a.executable].filter(Boolean).join('  ·  ')}</p>
+            <ul className="mt-1.5 flex flex-wrap gap-x-4 text-text-2">{CAPABILITIES.filter(([k]) => a.capabilities[k]).map(([k, label]) => <li key={k} className="flex items-center gap-1"><Check size={11} className="text-ok" />{label}</li>)}</ul>
+          </details>
         ) : !a.custom && a.setup === 'program' && (
           <div className="mt-2.5 flex flex-wrap items-center gap-2">
             {a.installHelp.command && <code className="selectable rounded-md border border-line bg-bg/50 px-2 py-1 font-mono text-xs">{a.installHelp.command}</code>}
@@ -151,11 +132,10 @@ function Row({ agent: a }: { agent: AgentInfo }) {
         )}
       </div>
       <div className="flex shrink-0 flex-col items-end gap-1.5">
-        {a.setup === 'program' && !a.custom && !a.installed && (a.id !== 'ollama' || isLinux) && <Button variant="primary" onClick={() => void install()}><Download size={13} />{a.installHelp.command ? 'Install' : 'Get the installer'}</Button>}
+        {a.setup === 'program' && !a.custom && !a.installed && (a.id !== 'ollama' || isLinux) && <Button variant="primary" onClick={() => void install(a)}><Download size={13} />{!a.installHelp.command ? 'Get the installer' : a.loginCommand ? 'Install and sign in' : 'Install'}</Button>}
         {a.id === 'ollama' && <Button variant={a.models.length ? 'secondary' : 'primary'} onClick={() => setModelsOpen(true)}><Download size={13} />Download models</Button>}
         {a.setup === 'key' && !a.installed && <><Button variant="primary" onClick={() => setKeyOpen(true)}><KeyRound size={13} />Add key</Button>{a.installHelp.url && <Button variant="ghost" size="sm" onClick={() => void api('app:openExternal', a.installHelp.url)}>Get a key<ExternalLink size={12} /></Button>}</>}
-        {a.installed && (a.connected ? <Button onClick={() => void api('agents:disconnect', a.id).catch(fail)}>Disconnect</Button> : <Button variant={a.auth === 'signed-out' ? 'secondary' : 'primary'} disabled={testing} onClick={() => void connect()}>{testing ? 'Connecting…' : 'Connect'}</Button>)}
-        {a.installed && a.auth === 'signed-out' && a.loginCommand && <Button variant="primary" onClick={() => void signIn()}>{a.id === 'codex' ? <ExternalLink size={13} /> : <SquareTerminal size={13} />}Sign in</Button>}
+        {a.installed && (a.connected ? <Button onClick={() => void api('agents:disconnect', a.id).catch(fail)}>Disconnect</Button> : a.auth === 'signed-out' && a.loginCommand ? <Button variant="primary" onClick={() => void signIn(a)}>{a.id === 'codex' ? <ExternalLink size={13} /> : <SquareTerminal size={13} />}Sign in</Button> : <Button variant="primary" disabled={testing} onClick={() => void connect()}>{testing ? 'Connecting…' : 'Connect'}</Button>)}
         <span className="flex">
           {a.installed && !isDefault && <IconButton label="Make default" onClick={() => void setSettings({ defaultAgent: a.id })}><Star size={14} /></IconButton>}
           {a.apiKeyEnv && (a.setup === 'program' || a.installed) && <IconButton label={a.hasApiKey ? 'Change API key' : 'Use an API key'} active={a.hasApiKey} onClick={() => setKeyOpen(true)}><KeyRound size={14} /></IconButton>}

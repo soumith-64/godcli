@@ -2,9 +2,18 @@
 
 Newest first. Update after every milestone.
 
+## 2026-12-24: signing in with an account comes first
+
+**Asked for by the owner**, who could not find Claude Code and Codex any more: they were below the free services.
+
+- The Agents page starts with "Sign in with your account". One button installs an agent, opens its sign-in when the installation is done, and the agent then connects by itself (`lib/connect.ts`).
+- Each agent takes less room; its version and abilities are under "Details".
+- Agents that are not set up can be chosen in the message box and in onboarding, and lead to the Agents page.
+- On a Mac, Codex is also found inside the ChatGPT app. Found on the owner's Mac; not run from there yet.
+
 ## 2026-12-24: the app is called Linkit AI
 
-**Asked for by the owner.** It was NeuroDesk AI until now; notes below use the old name.
+**Asked for by the owner.** It was NeuroDesk AI until now, and the project folder was `.neurodesk`. Notes below use the new names.
 
 - `src/main/home.ts` keeps using the old data folder, database and keychain name on a computer that has them, so chats, settings and saved keys stay. A new installation uses the new names.
 - A project's `.neurodesk` folder is renamed to `.linkit` the first time the project is used.
