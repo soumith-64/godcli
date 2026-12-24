@@ -41,6 +41,15 @@ const customAgent = z.object({
   id: z.string().regex(/^custom:[\w-]{1,60}$/), name: z.string().trim().min(1).max(60), command: z.string().trim().min(1).max(1000), args: z.array(z.string().max(1000)).max(50),
   palette: z.object({ primary: hex, accent: hex, secondary: hex, background: hex }).nullable()
 })
+/** Keys may only travel in the clear to this computer or the person's own network. */
+const LOCAL_HOST = /^(localhost|127\.\d+\.\d+\.\d+|\[::1\]|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+|[\w-]+\.local)$/i
+const customProvider = z.object({
+  id: z.string().regex(/^key:[\w-]{1,60}$/), name: z.string().trim().min(1).max(60),
+  baseUrl: z.string().trim().max(500).transform((v) => v.replace(/\/+$/, '').replace(/\/chat\/completions$/, '')).refine((v) => {
+    const url = URL.parse(v)
+    return url !== null && !url.username && (url.protocol === 'https:' || (url.protocol === 'http:' && LOCAL_HOST.test(url.hostname)))
+  }, 'must be an https address, or an http address on your own network')
+})
 const settings = z.object({
   onboarded: z.boolean(), colorMode: z.enum(['dark', 'light']), theme: z.union([z.literal('auto'), themeId]), environmentEffects: z.boolean(),
   season: z.enum(['auto', 'none', 'winter', 'spring', 'summer', 'autumn', 'monsoon']), region: z.string().max(10), timeLighting: z.boolean(),
@@ -48,8 +57,8 @@ const settings = z.object({
   highContrast: z.boolean(), uiScale: z.number().min(0.8).max(1.5), editorFontSize: z.number().min(9).max(28), editorMinimap: z.boolean(),
   editorWordWrap: z.boolean(), editorAutosave: z.boolean(), terminalFontSize: z.number().min(9).max(28), terminalShell: path, defaultAgent: id,
   defaultPermission: profile, automaticMemory: z.boolean(), memoryBudget: z.number().int().min(500).max(40_000), memoryBlockedAgents: z.array(id).max(100),
-  checkpoints: z.boolean(), retentionDays: z.number().int().min(0).max(3650), customAgents: z.array(customAgent).max(50),
-  executableOverrides: z.record(id, path),
+  checkpoints: z.boolean(), retentionDays: z.number().int().min(0).max(3650), customAgents: z.array(customAgent).max(50), customProviders: z.array(customProvider).max(50),
+  executableOverrides: z.record(id, path), limitFallback: id.nullable(),
   layout: z.object({
     sidebar: z.boolean(), sidebarWidth: z.number().min(180).max(560), intel: z.boolean(), intelWidth: z.number().min(220).max(560), bottom: z.boolean(), bottomHeight: z.number().min(120).max(900)
   })
@@ -105,7 +114,8 @@ export function registerIpc(s: Services): void {
   handle('settings:set', z.tuple([settings]), (patch) => {
     const next = store.setSettings(patch as Partial<Settings>)
     if (patch.uiScale) s.window()?.webContents.setZoomFactor(next.uiScale)
-    if (patch.customAgents || patch.executableOverrides) void agents.refresh()
+    if (patch.customProviders) agents.forgetRemovedKeys()
+    if (patch.customAgents || patch.customProviders || patch.executableOverrides) void agents.refresh()
     return next
   })
   handle('settings:reset', none, () => store.resetSettings())

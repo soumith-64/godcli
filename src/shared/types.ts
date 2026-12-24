@@ -170,12 +170,16 @@ export interface AgentCapabilities {
   usage: boolean
 }
 
+export type AgentSetup = 'program' | 'key'
+
 export interface AgentInfo {
   id: AgentId
   name: string
   provider: string
   theme: ThemeId
   description: string
+  setup: AgentSetup
+  /** The program was found, or the key was saved. */
   installed: boolean
   version: string | null
   executable: string | null
@@ -203,6 +207,13 @@ export interface CustomAgent {
   command: string
   args: string[]
   palette: { primary: string; accent: string; secondary: string; background: string } | null
+}
+
+/** A service or local server with an OpenAI-compatible chat interface. Its key lives in the credential store. */
+export interface CustomProvider {
+  id: AgentId
+  name: string
+  baseUrl: string
 }
 
 export type FileChangeKind = 'added' | 'modified' | 'deleted'
@@ -382,7 +393,10 @@ export interface Settings {
   /** Days to keep history; 0 keeps it until deleted by hand. */
   retentionDays: number
   customAgents: CustomAgent[]
+  customProviders: CustomProvider[]
   executableOverrides: Record<string, string>
+  /** Takes over, with a handover, when another agent reports a usage limit. Off when null. */
+  limitFallback: AgentId | null
   layout: LayoutState
 }
 
@@ -423,7 +437,9 @@ export const DEFAULT_SETTINGS: Settings = {
   checkpoints: true,
   retentionDays: 0,
   customAgents: [],
+  customProviders: [],
   executableOverrides: {},
+  limitFallback: null,
   layout: { sidebar: true, sidebarWidth: 264, intel: true, intelWidth: 288, bottom: false, bottomHeight: 240 }
 }
 

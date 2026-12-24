@@ -256,6 +256,7 @@ class AcpSession implements AgentSession {
 export function acpAdapter(ctx: AdapterContext, launch: AcpLaunch): AgentAdapter {
   return {
     ...launch,
+    setup: 'program',
     capabilities: { models: true, resume: true, images: true, approvals: true, effort: false, usage: false },
     async detect() {
       const executable = ctx.executable(launch.id, launch.bin)
@@ -306,4 +307,17 @@ export const ANTIGRAVITY: AcpLaunch = {
   loginCommand: 'agy acp --login',
   apiKeyEnv: null,
   notice: null
+}
+export const COPILOT: AcpLaunch = {
+  id: 'copilot',
+  name: 'GitHub Copilot',
+  provider: 'GitHub',
+  theme: 'copilot',
+  description: 'Runs the Copilot CLI you have installed, through the Agent Client Protocol.',
+  bin: 'copilot',
+  args: ['--acp'],
+  installHelp: { command: 'npm install -g @github/copilot', url: 'https://docs.github.com/copilot/how-tos/copilot-cli' },
+  loginCommand: 'copilot login',
+  apiKeyEnv: null,
+  notice: 'Needs a GitHub account with Copilot. You sign in inside Copilot itself.'
 }

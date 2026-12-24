@@ -247,6 +247,7 @@ export function codexAdapter(ctx: AdapterContext): AgentAdapter {
     name: 'Codex',
     provider: 'OpenAI',
     theme: 'codex',
+    setup: 'program',
     description: 'Runs the Codex you have installed, through the Codex app server.',
     capabilities: { models: true, resume: true, images: true, approvals: true, effort: true, usage: true },
     installHelp: { command: 'npm install -g @openai/codex', url: 'https://developers.openai.com/codex/cli' },

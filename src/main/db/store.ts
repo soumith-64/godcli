@@ -121,7 +121,7 @@ export class Store {
     return this.settings()
   }
   resetSettings(): Settings {
-    this.db.run("DELETE FROM settings WHERE key NOT IN ('onboarded', 'customAgents')")
+    this.db.run("DELETE FROM settings WHERE key NOT IN ('onboarded', 'customAgents', 'customProviders')")
     return this.settings()
   }
 

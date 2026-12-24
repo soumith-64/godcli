@@ -1,5 +1,6 @@
 import { cn } from '@/lib/utils'
 import { useApp } from '@/state/app'
+import type { AgentSetup } from '@shared/types'
 import { paletteFor } from '@shared/themes'
 
 /** NeuroDesk's mark: two linked cells, one signal passing between them. */
@@ -32,8 +33,11 @@ export function AgentGlyph({ id, size = 18, className }: { id: string; size?: nu
   )
 }
 
-/** Claude Code and Codex share a first letter. */
-const LETTERS: Record<string, string> = { 'Claude Code': 'Cl', Codex: 'Cx' }
+/** Agents whose first letters clash. */
+const LETTERS: Record<string, string> = { 'Claude Code': 'Cl', Codex: 'Cx', Claude: 'Ca', 'Gemini CLI': 'Gc', 'GitHub Copilot': 'Cp', OpenAI: 'Oa', Ollama: 'Ol', OpenRouter: 'Or' }
+
+/** Why an agent cannot be used yet. */
+export const missingText = (a: { setup: AgentSetup }): string => (a.setup === 'key' ? 'Needs a key' : 'Not installed')
 
 export type AgentState = 'idle' | 'working' | 'waiting' | 'error' | 'done' | 'offline'
 const STATE: Record<AgentState, string> = {

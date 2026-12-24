@@ -15,9 +15,10 @@ import { log } from '../services/logger'
 import { buildHandover, memoryBlock, selectMemories, turnMemory } from '../services/memory'
 import { evaluate, isInside } from '../services/policy'
 import { redact } from '../services/redact'
-import { acpAdapter, ANTIGRAVITY, GEMINI } from './acp'
+import { acpAdapter, ANTIGRAVITY, COPILOT, GEMINI } from './acp'
 import { claudeAdapter } from './claude'
 import { codexAdapter } from './codex'
+import { directAdapters, type Kept } from './direct'
 import type { AdapterContext, AgentAdapter, AgentEvent, AgentSession, ApprovalAsk, SessionHost, TurnOutcome } from './types'
 
 export type Push = <E extends PushEvent>(event: E, payload: PushEvents[E]) => void
@@ -47,6 +48,7 @@ export class AgentManager {
   private readonly live = new Map<string, Live>()
   private readonly turns = new Map<string, Turn>()
   private readonly approvals = new Map<string, { request: ApprovalRequest; resolve: (d: ApprovalDecision) => void }>()
+  private readonly keptWires = new Map<string, Kept>()
   private readonly sessionGrants = new Map<string, Set<string>>()
 
   constructor(
@@ -64,6 +66,7 @@ export class AgentManager {
   private context(): AdapterContext {
     return {
       version: this.version,
+      key: (id) => this.credentials.get(id),
       executable: (id, name) => {
         const override = this.store.settings().executableOverrides[id]
         if (override) return existsSync(override) ? override : null
@@ -79,7 +82,7 @@ export class AgentManager {
   }
   loadAdapters(): void {
     const ctx = this.context()
-    const list = [claudeAdapter(ctx), codexAdapter(ctx), acpAdapter(ctx, GEMINI), acpAdapter(ctx, ANTIGRAVITY)]
+    const list = [claudeAdapter(ctx), codexAdapter(ctx), ...directAdapters(ctx, this.keptWires, this.store.settings().customProviders), acpAdapter(ctx, GEMINI), acpAdapter(ctx, ANTIGRAVITY), acpAdapter(ctx, COPILOT)]
     for (const c of this.store.settings().customAgents) {
       list.push(acpAdapter(ctx, {
         id: c.id, name: c.name, provider: 'Custom', theme: 'neurodesk', description: `Agent Client Protocol: ${c.command} ${c.args.join(' ')}`.trim(),
@@ -99,8 +102,8 @@ export class AgentManager {
     return [...this.adapters.values()].map((a) => {
       const known = this.info.get(a.id)
       return {
-        id: a.id, name: a.name, provider: a.provider, theme: a.theme, description: a.description, capabilities: a.capabilities,
-        installHelp: a.installHelp, loginCommand: a.loginCommand, apiKeyEnv: a.apiKeyEnv, notice: a.notice, custom: a.id.startsWith('custom:'),
+        id: a.id, name: a.name, provider: a.provider, theme: a.theme, description: a.description, capabilities: a.capabilities, setup: a.setup,
+        installHelp: a.installHelp, loginCommand: a.loginCommand, apiKeyEnv: a.apiKeyEnv, notice: a.notice, custom: /^(custom|key):/.test(a.id),
         installed: known?.installed ?? false, version: known?.version ?? null, executable: known?.executable ?? null, auth: known?.auth ?? 'unknown',
         authDetail: known?.authDetail ?? null, connected: known?.connected ?? false, models: known?.models ?? [], error: known?.error ?? null,
         hasApiKey: a.apiKeyEnv !== null && this.credentials.has(a.id),
@@ -131,7 +134,7 @@ export class AgentManager {
     const adapter = this.adapter(id)
     try {
       const probe = await adapter.probe()
-      this.patchInfo(id, { ...probe, connected: probe.auth !== 'signed-out', error: null })
+      this.patchInfo(id, { ...probe, installed: true, connected: probe.auth !== 'signed-out', error: null })
       log.info(id, `Connected, ${probe.models?.length ?? 0} models reported`)
     } catch (error) {
       log.error(id, error)
@@ -153,10 +156,21 @@ export class AgentManager {
     const adapter = this.adapter(id)
     return adapter.login ? { url: await adapter.login(), command: adapter.loginCommand } : { url: null, command: adapter.loginCommand }
   }
-  setApiKey(id: string, key: string | null): AgentInfo[] {
-    if (!this.adapter(id).apiKeyEnv) throw new Error('This agent does not take an API key here')
+  /** A provider the person removed must not leave its key behind. */
+  forgetRemovedKeys(): void {
+    const kept = new Set(this.store.settings().customProviders.map((p) => p.id))
+    for (const name of this.credentials.names()) if (name.startsWith('key:') && !kept.has(name)) this.credentials.set(name, null)
+  }
+  async setApiKey(id: string, key: string | null): Promise<AgentInfo[]> {
+    const adapter = this.adapter(id)
+    if (!adapter.apiKeyEnv) throw new Error('This agent does not take an API key here')
     this.credentials.set(id, key)
     this.disconnect(id)
+    if (adapter.setup === 'key') {
+      this.patchInfo(id, { ...(await adapter.detect()), auth: 'unknown', authDetail: null, models: [], error: null })
+      // Listing the models shows at once whether the key works, and uses no tokens.
+      if (key) await this.connect(id)
+    }
     return this.list()
   }
 
@@ -165,7 +179,7 @@ export class AgentManager {
     return [...this.turns.keys()]
   }
 
-  async send(conversationId: string, text: string, pending: PendingAttachment[]): Promise<void> {
+  async send(conversationId: string, text: string, pending: PendingAttachment[], takingOver = false): Promise<void> {
     if (this.turns.has(conversationId)) throw new Error('The agent is still working on the previous message')
     let conversation = this.store.conversation(conversationId)
     const project = this.store.projects().find((p) => p.id === conversation.projectId)
@@ -223,6 +237,20 @@ export class AgentManager {
     } finally {
       await this.finishTurn(turn, adapter, text, outcome, before, settings)
     }
+    // One takeover for each request, so two limited agents cannot pass it back and forth.
+    if (outcome.limit && !turn.cancelled && !takingOver) await this.takeOver(conversationId, adapter, settings.limitFallback)
+  }
+
+  private async takeOver(conversationId: string, from: AgentAdapter, to: string | null): Promise<void> {
+    if (!to || to === from.id || !this.adapters.has(to)) return
+    const info = this.list().find((a) => a.id === to)!
+    if (!info.installed || info.auth === 'signed-out') {
+      this.push('notice', { level: 'warn', text: `${from.name} reached a usage limit, and ${info.name} is not ready to take over.` })
+      return
+    }
+    this.push('notice', { level: 'info', text: `${from.name} reached a usage limit. ${info.name} is carrying on.` })
+    this.switchAgent(conversationId, to, this.handover(conversationId).text)
+    await this.send(conversationId, CONTINUE_PROMPT, [], true)
   }
 
   private async finishTurn(turn: Turn, adapter: AgentAdapter, prompt: string, outcome: TurnOutcome, before: string | null, settings: Settings): Promise<void> {
@@ -487,6 +515,10 @@ export class AgentManager {
     this.live.get(conversationId)?.session.close()
     this.live.delete(conversationId)
     this.sessionGrants.delete(conversationId)
+    for (const [agentId, kept] of this.keptWires) {
+      const saved = this.store.session(conversationId, agentId)
+      if (saved) kept.delete(saved.providerSessionId)
+    }
     for (const m of this.store.messages(conversationId, null, 100_000)) {
       for (const a of m.attachments) await rm(this.attachmentPath(a.id, a.name), { force: true })
     }

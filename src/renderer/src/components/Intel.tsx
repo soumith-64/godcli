@@ -3,7 +3,7 @@ import type { ReactNode } from 'react'
 import { cn, compact, duration } from '@/lib/utils'
 import { selectActiveAgent, useActiveConversation, useApp } from '@/state/app'
 import { useChat } from '@/state/chat'
-import { AgentGlyph, FileGlyph, StateDot, type AgentState } from './marks'
+import { AgentGlyph, FileGlyph, StateDot, type AgentState, missingText } from './marks'
 import { KindIcon, useClock } from './Steps'
 import { Button, Menu } from './ui'
 
@@ -30,7 +30,7 @@ export function Intel() {
   const touched = [...new Set(turn.filter((e) => e.kind === 'edit').flatMap((e) => e.detail.files ?? []))]
   const objective = chat.messages.find((m) => m.role === 'user')?.content
   const state: AgentState = !agent?.installed ? 'offline' : approvals.length ? 'waiting' : running ? 'working' : lastTurn?.status === 'error' ? 'error' : lastTurn?.status === 'complete' ? 'done' : 'idle'
-  const label = { offline: 'Not installed', waiting: 'Waiting for you', working: `Working, ${duration(now - (chat.runningSince ?? now))}`, error: 'Stopped with an error', done: 'Finished', idle: agent?.auth === 'signed-out' ? 'Signed out' : 'Ready' }[state]
+  const label = { offline: agent ? missingText(agent) : 'Not set up', waiting: 'Waiting for you', working: `Working, ${duration(now - (chat.runningSince ?? now))}`, error: 'Stopped with an error', done: 'Finished', idle: agent?.auth === 'signed-out' ? 'Signed out' : 'Ready' }[state]
   const u = chat.usage
 
   return (
@@ -41,7 +41,7 @@ export function Intel() {
       </div>
       {conversation && chat.messages.length > 0 && (
         <div className="px-3.5 pb-3.5">
-          <Menu header="Hand this conversation to" trigger={<Button className="w-full" disabled={running}><RefreshCcwDot size={14} />Switch agent</Button>} items={agents.filter((a) => a.id !== agentId).map((a) => ({ label: a.name, icon: <AgentGlyph id={a.id} size={18} />, disabled: !a.installed, ...(a.installed ? {} : { hint: 'Not installed' }), onSelect: () => useApp.setState({ switching: { conversationId: conversation.id, agentId: a.id } }) }))} />
+          <Menu header="Hand this conversation to" trigger={<Button className="w-full" disabled={running}><RefreshCcwDot size={14} />Switch agent</Button>} items={agents.filter((a) => a.id !== agentId).map((a) => ({ label: a.name, icon: <AgentGlyph id={a.id} size={18} />, disabled: !a.installed, ...(a.installed ? {} : { hint: missingText(a) }), onSelect: () => useApp.setState({ switching: { conversationId: conversation.id, agentId: a.id } }) }))} />
         </div>
       )}
       {!conversation && <p className="border-t border-line px-3.5 py-3 text-text-3">Open a conversation to follow what its agent is doing.</p>}

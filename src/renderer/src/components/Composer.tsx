@@ -5,7 +5,7 @@ import { api } from '@/lib/api'
 import { bytes, cn, fuzzy } from '@/lib/utils'
 import { useApp } from '@/state/app'
 import { useChat, useChats } from '@/state/chat'
-import { AgentGlyph } from './marks'
+import { AgentGlyph, missingText } from './marks'
 import { IconButton, Menu } from './ui'
 
 const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif']
@@ -121,7 +121,7 @@ export function Composer({ conversation: c }: { conversation: Conversation }) {
     const prompt = text.trim()
     if (!prompt || busy) return
     if (!agent?.installed) {
-      useApp.getState().notify('warn', `${agent?.name ?? 'This agent'} is not installed. Choose another agent, or set it up on the Agents page.`)
+      useApp.getState().notify('warn', `${agent?.name ?? 'This agent'} is not set up yet. Choose another agent, or set it up on the Agents page.`)
       return
     }
     setText('')
@@ -200,7 +200,7 @@ export function Composer({ conversation: c }: { conversation: Conversation }) {
           className="block max-h-[260px] min-h-11 w-full resize-none bg-transparent px-4 pt-3 pb-1 text-base"
         />
         <div className="flex items-center gap-0.5 px-2 pb-2">
-          <Menu header={started ? 'Hand over to' : 'Agent'} trigger={<span><Pick label="Agent"><AgentGlyph id={c.agentId} size={15} /><span className="truncate">{agent?.name ?? c.agentId}</span></Pick></span>} items={agents.map((a) => ({ label: a.name, icon: <AgentGlyph id={a.id} size={18} />, checked: a.id === c.agentId, disabled: !a.installed || busy, ...(a.installed ? {} : { hint: 'Not installed' }), onSelect: () => chooseAgent(a.id) }))} />
+          <Menu header={started ? 'Hand over to' : 'Agent'} trigger={<span><Pick label="Agent"><AgentGlyph id={c.agentId} size={15} /><span className="truncate">{agent?.name ?? c.agentId}</span></Pick></span>} items={agents.map((a) => ({ label: a.name, icon: <AgentGlyph id={a.id} size={18} />, checked: a.id === c.agentId, disabled: !a.installed || busy, ...(a.installed ? {} : { hint: missingText(a) }), onSelect: () => chooseAgent(a.id) }))} />
           {agent?.capabilities.models && (
             <Menu header="Model" trigger={<span><Pick label="Model"><span className="truncate">{model?.name ?? c.model ?? 'Default model'}</span></Pick></span>} items={[
               { label: 'Default model', hint: `Whatever ${agent.name} is set to use`, checked: c.model === null, onSelect: () => void useApp.getState().patchConversation(c.id, { model: null, effort: null }) },
