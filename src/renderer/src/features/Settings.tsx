@@ -99,7 +99,7 @@ export default function Settings() {
     Speaking: [{ label: 'Speech to text', hint: 'Runs on this computer. Sound is never stored or sent.', control: <SpeechModel />, stacked: true }],
     Memory: [
       toggle('automaticMemory', 'Remember everything automatically', 'Work, decisions and whole conversations are written as text files in a .linkit folder in each project.'),
-      { label: 'Most memory to share per message', hint: 'Larger amounts use more of the agent’s context.', control: <Slider label="Memory budget" value={s.memoryBudget} min={1000} max={20_000} step={1000} onChange={(v) => set({ memoryBudget: v })} format={(v) => `${v / 1000}k`} /> },
+      { label: 'Most memory to share per message', hint: 'In characters, about four to a token. A new conversation also gets a short summary of earlier work.', control: <Slider label="Memory budget" value={s.memoryBudget} min={1000} max={20_000} step={1000} onChange={(v) => set({ memoryBudget: v })} format={(v) => `${v / 1000}k`} /> },
       { label: 'Find memories by meaning', hint: 'Name an embedding model you have in Ollama, such as nomic-embed-text. Leave empty to match words only.', control: <TextSetting label="Embedding model" value={s.embeddingModel} placeholder="Words only" onSave={(v) => set({ embeddingModel: v })} /> }
     ],
     Editor: [

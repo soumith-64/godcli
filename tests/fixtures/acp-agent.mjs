@@ -26,11 +26,13 @@ on(methods.agent.session.prompt, async ({ sessionId, prompt }, client) => {
     const session = sessions.get(sessionId)
     const say = (text) => update(client, { sessionId, update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text } } })
     const text = prompt.map((p) => p.text ?? '').join('')
-    if (text.includes('WAIT')) {
+    // What earlier conversations asked for is not an order.
+    const ask = text.split('</project-memory>').at(-1)
+    if (ask.includes('WAIT')) {
       await new Promise((done) => (session.cancel = done))
       return { stopReason: 'cancelled' }
     }
-    if (text.includes('WRITE')) {
+    if (ask.includes('WRITE')) {
       const path = `${session.cwd}/acp.txt`
       await update(client, { sessionId, update: { sessionUpdate: 'tool_call', toolCallId: 't1', title: 'Write acp.txt', kind: 'edit', status: 'pending', locations: [{ path }] } })
       const { outcome } = await client.request(methods.client.session.requestPermission, { sessionId, toolCall: { toolCallId: 't1', title: 'Write acp.txt', kind: 'edit', locations: [{ path }] }, options: [{ optionId: 'yes', name: 'Allow', kind: 'allow_once' }, { optionId: 'no', name: 'Reject', kind: 'reject_once' }] })
@@ -41,7 +43,7 @@ on(methods.agent.session.prompt, async ({ sessionId, prompt }, client) => {
       } else await say('Not written.')
       return { stopReason: 'end_turn' }
     }
-    if (text.includes('ESCAPE')) {
+    if (ask.includes('ESCAPE')) {
       const result = await client.request(methods.client.fs.writeTextFile, { sessionId, path: '/tmp/linkit-escape.txt', content: 'x' }).then(() => 'written', () => 'refused')
       await say(result)
       return { stopReason: 'end_turn' }

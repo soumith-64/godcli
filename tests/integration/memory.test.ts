@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process'
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { statedMemory } from '../../src/main/services/memory'
+import { condense, memoryGuide, statedMemory, turnMemory } from '../../src/main/services/memory'
 import { newMemory, parseMemories, ProjectMemory, renderMemories } from '../../src/main/services/project-memory'
 import { directServer, type DirectStep } from '../fixtures/direct-server'
 import { harness, type Harness } from '../fixtures/harness'
@@ -58,6 +58,33 @@ describe('shared memory in the project folder', () => {
     await h.manager.send(h.conversation('openai-api', 'manual').id, 'How do I install the packages?', [])
     expect(sent()).toContain('Always use pnpm for packages.')
     expect(sent()).toContain('.linkit/history')
+  })
+
+  it('brings a new agent up to date in a few hundred tokens, however much there is', async () => {
+    await serve([{ text: 'A palindrome reads the same both ways. Use two pointers.' }, { text: 'Carrying on.' }])
+    const talk = h.conversation('gemini-api', 'manual')
+    await h.manager.send(talk.id, 'What is a palindrome?', [])
+    h.memory.create(h.projectId, { category: 'preferences', title: 'Always use pnpm', content: 'Always use pnpm.' }, 'user')
+    for (let i = 0; i < 60; i++) {
+      const note = turnMemory(`Build part ${i}`, `Part ${i} works. ${'Many more details follow here. '.repeat(30)}`, [{ path: `src/part-${i}.ts`, kind: 'added' }], [])!
+      h.memory.edit(h.projectId, (all) => all.push({ ...newMemory(h.projectId, note, 'automatic', 'codex', `c-${i}`), updatedAt: Date.now() + i * 1000 }))
+    }
+    const c = h.conversation('openai-api', 'manual')
+    await h.manager.send(c.id, 'Carry on where the last one stopped', [])
+    const block = /<project-memory>.*?<\/project-memory>/.exec(sent())![0]
+    for (const part of ['Always use pnpm', 'Codex: Build part 59. Part 59 works.', 'Gemini: What is a palindrome?. A palindrome reads the same both ways.']) expect(block).toContain(part)
+    expect(block).not.toContain('Build part 5.')
+    expect(block.length).toBeLessThan(3000)
+    expect(memoryText().length).toBeGreaterThan(50_000)
+    expect(h.store.conversationEvents(c.id).find((e) => e.kind === 'memory')?.title).toMatch(/summary of earlier work with OpenAI, about \d+ tokens/)
+  })
+
+  it('gives a model part of a long memory file and points it to the search', async () => {
+    await serve([{ tool: 'read_file', input: { path: '.linkit/MEMORY.md' } }, { tool: 'search_text', input: { query: 'note 70', folder: '.linkit' } }, { text: 'Done.' }])
+    h.memory.edit(h.projectId, (all) => { for (let i = 0; i < 90; i++) all.push(newMemory(h.projectId, { category: 'stack', title: `Note ${i}`, content: `Text of note ${i}` }, 'import')) })
+    await h.manager.send(h.conversation('gemini-api', 'manual').id, 'Read it all', [])
+    expect(sent()).toMatch(/\d+ more lines\. Use search_text with the folder \.linkit/)
+    expect(sent()).toMatch(/MEMORY\.md:\d+: Text of note 70/)
   })
 
   it('tells an agent where the files are once, and leaves greetings alone', async () => {
@@ -180,5 +207,14 @@ describe('shared memory in the project folder', () => {
     for (const text of ['Always use pnpm here.', 'Please remember that the API is v2', 'We decided to drop Redis.', 'From now on, write tests first']) expect(statedMemory(text)?.content, text).toBe(text)
     for (const text of ['Fix the bug where it never loads', 'We use Redis, right?', 'Why always me here?', 'remember']) expect(statedMemory(text), text).toBeNull()
     expect(statedMemory('Add a button. Never use inline styles.')?.content).toBe('Never use inline styles.')
+  })
+
+  it('cuts its own notes to the outcome, and keeps what a person wrote', () => {
+    const note = turnMemory('Fix the cart', `Discounts are applied in order.\n${'x'.repeat(900)}`, Array.from({ length: 9 }, (_, i) => ({ path: `src/${i}.ts`, kind: 'modified' as const })), [])!
+    const short = condense({ ...note, source: 'automatic' })
+    expect(short).toMatch(/^Discounts are applied in order\. x+… Files: src\/0\.ts, src\/1\.ts, src\/2\.ts, src\/3\.ts and 5 more$/)
+    expect(condense({ title: 'a', content: 'Files: keep this', source: 'user' })).toBe('Files: keep this')
+    expect(condense({ title: 'a', content: 'Rewritten by hand', source: 'automatic' })).toBe('Rewritten by hand')
+    expect(memoryGuide([])).not.toContain('- ')
   })
 })

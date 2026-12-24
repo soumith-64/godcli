@@ -19,7 +19,7 @@ import { loadShellEnv, shellEnv, which } from '../services/exec'
 import { rankMemories } from '../services/embeddings'
 import { similarMemories } from '../services/instructions'
 import { log } from '../services/logger'
-import { buildHandover, INTRODUCED, memoryBlock, memoryGuide, selectMemories, statedMemory, turnMemory } from '../services/memory'
+import { buildHandover, INTRODUCED, memoryBlock, memoryGuide, selectMemories, statedMemory, turnMemory, type Talk } from '../services/memory'
 import { evaluate, isInside } from '../services/policy'
 import type { ProjectMemory } from '../services/project-memory'
 import { redact } from '../services/redact'
@@ -417,14 +417,20 @@ export class AgentManager {
         const greeting = isGreeting(text)
         const { memories, guide } = greeting || settings.memoryBlockedAgents.includes(adapter.id) ? { memories: [], guide: '' } : await this.recall(turn, text, known?.sentMemories ?? [], settings)
         memoryIds = [...memories.map((m) => m.id), ...(guide ? [INTRODUCED] : [])]
-        if (memories.length > 0) {
-          this.event(turn, { kind: 'memory', title: `Shared ${memories.length} ${memories.length === 1 ? 'memory' : 'memories'} with ${adapter.name}`, status: 'done', endedAt: Date.now(), detail: { text: memories.map((m) => m.title).join('\n'), notes: memories.map((m) => ({ title: m.title, from: m.agentId })) } })
+        const shared = memoryBlock(memories, guide)
+        const summary = guide.split('\n').filter((l) => l.startsWith('- ')).map((l) => l.slice(2))
+        if (memories.length > 0 || summary.length > 0) {
+          const what = [memories.length > 0 && `${memories.length} ${memories.length === 1 ? 'memory' : 'memories'}`, summary.length > 0 && 'a summary of earlier work'].filter(Boolean).join(' and ')
+          this.event(turn, {
+            kind: 'memory', title: `Shared ${what} with ${adapter.name}, about ${Math.max(10, Math.round(shared.length / 40) * 10)} tokens`, status: 'done', endedAt: Date.now(),
+            detail: { text: [...memories.map((m) => m.title), ...summary].join('\n'), ...(memories.length > 0 ? { notes: memories.map((m) => ({ title: m.title, from: m.agentId })) } : {}) }
+          })
         }
         const handover = this.store.pendingHandover(conversationId)
         const live = this.live.get(conversationId)
         const roleText = role ? `Your role in this conversation is ${role.name}. ${role.instructions}` : ''
         const roleNote = !live || live.role === roleText ? '' : roleText || 'The role you were given earlier no longer applies.'
-        const prompt = [roleNote, handover, memoryBlock(memories, guide), text, ...documents].filter(Boolean).join('\n\n')
+        const prompt = [roleNote, handover, shared, text, ...documents].filter(Boolean).join('\n\n')
         if (live) live.role = roleText
         const plain = !role && !handover && images.length === 0 && documents.length === 0
         outcome = await this.ask(turn, session, adapter, root, settings, { text: prompt, images, quick: plain && isQuick(text), brief: plain && isBrief(text), greeting: plain && greeting })
@@ -577,11 +583,20 @@ export class AgentManager {
       if (workspace || sent.includes(INTRODUCED)) return { memories, guide: '' }
       const chosen = new Set([...sent, ...memories.map((m) => m.id)])
       const all = this.memory.shareable(projectId).filter(elsewhere)
-      return { memories, guide: all.length > 0 || this.memory.hasHistory(projectId, id) ? memoryGuide(all.filter((m) => !chosen.has(m.id))) : '' }
+      return { memories, guide: all.length > 0 || this.memory.hasHistory(projectId, id) ? memoryGuide(all.filter((m) => !chosen.has(m.id)), (agent) => this.adapters.get(agent)?.name ?? agent, settings.automaticMemory ? this.talks(projectId, id) : []) : '' }
     } catch (error) {
       this.memoryProblem(error)
       return { memories: [], guide: '' }
     }
+  }
+  /** The latest other conversations that left no note, because nothing was changed in them. */
+  private talks(projectId: string, except: string): Talk[] {
+    // One with a note is covered by it, or was archived or made private by the person.
+    const noted = new Set(this.memory.list(projectId, '', true).map((m) => m.conversationId))
+    return this.store.conversations(projectId).filter((c) => c.id !== except && !noted.has(c.id) && !isGreeting(c.title)).toSorted((a, b) => b.updatedAt - a.updatedAt).slice(0, 5).flatMap((c) => {
+      const answer = this.store.messages(c.id, null, 20).findLast((m) => m.role === 'assistant' && m.status === 'complete' && m.content)
+      return answer ? [{ at: c.updatedAt, agent: this.adapters.get(answer.agentId ?? c.agentId)?.name ?? c.agentId, title: c.title, answer: answer.content }] : []
+    })
   }
   private memoryProblem(error: unknown): void {
     log.error('memory', error)

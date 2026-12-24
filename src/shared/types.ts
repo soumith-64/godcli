@@ -634,7 +634,7 @@ export const DEFAULT_SETTINGS: Settings = {
   defaultAgent: 'claude',
   defaultPermission: 'manual',
   automaticMemory: true,
-  memoryBudget: 6000,
+  memoryBudget: 3000,
   memoryBlockedAgents: [],
   checkpoints: true,
   retentionDays: 0,
