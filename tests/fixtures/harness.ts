@@ -54,7 +54,7 @@ export function harness(options: { onApproval?: (r: ApprovalRequest) => Approval
       store.db.close()
       for (const key of Object.keys(process.env)) if (!(key in saved)) delete process.env[key]
       Object.assign(process.env, saved)
-      rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
+      rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
     }
   }
 }
