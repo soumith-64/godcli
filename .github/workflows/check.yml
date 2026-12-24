@@ -24,6 +24,9 @@ jobs:
       - run: npm run typecheck
       - run: npm run lint
       - run: npm test
+      # From nothing to an open window, as someone who has just cloned the project would do it.
+      - run: npm run build
+      - run: ${{ matrix.os == 'ubuntu-latest' && 'xvfb-run -a ' || '' }}node tests/e2e/start.mjs
   app:
     # Drives the real window. The agents answer from a scripted model, so no account or key is used.
     runs-on: ubuntu-latest
