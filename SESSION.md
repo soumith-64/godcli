@@ -2,6 +2,10 @@
 
 Newest first. Update after every milestone.
 
+## 2026-12-24: README and tour cover every phase
+
+README.md, the clips, the video and `docs/index.html` now describe the app with every phase built, and say what is untested. After the app changes, film again with `docs/media/src/record.mjs` and `encode.mjs`, then copy the new times from `marks.json` into `docs/index.html`.
+
 ## 2026-12-24: every phase built
 
 **State.** Phases 2 to 6 are built and phase 7 is ready for a first try on a Mac. [ROADMAP.md](ROADMAP.md) lists what is open.

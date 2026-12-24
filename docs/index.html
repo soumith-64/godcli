@@ -88,20 +88,22 @@ footer{border-top:1px solid var(--line);padding:28px 0 48px;font-size:15px;color
   </div></div>
   <!-- data-from and data-to are seconds in tour.mp4. Take them from marks.json after filming again. -->
   <ol class="steps">
-    <li data-from="0" data-to="11" style="--h:150svh"><div><h3>It finds your AI helpers</h3><p>They are called coding agents: AIs that can work on your files as well as chat. You install one or more, and NeuroDesk finds them.</p></div></li>
-    <li data-from="11" data-to="15" data-tone="claude"><div><h3>You ask in normal words</h3><p>“Add a dark mode button to my recipe website.” There are no commands to learn.</p></div></li>
-    <li data-from="15" data-to="19.8" data-tone="claude"><div><h3>You watch it work</h3><p>Each step appears as it happens. Here Claude Code reads the page before it touches anything.</p></div></li>
-    <li data-from="19.8" data-to="27.3" data-tone="claude"><div><h3>It stops and asks</h3><p>This is the exact text it wants to write. Nothing is saved until you choose Approve.</p></div></li>
-    <li data-from="27.3" data-to="32" data-tone="claude"><div><h3>You see what changed</h3><p>Green lines are new. NeuroDesk compares your files before and after, so it doesn’t rely on the AI’s own account.</p></div></li>
-    <li data-from="32" data-to="44.1" data-tone="codex" style="--h:180svh"><div><h3>A second AI takes over</h3><p>Claude Code hands the job to Codex with a note you can read and edit. The window turns green, so you always know who is working.</p></div></li>
-    <li data-from="44.1" data-to="48.4" data-tone="codex"><div><h3>You change your mind</h3><p>Undo one file and keep the rest.</p></div></li>
-    <li data-from="48.4" data-to="57" data-tone="claude" style="--h:150svh"><div><h3>It remembers</h3><p>A short note is saved about the work. Next time, whichever AI you ask already knows.</p></div></li>
+    <li data-from="0" data-to="10.8" style="--h:150svh"><div><h3>It finds your AI helpers</h3><p>They are called coding agents: AIs that can work on your files as well as chat. If you have installed one, NeuroDesk finds it.</p></div></li>
+    <li data-from="10.8" data-to="17.4"><div><h3>Or you paste a key</h3><p>Gemini, Claude, OpenAI and Grok each have a place for their own key. Local models that run on your computer work too.</p></div></li>
+    <li data-from="17.4" data-to="21.6" data-tone="claude"><div><h3>You ask in normal words</h3><p>“Add a dark mode button to my recipe website.” There are no commands to learn.</p></div></li>
+    <li data-from="21.6" data-to="26.5" data-tone="claude"><div><h3>You watch it work</h3><p>Each step appears as it happens. Here Claude Code reads the page before it touches anything.</p></div></li>
+    <li data-from="26.5" data-to="34" data-tone="claude"><div><h3>It stops and asks</h3><p>This is the exact text it wants to write. Nothing is saved until you choose Approve.</p></div></li>
+    <li data-from="34" data-to="39.4" data-tone="claude"><div><h3>You see what changed</h3><p>Green lines are new. NeuroDesk compares your files before and after, so it doesn’t rely on the AI’s own account.</p></div></li>
+    <li data-from="39.4" data-to="51.2" data-tone="codex" style="--h:180svh"><div><h3>A second AI takes over</h3><p>Claude Code hands the job to Codex with a note you can read and edit. The window turns green, so you always know who is working.</p></div></li>
+    <li data-from="51.2" data-to="55.5" data-tone="codex"><div><h3>You change your mind</h3><p>Undo one file and keep the rest.</p></div></li>
+    <li data-from="55.5" data-to="67.7" data-tone="claude" style="--h:180svh"><div><h3>Two AIs, side by side</h3><p>Both get the same task, each in its own copy of the project. You read the answers and apply the one you like.</p></div></li>
+    <li data-from="67.7" data-to="75.8" data-tone="claude" style="--h:150svh"><div><h3>It remembers</h3><p>A short note is saved about the work. Next time, whichever AI you ask already knows.</p></div></li>
   </ol>
 </div>
 
 <section class="band"><div class="wrap">
   <h2>Your work stays on your computer</h2>
-  <p>There is no NeuroDesk account, server or tracking. Your messages, and the files the AI reads, go to the AI company you chose.</p>
+  <p>There is no NeuroDesk account, server or tracking. Your messages, and the files the AI reads, go to the AI company you chose. With a local model, they don’t leave your computer.</p>
   <img src="media/your-computer.svg" alt="Files, chats, memories, history, settings and encrypted keys stay on your computer. Your message goes to the AI company you chose, and the answer comes back.">
 </div></section>
 
@@ -119,10 +121,10 @@ footer{border-top:1px solid var(--line);padding:28px 0 48px;font-size:15px;color
 
 <section class="band start" style="padding-top:0"><div class="wrap">
   <h2>Try it</h2>
-  <p>This is an early build. It works on Linux, and has not been run on macOS or Windows yet.</p>
+  <p>This is an early build. It works on Linux. It has not been run on macOS or Windows yet, or with a real AI account or key.</p>
   <ol>
     <li><b>Install two free tools</b><p><a href="https://nodejs.org">Node.js</a> 22.12 or later, and <a href="https://git-scm.com/downloads">Git</a>.</p></li>
-    <li><b>Get one AI agent</b><p><a href="https://code.claude.com/docs/en/setup">Claude Code</a> or <a href="https://developers.openai.com/codex/cli">Codex</a> is a good start.</p></li>
+    <li><b>Choose one AI</b><p>A key from <a href="https://aistudio.google.com/apikey">Google AI Studio</a> is the quickest start. If you already pay for Claude or ChatGPT, install <a href="https://code.claude.com/docs/en/setup">Claude Code</a> or <a href="https://developers.openai.com/codex/cli">Codex</a>.</p></li>
     <li><b>Paste these into a terminal</b><pre>git clone https://github.com/soumith-64/godcli.git
 cd godcli
 npm install
@@ -132,7 +134,7 @@ npm start</pre></li>
   <p>The <a href="https://github.com/soumith-64/godcli#install-it-step-by-step">full guide</a> explains every step for beginners.</p>
 </div></section>
 </main>
-<footer><div class="wrap">Filmed in the real app with the real Claude Code and Codex programs. The AI’s replies were written in advance. NeuroDesk AI is not affiliated with Anthropic, OpenAI or Google.</div></footer>
+<footer><div class="wrap">Filmed in the real app with the real Claude Code and Codex programs. The AI’s replies were written in advance. NeuroDesk AI is not affiliated with Anthropic, OpenAI, Google or xAI.</div></footer>
 <script>
 {
   const root = document.documentElement
