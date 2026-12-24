@@ -2,6 +2,10 @@
 
 Newest first. Update after every milestone.
 
+## 2026-12-24: Ollama's installation on Windows no longer hangs (0.7.2)
+
+GitHub's Windows check sat at "Installing Ollama" for ten minutes. Ollama starts at the end of its own installation and kept the installer's output open, which the app was waiting on. It now waits for the installer alone, and then for the copy of Ollama that is already starting. The same check passed on macOS.
+
 ## 2026-12-24: signing in with an account comes first
 
 **Asked for by the owner**, who could not find Claude Code and Codex any more: they were below the free services.
