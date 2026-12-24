@@ -1,6 +1,6 @@
 # Roadmap
 
-"Done" means built and covered by an automated run on Linux with scripted models. Nothing has been run on macOS or Windows yet, or with a real account or key.
+"Done" means built and covered by an automated run on Linux with scripted models. On macOS the tests pass and the app installs and starts, but nobody has clicked through it there yet. It has not been run on Windows, or with a real account or key.
 
 ## Phase 1: working application. Done
 Launch, onboarding, project folders, file tree, editor, terminal, Claude Code, activity, approvals, change review and undo, history that survives a restart.
@@ -36,6 +36,7 @@ Launch, onboarding, project folders, file tree, editor, terminal, Claude Code, a
 ## Phase 7: release
 - [x] Icon and packaging setup. The packaged Linux app passes the whole end-to-end run
 - [x] Contributor files and a check workflow for macOS, Windows and Linux (the workflow has not run yet)
-- [ ] `.dmg` and `.exe` built and tried on real machines
+- [x] `.dmg` built on a Mac, installed and started (Apple silicon)
+- [ ] `.exe` built and tried on Windows
 - [ ] Signing and notarisation (needs the owner's certificates)
 - [ ] Updates (needs public releases first)

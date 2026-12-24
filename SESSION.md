@@ -14,12 +14,16 @@ README.md, the clips, the video and `docs/index.html` now describe the app with 
 - 97 unit and integration tests, type check and lint (warnings only).
 - The end-to-end run, both from source and against the packaged app. It now also covers comparing two agents in separate copies, breaking down a goal, documents, text in images, speech with the real Whisper model, split view, extensions, and an accessibility check of every main page.
 
+**Checked on macOS** (Apple silicon, macOS 27)
+- Type check, 83 tests (14 skipped, mostly for agents that are not installed), the `.dmg` build, and that the installed app starts and stays open.
+- It has a local signature only, so Gatekeeper will stop it on other Macs.
+
 **Not checked**
-- macOS and Windows. Any real account, key or local model. Antigravity.
+- Windows. Clicking through the app on macOS. Any real account, key or local model. Antigravity.
 - Capturing a screenshot, the microphone prompt on macOS, extensions through the real Gemini CLI, and the GitHub workflow.
 
 **Next**
-1. Install on the owner's Mac (`npm install && npm run dist:mac -- --arm64`), then try a real Google AI Studio key.
+1. The owner tries it with a real Google AI Studio key.
 2. Fix what that finds, then signing if the owner wants it.
 
 ## 2026-12-24: first working version
