@@ -27,7 +27,7 @@ README.md, the clips, the video and `docs/index.html` now describe the app with 
 
 ## 2026-12-24: faster answers
 
-**Result.** On the owner's Mac the same message now starts to answer after 2.2 s (Gemini 3.5 Flash Lite). The model searched the project first, which cost a second request, so a plain greeting is now sent with tool use switched off (`isGreeting`). That last change has not been timed on a real key.
+**Result.** On the owner's Mac the same message now starts to answer after 2.2 s (Gemini 3.5 Flash Lite). The model searched the project first, which cost a second request, so a plain greeting is now sent without tools or project instructions (`isGreeting`). With tools merely switched off it took 2.1 s, of which connecting was 0.09 s, so the rest is Google. The shorter request has not been timed on a real key.
 
 **Why.** The first real message, "hi" on a free Google key, got no answer in three minutes. The app had prepared it in 0.15 s; Google was busy (one 503 in AI Studio), and the app waited without a word.
 

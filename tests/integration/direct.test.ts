@@ -162,8 +162,9 @@ describe('models called directly', () => {
     const c = h.conversation('gemini-api', 'manual')
     await h.manager.send(c.id, 'hi', [])
     await h.manager.send(c.id, 'What is this project?', [])
-    expect(server.requests[0]).toMatchObject({ toolConfig: { functionCallingConfig: { mode: 'NONE' } } })
-    expect(server.requests[1]).not.toHaveProperty('toolConfig')
+    expect(server.requests[0]).not.toHaveProperty('tools')
+    expect(JSON.stringify(server.requests[0]).length).toBeLessThan(600)
+    expect(server.requests[1]).toHaveProperty('tools')
   })
   it('lets the full model decide when a quick one wants to change something', async () => {
     await setup([{ tool: 'write_file', input: { path: 'a.txt', content: 'quick' } }, { tool: 'write_file', input: { path: 'a.txt', content: 'full' } }, { text: 'Done.' }], {}, GOOGLE)
