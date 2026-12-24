@@ -1,5 +1,5 @@
 import { ArrowUp, ChevronDown, Columns3, CopyPlus, FileText, Lock, LockOpen, MonitorUp, Paperclip, ScanText, ShieldQuestion, Square, Users, X } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent, type ReactNode, type ComponentProps } from 'react'
 import type { Conversation, PendingAttachment, PermissionProfile } from '@shared/types'
 import { api, errorText } from '@/lib/api'
 import { bytes, cn, fuzzy } from '@/lib/utils'
@@ -24,7 +24,7 @@ export const PERMISSIONS: Record<PermissionProfile, { label: string; hint: strin
   automatic: { label: 'Automatic', hint: 'Edits and runs routine commands; asks when risky', icon: <LockOpen size={13} /> }
 }
 
-const Pick = ({ children, label }: { children: ReactNode; label: string }) => <button type="button" aria-label={label} className="flex h-7 max-w-44 items-center gap-1.5 rounded-md px-2 text-xs whitespace-nowrap text-text-2 hover:bg-text/8 hover:text-text">{children}<ChevronDown size={12} className="shrink-0 text-text-3" /></button>
+const Pick = ({ children, label, ...trigger }: ComponentProps<'button'> & { label: string }) => <button type="button" {...trigger} className="flex h-7 max-w-44 items-center gap-1.5 rounded-md px-2 text-xs whitespace-nowrap text-text-2 hover:bg-text/8 hover:text-text"><span className="sr-only">{label}: </span>{children}<ChevronDown size={12} className="shrink-0 text-text-3" /></button>
 
 const toBase64 = (file: File): Promise<string> => new Promise((done, fail) => {
   const reader = new FileReader()
@@ -67,6 +67,7 @@ export function Composer({ conversation: c }: { conversation: Conversation }) {
   const model = agent?.models.find((m) => m.id === c.model)
   const efforts = (model ?? agent?.models[0])?.efforts ?? []
   const busy = chat.runningSince !== null
+  const automatic = agent?.capabilities.autoModel === true
 
   // Grow with the text.
   useEffect(() => {
@@ -272,19 +273,19 @@ export function Composer({ conversation: c }: { conversation: Conversation }) {
           className="block max-h-[260px] min-h-11 w-full resize-none bg-transparent px-4 pt-3 pb-1 text-base"
         />
         <div className="flex flex-wrap items-center gap-0.5 px-2 pb-2">
-          <Menu header={started ? 'Hand over to' : 'Agent'} trigger={<span><Pick label="Agent"><AgentGlyph id={c.agentId} size={15} /><span className="truncate">{agent?.name ?? c.agentId}</span></Pick></span>} items={agents.map((a) => ({ label: a.name, icon: <AgentGlyph id={a.id} size={18} />, checked: a.id === c.agentId, disabled: !a.installed || busy, ...(a.installed ? {} : { hint: missingText(a) }), onSelect: () => chooseAgent(a.id) }))} />
+          <Menu header={started ? 'Hand over to' : 'Agent'} trigger={<Pick label="Agent"><AgentGlyph id={c.agentId} size={15} /><span className="truncate">{agent?.name ?? c.agentId}</span></Pick>} items={agents.map((a) => ({ label: a.name, icon: <AgentGlyph id={a.id} size={18} />, checked: a.id === c.agentId, disabled: !a.installed || busy, ...(a.installed ? {} : { hint: missingText(a) }), onSelect: () => chooseAgent(a.id) }))} />
           {agent?.capabilities.models && (
-            <Menu header="Model" trigger={<span><Pick label="Model"><span className="truncate">{model?.name ?? c.model ?? 'Default model'}</span></Pick></span>} items={[
-              { label: 'Default model', hint: `Whatever ${agent.name} is set to use`, checked: c.model === null, onSelect: () => void useApp.getState().patchConversation(c.id, { model: null, effort: null }) },
+            <Menu header="Model" trigger={<Pick label="Model"><span className="truncate">{model?.name ?? c.model ?? (automatic ? 'Automatic' : 'Default model')}</span></Pick>} items={[
+              { label: automatic ? 'Automatic' : 'Default model', hint: automatic ? 'The fastest model for short messages, a stronger one for work' : `Whatever ${agent.name} is set to use`, checked: c.model === null, onSelect: () => void useApp.getState().patchConversation(c.id, { model: null, effort: null }) },
               ...agent.models.map((m) => ({ label: m.name, ...(m.description ? { hint: m.description } : {}), checked: m.id === c.model, onSelect: () => void useApp.getState().patchConversation(c.id, { model: m.id, effort: null }) })),
               ...(agent.models.length === 0 ? [{ label: 'Load the model list', hint: `Connects to ${agent.name}`, onSelect: () => void api('agents:connect', agent.id) }] : [])
             ]} />
           )}
-          {agent?.capabilities.effort && efforts.length > 0 && (
-            <Menu header="Reasoning effort" trigger={<span><Pick label="Reasoning effort">{c.effort ? `${c.effort} effort` : 'Default effort'}</Pick></span>} items={[{ label: 'Default', checked: c.effort === null, onSelect: () => void useApp.getState().patchConversation(c.id, { effort: null }) }, ...efforts.map((e) => ({ label: e, checked: e === c.effort, onSelect: () => void useApp.getState().patchConversation(c.id, { effort: e }) }))]} />
+          {agent?.capabilities.effort && efforts.length > 0 && !(automatic && c.model === null) && (
+            <Menu header="Reasoning effort" trigger={<Pick label="Reasoning effort">{c.effort ? `${c.effort} effort` : 'Default effort'}</Pick>} items={[{ label: 'Default', checked: c.effort === null, onSelect: () => void useApp.getState().patchConversation(c.id, { effort: null }) }, ...efforts.map((e) => ({ label: e, checked: e === c.effort, onSelect: () => void useApp.getState().patchConversation(c.id, { effort: e }) }))]} />
           )}
-          <Menu header="Permissions" trigger={<span><Pick label="Permissions">{PERMISSIONS[permission].icon}{PERMISSIONS[permission].label}</Pick></span>} items={(Object.keys(PERMISSIONS) as PermissionProfile[]).map((p) => ({ label: PERMISSIONS[p].label, hint: PERMISSIONS[p].hint, icon: PERMISSIONS[p].icon, checked: p === permission, disabled: role?.readOnly === true && p !== 'read-only', onSelect: () => void useApp.getState().patchConversation(c.id, { permission: p }) }))} />
-          <Menu header="Role" trigger={<span><Pick label="Role and workspace"><Users size={13} />{role?.name ?? 'No role'}</Pick></span>} items={[
+          <Menu header="Permissions" trigger={<Pick label="Permissions">{PERMISSIONS[permission].icon}{PERMISSIONS[permission].label}</Pick>} items={(Object.keys(PERMISSIONS) as PermissionProfile[]).map((p) => ({ label: PERMISSIONS[p].label, hint: PERMISSIONS[p].hint, icon: PERMISSIONS[p].icon, checked: p === permission, disabled: role?.readOnly === true && p !== 'read-only', onSelect: () => void useApp.getState().patchConversation(c.id, { permission: p }) }))} />
+          <Menu header="Role" trigger={<Pick label="Role and workspace"><Users size={13} />{role?.name ?? 'No role'}</Pick>} items={[
             { label: 'No role', checked: !role, onSelect: () => void useApp.getState().patchConversation(c.id, { role: null }) },
             ...roles.map((r) => ({ label: r.name, hint: r.instructions, checked: r.id === c.role, onSelect: () => void useApp.getState().patchConversation(c.id, { role: r.id }) })),
             'separator',

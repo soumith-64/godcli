@@ -24,6 +24,8 @@ import { claudeAdapter } from './claude'
 import { codexAdapter } from './codex'
 import { directAdapters, type Kept } from './direct'
 import { McpTools } from './direct/mcp'
+import { FreeQuota } from './direct/quota'
+import { isQuick } from './direct/route'
 import type { AdapterContext, AgentAdapter, AgentEvent, AgentSession, ApprovalAsk, McpLaunch, SessionHost, TurnOutcome } from './types'
 
 export type Push = <E extends PushEvent>(event: E, payload: PushEvents[E]) => void
@@ -48,6 +50,8 @@ interface Turn {
   /** Where the text after the latest step begins: the agent's closing answer. */
   answerFrom: number
   cancelled: boolean
+  /** The project as it was before the turn. Every change waits for it. */
+  before: Promise<string | null>
 }
 
 export class AgentManager {
@@ -56,6 +60,9 @@ export class AgentManager {
   private readonly live = new Map<string, Live>()
   private readonly turns = new Map<string, Turn>()
   private readonly approvals = new Map<string, { request: ApprovalRequest; resolve: (d: ApprovalDecision) => void }>()
+  private closing = false
+  private readonly resting = new Map<string, number>()
+  private readonly googleQuota: FreeQuota
   private readonly keptWires = new Map<string, Kept>()
   private readonly sessionGrants = new Map<string, Set<string>>()
   /** Conversations whose separate copy is being made or applied. */
@@ -70,6 +77,7 @@ export class AgentManager {
     private readonly version: string,
     private readonly push: Push
   ) {
+    this.googleQuota = new FreeQuota('gemini-api', store, () => store.settings().freeLimit, (text) => push('notice', { level: 'warn', text }))
     this.loadAdapters()
   }
 
@@ -78,6 +86,9 @@ export class AgentManager {
     return {
       version: this.version,
       key: (id) => this.credentials.get(id),
+      models: (id) => this.info.get(id)?.models ?? [],
+      quota: (id) => (id === 'gemini-api' ? this.googleQuota : null),
+      resting: this.resting,
       executable: (id, name) => {
         const override = this.store.settings().executableOverrides[id]
         if (override) return existsSync(override) ? override : null
@@ -117,16 +128,21 @@ export class AgentManager {
         installHelp: a.installHelp, loginCommand: a.loginCommand, apiKeyEnv: a.apiKeyEnv, notice: a.notice, custom: /^(custom|key):/.test(a.id),
         installed: known?.installed ?? false, version: known?.version ?? null, executable: known?.executable ?? null, auth: known?.auth ?? 'unknown',
         authDetail: known?.authDetail ?? null, connected: known?.connected ?? false, models: known?.models ?? [], error: known?.error ?? null,
+        freeUse: a.id === 'gemini-api' ? this.googleQuota.list((model) => known?.models.find((m) => m.id === model)?.name ?? model) : [],
         hasApiKey: a.apiKeyEnv !== null && this.credentials.has(a.id),
         activeSessions: [...this.live.values()].filter((l) => l.agentId === a.id).length
       }
     })
   }
+  /** Programs can end after the app has begun to close, when the database is no longer there to read. */
+  private announce(): void {
+    if (!this.closing) this.push('agents:updated', this.list())
+  }
   private patchInfo(id: string, patch: Partial<AgentInfo>): void {
     const current = this.list().find((a) => a.id === id)
     if (!current) return
     this.info.set(id, { ...current, ...patch })
-    this.push('agents:updated', this.list())
+    this.announce()
   }
   async refresh(): Promise<AgentInfo[]> {
     this.loadAdapters()
@@ -178,6 +194,7 @@ export class AgentManager {
   async setApiKey(id: string, key: string | null): Promise<AgentInfo[]> {
     const adapter = this.adapter(id)
     if (!adapter.apiKeyEnv) throw new Error('This agent does not take an API key here')
+    if (key !== this.credentials.get(id)) this.store.clearRequests(id)
     this.credentials.set(id, key)
     this.disconnect(id)
     if (adapter.setup === 'key') {
@@ -226,7 +243,7 @@ export class AgentManager {
     await this.interrupt(conversationId)
     this.live.get(conversationId)?.session.close()
     this.live.delete(conversationId)
-    this.push('agents:updated', this.list())
+    this.announce()
   }
 
   // Turns ----------------------------------------------------------------
@@ -249,7 +266,7 @@ export class AgentManager {
     const turnId = randomUUID()
     const now = Date.now()
     const turn: Turn = {
-      id: turnId, conversation: underRole(conversation, role), root, events: new Map(), startedAt: now, saveTimer: null, answerFrom: 0, cancelled: false,
+      id: turnId, conversation: underRole(conversation, role), root, events: new Map(), startedAt: now, saveTimer: null, answerFrom: 0, cancelled: false, before: Promise.resolve(null),
       message: { id: randomUUID(), conversationId, turnId, role: 'assistant', agentId: adapter.id, content: '', status: 'streaming', createdAt: now + 1, attachments: [] }
     }
     // Reserved before the first await so a second click cannot start a second turn.
@@ -257,7 +274,6 @@ export class AgentManager {
     this.push('turn:state', { conversationId, running: true, startedAt: now })
     let outcome: TurnOutcome = { status: 'error', error: 'The turn did not finish' }
     let memoryIds: string[] = []
-    let before: string | null = null
     try {
       const { attachments, images, documents } = await this.storeAttachments(pending)
       const user: Message = { id: randomUUID(), conversationId, turnId, role: 'user', agentId: adapter.id, content: text, status: 'complete', createdAt: now, attachments }
@@ -270,7 +286,9 @@ export class AgentManager {
       this.store.saveMessage(turn.message)
       this.push('message:upsert', turn.message)
 
-      before = settings.checkpoints ? await this.snapshot(turn) : null
+      if (settings.checkpoints) turn.before = this.snapshot(turn)
+      // An agent with its own tools could change a file at once. Otherwise the message need not wait.
+      if (!adapter.runsOwnTools) await turn.before
       const session = await this.ensureSession(turn.conversation, root, adapter, settings)
       if (turn.cancelled) outcome = { status: 'cancelled' }
       else {
@@ -288,7 +306,7 @@ export class AgentManager {
         const roleNote = !live || live.role === roleText ? '' : roleText || 'The role you were given earlier no longer applies.'
         const prompt = [roleNote, handover, memoryBlock(memories), text, ...documents].filter(Boolean).join('\n\n')
         if (live) live.role = roleText
-        outcome = await session.send({ text: prompt, images })
+        outcome = await session.send({ text: prompt, images, quick: !role && !handover && images.length === 0 && documents.length === 0 && isQuick(text) })
         if (session.providerSessionId && outcome.status !== 'error') {
           this.store.saveSession(conversationId, adapter.id, session.providerSessionId, [...(known?.sentMemories ?? []), ...memoryIds])
           if (handover) this.store.setPendingHandover(conversationId, null)
@@ -298,7 +316,7 @@ export class AgentManager {
     } catch (error) {
       outcome = turn.cancelled ? { status: 'cancelled' } : { status: 'error', error: (error as Error).message }
     } finally {
-      await this.finishTurn(turn, adapter, text, outcome, before, settings)
+      await this.finishTurn(turn, adapter, text, outcome, await turn.before, settings)
     }
     // One takeover for each request, so two limited agents cannot pass it back and forth.
     if (outcome.limit && !turn.cancelled && !takingOver) await this.takeOver(conversationId, adapter, settings.limitFallback)
@@ -329,14 +347,15 @@ export class AgentManager {
       if (outcome.status === 'error') {
         const error = redact(outcome.error ?? 'Unknown error')
         log.error(adapter.id, error)
-        this.event(turn, { kind: 'error', title: outcome.limit ? `${adapter.name} reached a usage limit` : `${adapter.name} stopped with an error`, status: 'failed', endedAt: now, detail: { output: error } })
+        this.event(turn, { kind: 'error', title: outcome.freeLimitOver ? 'Today\'s free limit is over' : outcome.limit ? `${adapter.name} reached a usage limit` : `${adapter.name} stopped with an error`, status: 'failed', endedAt: now, detail: { output: error, ...(outcome.freeLimitOver ? { freeLimitOver: true } : {}) } })
       }
       const answer = turn.message.content.slice(turn.answerFrom).trim()
       turn.message = { ...turn.message, content: turn.message.content.trim(), status: outcome.status }
       this.store.saveMessage(turn.message)
       this.push('message:upsert', turn.message)
 
-      const changes = before ? await this.recordChanges(turn, before) : []
+      const untouched = adapter.runsOwnTools && ![...turn.events.values()].some((e) => ['edit', 'command', 'tool'].includes(e.kind))
+      const changes = before && !untouched ? await this.recordChanges(turn, before) : []
       // Work in a separate copy is only remembered once it reaches the project.
       if (settings.automaticMemory && outcome.status === 'complete' && !turn.conversation.workspace) {
         this.remember(turn, prompt === CONTINUE_PROMPT ? turn.conversation.title : prompt, answer, changes)
@@ -347,7 +366,7 @@ export class AgentManager {
     } finally {
       this.turns.delete(conversationId)
       this.push('turn:state', { conversationId, running: false, startedAt: null })
-      this.push('agents:updated', this.list())
+      this.announce()
     }
   }
 
@@ -394,7 +413,7 @@ export class AgentManager {
       { cwd, model: conversation.model, effort: conversation.effort, permission: conversation.permission, resumeId: saved?.providerSessionId ?? null, mcp },
       this.host(conversation.id, adapter, () => {
         if (this.live.get(conversation.id)?.session === opened) this.live.delete(conversation.id)
-        this.push('agents:updated', this.list())
+        this.announce()
       })
     )
     opened = session
@@ -404,7 +423,7 @@ export class AgentManager {
       if (!this.store.pendingHandover(conversation.id)) this.store.setPendingHandover(conversation.id, this.handover(conversation.id).text)
     }
     this.live.set(conversation.id, { session, agentId: adapter.id, signature, role: '', startedAt: Date.now() })
-    this.push('agents:updated', this.list())
+    this.announce()
     return session
   }
 
@@ -426,6 +445,7 @@ export class AgentManager {
       case 'text':
         // Paragraph breaks between message blocks are only useful after some text.
         if (!turn.message.content && !event.text.trim()) return
+        turn.message.firstWordMs ??= Date.now() - turn.startedAt
         turn.message.content += event.text
         this.push('message:delta', { conversationId, messageId: turn.message.id, text: event.text })
         turn.saveTimer ??= setTimeout(() => {
@@ -462,6 +482,11 @@ export class AgentManager {
         this.store.saveUsage(turn.id, conversationId, turn.conversation.agentId, event.usage)
         this.push('turn:usage', { conversationId, usage: event.usage })
         break
+      case 'model':
+        turn.message.model = event.name
+        this.push('message:upsert', { ...turn.message })
+        this.push('turn:waiting', { conversationId, text: event.note ?? `Waiting for ${event.name}` })
+        break
       case 'notice':
         this.push('notice', { level: event.level, text: event.text })
         break
@@ -487,19 +512,20 @@ export class AgentManager {
   listApprovals(): ApprovalRequest[] {
     return [...this.approvals.values()].map((a) => a.request)
   }
-  private approve(conversationId: string, agentId: string, ask: ApprovalAsk): Promise<ApprovalDecision> {
+  private async approve(conversationId: string, agentId: string, ask: ApprovalAsk): Promise<ApprovalDecision> {
     const turn = this.turns.get(conversationId)
-    if (!turn || turn.cancelled) return Promise.resolve('cancel')
+    await turn?.before
+    if (!turn || turn.cancelled) return 'cancel'
     ask = { ...ask, title: ask.title.replaceAll(turn.root + sep, '') }
     const verdict = evaluate(turn.conversation.permission, ask, turn.root, this.store.settings().permissionRules)
-    if (verdict.action === 'allow') return Promise.resolve('once')
+    if (verdict.action === 'allow') return 'once'
     if (verdict.action === 'deny') {
       this.event(turn, { kind: 'approval', title: `Blocked: ${ask.title}`, status: 'failed', endedAt: Date.now(), detail: { text: verdict.reason ?? '' } })
-      return Promise.resolve('reject')
+      return 'reject'
     }
     // Session approval covers all edits inside the project, or one exact command; high-risk actions always ask.
     const grant = ask.kind === 'edit' ? 'edit' : `${ask.kind}:${ask.command ?? ask.title}`
-    if (verdict.risk === 'normal' && this.sessionGrants.get(conversationId)?.has(grant)) return Promise.resolve('once')
+    if (verdict.risk === 'normal' && this.sessionGrants.get(conversationId)?.has(grant)) return 'once'
 
     const request: ApprovalRequest = {
       id: randomUUID(), conversationId, projectId: turn.conversation.projectId, agentId, kind: ask.kind, title: ask.title, detail: ask.detail,
@@ -655,7 +681,7 @@ export class AgentManager {
       this.push('turn:changes', { conversationId, changes: this.store.changes(conversationId) })
       this.push('files:changed', { projectId: project.id, paths: result.files })
       const messages = this.store.messages(conversationId, null, 200)
-      const record: Turn = { id: turnId, conversation, root: project.path, events: new Map(), startedAt: now, saveTimer: null, answerFrom: 0, cancelled: false, message: messages.at(-1)! }
+      const record: Turn = { id: turnId, conversation, root: project.path, events: new Map(), startedAt: now, saveTimer: null, answerFrom: 0, cancelled: false, before: Promise.resolve(null), message: messages.at(-1)! }
       this.event(record, { kind: 'edit', title: `Applied ${changes.length} ${changes.length === 1 ? 'file' : 'files'} from a separate copy`, status: 'done', endedAt: Date.now(), detail: { files: result.files } })
       const ask = messages.findLast((m) => m.role === 'user')
       if (ask && this.store.settings().automaticMemory) this.remember(record, ask.content, messages.findLast((m) => m.role === 'assistant')?.content ?? '', changes)
@@ -741,6 +767,7 @@ export class AgentManager {
   }
 
   closeAll(): void {
+    this.closing = true
     for (const { session } of this.live.values()) session.close()
     this.live.clear()
   }

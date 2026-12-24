@@ -114,5 +114,13 @@ export const MIGRATIONS: string[] = [
     memory_id TEXT PRIMARY KEY REFERENCES memories(id) ON DELETE CASCADE,
     model TEXT NOT NULL, memory_updated_at INTEGER NOT NULL, vector BLOB NOT NULL
   ) STRICT;
+  `,
+  `
+  ALTER TABLE messages ADD COLUMN model TEXT;
+  ALTER TABLE messages ADD COLUMN first_word_ms INTEGER;
+  CREATE TABLE request_counts (
+    agent_id TEXT NOT NULL, day TEXT NOT NULL, model TEXT NOT NULL, requests INTEGER NOT NULL,
+    PRIMARY KEY (agent_id, day, model)
+  ) STRICT;
   `
 ]

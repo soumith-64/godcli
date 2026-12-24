@@ -2,11 +2,11 @@ import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import type { ModelServer, Step } from './model-servers'
 
-export type DirectStep = Step | { status: number; body: unknown }
+export type DirectStep = Step | { status: number; body: unknown } | { silent: true }
 type Data = Record<string, unknown>
 
 /** Speaks the four interfaces NeuroDesk calls directly, so its own agent loop runs without an account. */
-export async function directServer(steps: DirectStep[]): Promise<ModelServer & { headers: Record<string, unknown>[] }> {
+export async function directServer(steps: DirectStep[], google = ['gemini-flash-latest']): Promise<ModelServer & { headers: Record<string, unknown>[] }> {
   const requests: Data[] = []
   const headers: Record<string, unknown>[] = []
   let turn = 0
@@ -20,7 +20,7 @@ export async function directServer(steps: DirectStep[]): Promise<ModelServer & {
     if (req.headers['x-goog-api-key'] === 'wrong-key') return json({ error: { code: 400, message: 'API key not valid. Please pass a valid API key.' } }, 400)
     if (req.method === 'GET' && url.startsWith('/v1beta/models')) {
       return json({ models: [
-        { name: 'models/gemini-flash-latest', displayName: 'Gemini Flash', inputTokenLimit: 1_000_000, supportedGenerationMethods: ['generateContent'] },
+        ...google.map((id) => ({ name: `models/${id}`, displayName: id, inputTokenLimit: 1_000_000, supportedGenerationMethods: ['generateContent'] })),
         { name: 'models/gemini-2.5-flash-preview-tts', supportedGenerationMethods: ['generateContent'] }, { name: 'models/text-embedding-004', supportedGenerationMethods: ['embedContent'] }
       ] })
     }
@@ -40,8 +40,9 @@ export async function directServer(steps: DirectStep[]): Promise<ModelServer & {
       return json({ embeddings: (data.input as string[]).map((t) => about.map((p) => (p.test(t) ? 1 : 0.01))) })
     }
 
-    requests.push(data)
+    requests.push({ ...data, url })
     const step = steps[turn++] ?? { text: 'Done.' }
+    if ('silent' in step) return
     if ('status' in step) return json(step.body, step.status)
     const words = 'text' in step ? step.text.split(/(?<= )/) : []
     const event = (value: Data): void => void res.write(`data: ${JSON.stringify(value)}\n\n`)

@@ -87,6 +87,10 @@ export interface Message {
   status: MessageStatus
   createdAt: number
   attachments: Attachment[]
+  /** The model that wrote it, for models NeuroDesk calls itself. */
+  model?: string | null
+  /** Milliseconds until its first word. */
+  firstWordMs?: number | null
 }
 
 export type ActivityKind =
@@ -126,6 +130,8 @@ export interface ActivityDetail {
   command?: string
   output?: string
   exitCode?: number | null
+  /** The free requests of the day are gone, so the window offers ways to carry on. */
+  freeLimitOver?: boolean
   files?: string[]
   text?: string
 }
@@ -175,6 +181,8 @@ export interface AgentCapabilities {
   approvals: boolean
   effort: boolean
   usage: boolean
+  /** NeuroDesk can choose a model for each message. */
+  autoModel?: boolean
 }
 
 export type AgentSetup = 'program' | 'key'
@@ -206,6 +214,7 @@ export interface AgentInfo {
   notice: string | null
   error: string | null
   custom: boolean
+  freeUse: FreeUse[]
 }
 
 export interface CustomAgent {
@@ -457,6 +466,8 @@ export interface Settings {
   executableOverrides: Record<string, string>
   /** Takes over, with a handover, when another agent reports a usage limit. Off when null. */
   limitFallback: AgentId | null
+  /** Keeps a Google AI Studio key inside the free limits. */
+  freeLimit: FreeLimit
   roles: Role[]
   mcpServers: McpServer[]
   permissionRules: PermissionRules
@@ -466,7 +477,23 @@ export interface Settings {
   layout: LayoutState
 }
 
+export interface FreeLimit {
+  on: boolean
+  /** Requests a day for each Flash model, and for each Flash-Lite model. */
+  flash: number
+  lite: number
+}
+/** Free requests used today, counted by NeuroDesk. */
+export interface FreeUse {
+  model: string
+  used: number
+  limit: number
+  resetsAt: number
+}
+
 export interface LayoutState {
+  /** The names beside the icons on the left. */
+  railOpen: boolean
   sidebar: boolean
   sidebarWidth: number
   intel: boolean
@@ -506,6 +533,8 @@ export const DEFAULT_SETTINGS: Settings = {
   customProviders: [],
   executableOverrides: {},
   limitFallback: null,
+  // Read in AI Studio for one free project in October 2026. Google may give another project other numbers.
+  freeLimit: { on: true, flash: 20, lite: 500 },
   roles: [
     { id: 'planner', name: 'Planner', readOnly: true, instructions: 'Work out how to do the task and write a short plan with the files involved, the order of the steps and the risks. Do not edit anything.' },
     { id: 'builder', name: 'Builder', readOnly: false, instructions: 'Make the change that was asked for, in the smallest number of clear edits. Run the relevant tests before you finish.' },
@@ -517,7 +546,7 @@ export const DEFAULT_SETTINGS: Settings = {
   permissionRules: { allow: [], block: [], folders: [] },
   bookmarks: [],
   embeddingModel: '',
-  layout: { sidebar: true, sidebarWidth: 264, intel: true, intelWidth: 288, bottom: false, bottomHeight: 240 }
+  layout: { railOpen: false, sidebar: true, sidebarWidth: 264, intel: true, intelWidth: 288, bottom: false, bottomHeight: 240 }
 }
 
 export interface Handover {
@@ -573,6 +602,8 @@ export interface PushEvents {
   'conversation:upsert': Conversation
   'turn:state': { conversationId: string; running: boolean; startedAt: number | null }
   'turn:plan': { conversationId: string; steps: PlanStep[] }
+  /** What the model is doing before any text or step arrives. */
+  'turn:waiting': { conversationId: string; text: string }
   'turn:usage': { conversationId: string; usage: Usage }
   'turn:changes': { conversationId: string; changes: FileChange[] }
   'approval:request': ApprovalRequest

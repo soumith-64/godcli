@@ -1,7 +1,7 @@
 import type { AgentModel } from '@shared/types'
 import type { PromptInput } from '../types'
 import type { ToolResult } from './tools'
-import { request, serverEvents, trimmed, type Provider, type Reply, type Wire, type WireOptions } from './wire'
+import { History, request, serverEvents, trimmed, type Ask, type Provider, type Reply, type Wire, type WireOptions } from './wire'
 
 /** A call as it streams in: the first piece names the function and later pieces extend its arguments. */
 interface Call {
@@ -30,13 +30,15 @@ export interface CompatibleOptions {
   key: () => string | null
   usable?: (id: string) => boolean
   preferred?: (id: string) => boolean
+  /** Small, quick models for short messages. */
+  fast?: (id: string) => boolean
 }
 
 /** The chat interface that OpenAI introduced and most other services and local servers copy. */
-class CompatibleWire implements Wire {
-  private history: ChatMessage[]
+class CompatibleWire extends History<ChatMessage> implements Wire {
   constructor(private readonly service: CompatibleOptions, private readonly options: WireOptions, previous: Wire | null) {
-    this.history = previous instanceof CompatibleWire ? previous.history : []
+    super()
+    if (previous instanceof CompatibleWire) this.history = previous.history
   }
   user(prompt: PromptInput): void {
     // Text-only servers often accept nothing but a plain string.
@@ -46,15 +48,15 @@ class CompatibleWire implements Wire {
   results(results: ToolResult[]): void {
     for (const r of results) this.history.push({ role: 'tool', tool_call_id: r.id, content: r.ok ? r.text : `Error: ${r.text}` })
   }
-  async reply(signal: AbortSignal, onText: (text: string) => void): Promise<Reply> {
+  async reply(ask: Ask): Promise<Reply> {
     const response = await request(`${this.service.baseUrl}/chat/completions`, {
-      method: 'POST', signal, headers: headers(this.service),
+      method: 'POST', signal: ask.signal, headers: headers(this.service),
       body: JSON.stringify({
         model: this.options.model, stream: true, stream_options: { include_usage: true },
         messages: [{ role: 'system', content: this.options.system }, ...trimmed(this.history, 400_000, (m) => m.role === 'user')],
         tools: this.options.tools.map((t) => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.schema } }))
       })
-    }, this.service.name)
+    }, this.service.name, ask)
     let content = ''
     let reasoning = ''
     const details: unknown[] = []
@@ -62,6 +64,7 @@ class CompatibleWire implements Wire {
     let finish = ''
     let usage: Reply['usage'] = null
     for await (const chunk of serverEvents<Chunk>(response)) {
+      ask.onProgress()
       if (chunk.error) throw new Error(chunk.error.message)
       if (chunk.usage) {
         const input = chunk.usage.prompt_tokens ?? 0
@@ -73,7 +76,7 @@ class CompatibleWire implements Wire {
       if (!delta) continue
       if (delta.content) {
         content += delta.content
-        onText(delta.content)
+        ask.onText(delta.content)
       }
       reasoning += delta.reasoning_content ?? ''
       details.push(...(delta.reasoning_details ?? []))
@@ -107,6 +110,8 @@ function headers(service: CompatibleOptions): Record<string, string> {
 }
 
 export function compatibleProvider(service: CompatibleOptions): Provider {
+  // With many unrelated models on offer, picking one could cost more than the person expects.
+  const pickDefault = (models: AgentModel[]): string | null => (service.preferred ? (models.find((m) => service.preferred!(m.id)) ?? models[0]) : models.length === 1 ? models[0] : undefined)?.id ?? null
   return {
     async models(): Promise<AgentModel[]> {
       const response = await request(`${service.baseUrl}/models`, { headers: headers(service), signal: AbortSignal.timeout(30_000) }, service.name)
@@ -114,8 +119,11 @@ export function compatibleProvider(service: CompatibleOptions): Provider {
       return data.filter((m) => service.usable?.(m.id) ?? !/embed|whisper|tts|image|moderation|guard/i.test(m.id))
         .toSorted((a, b) => (b.created ?? 0) - (a.created ?? 0)).map((m) => ({ id: m.id, name: m.name ?? m.id, supportsImages: true }))
     },
-    // With many unrelated models on offer, picking one could cost more than the person expects.
-    pickDefault: (models) => (service.preferred ? (models.find((m) => service.preferred!(m.id)) ?? models[0]) : models.length === 1 ? models[0] : undefined)?.id ?? null,
+    pickDefault,
+    route: (models, quick) => {
+      const small = quick && service.fast ? models.find((m) => service.fast!(m.id))?.id : undefined
+      return [small, pickDefault(models)].filter((id) => id != null).map((model) => ({ model, effort: null }))
+    },
     wire: (options, previous) => new CompatibleWire(service, options, previous)
   }
 }

@@ -2,16 +2,17 @@ import Anthropic from '@anthropic-ai/sdk'
 import type { AgentModel } from '@shared/types'
 import type { PromptInput } from '../types'
 import type { ToolCall, ToolResult } from './tools'
-import type { Provider, Reply, Wire, WireOptions } from './wire'
+import { newestFirst } from './route'
+import { History, type Ask, type Provider, type Reply, type Wire, type WireOptions } from './wire'
 
 type Message = Anthropic.Beta.BetaMessageParam
 const DEFAULT_CLAUDE = 'claude-opus-5-6'
 const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'] as const
 
-class ClaudeWire implements Wire {
-  private history: Message[]
+class ClaudeWire extends History<Message> implements Wire {
   constructor(private readonly client: Anthropic, private readonly options: WireOptions, private readonly info: () => Promise<Anthropic.ModelInfo>, previous: Wire | null) {
-    this.history = previous instanceof ClaudeWire ? previous.history : []
+    super()
+    if (previous instanceof ClaudeWire) this.history = previous.history
   }
   user(prompt: PromptInput): void {
     this.history.push({
@@ -25,7 +26,7 @@ class ClaudeWire implements Wire {
   results(results: ToolResult[]): void {
     this.history.push({ role: 'user', content: results.map((r) => ({ type: 'tool_result', tool_use_id: r.id, content: r.text, is_error: !r.ok })) })
   }
-  async reply(signal: AbortSignal, onText: (text: string) => void): Promise<Reply> {
+  async reply(ask: Ask): Promise<Reply> {
     const info = await this.info()
     // Adaptive thinking and server-side summaries of long conversations arrived with the same generation of models.
     const modern = info.capabilities?.thinking.types.adaptive.supported ?? false
@@ -38,8 +39,9 @@ class ClaudeWire implements Wire {
       ...(modern ? { thinking: { type: 'adaptive' }, context_management: { edits: [{ type: 'compact_20260112' }] } } : {}),
       ...(fallback ? { fallbacks: 'default' } : {}),
       ...(this.options.effort ? { output_config: { effort: this.options.effort as (typeof EFFORTS)[number] } } : {})
-    }, { signal })
-    stream.on('text', onText)
+    }, { signal: ask.signal, maxRetries: ask.retries })
+    stream.on('streamEvent', () => ask.onProgress())
+    stream.on('text', ask.onText)
     const message = await stream.finalMessage()
     const u = message.usage
     const input = u.input_tokens + (u.cache_creation_input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0)
@@ -70,6 +72,12 @@ export function anthropicProvider(key: () => string): Provider {
       return models
     },
     pickDefault: (models) => (models.length === 0 || models.some((m) => m.id === DEFAULT_CLAUDE) ? DEFAULT_CLAUDE : models[0]!.id),
+    route: (models, quick) => {
+      const haiku = newestFirst(models.map((m) => m.id).filter((id) => id.startsWith('claude-haiku-')))[0]
+      const full = { model: models.length === 0 || models.some((m) => m.id === DEFAULT_CLAUDE) ? DEFAULT_CLAUDE : models[0]!.id, effort: null }
+      const effort = (id: string): string | null => (models.find((m) => m.id === id)?.efforts?.includes('low') ? 'low' : null)
+      return quick ? [...(haiku ? [{ model: haiku, effort: effort(haiku) }] : []), { model: full.model, effort: effort(full.model) }] : [full]
+    },
     wire: (options, previous) => {
       const c = client()
       return new ClaudeWire(c, options, async () => {

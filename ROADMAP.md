@@ -9,9 +9,11 @@ Launch, onboarding, project folders, file tree, editor, terminal, Claude Code, a
 - [x] Claude Code, Codex, Gemini CLI, GitHub Copilot, custom ACP agents, model and effort choice
 - [x] Models used with only an API key, one key for each company: Google AI Studio, Claude, OpenAI, Grok, and any service that uses the OpenAI format
 - [x] Local models through Ollama
+- [x] A model chosen for each message: the fastest for conversation, a stronger one for work, and the next one when a model is slow or busy
+- [x] A guard for Google's free limit, with warnings at 50, 85 and 90%
 - [x] Optional takeover by another agent at a usage limit
 - [ ] Antigravity: adapter written, never run against the real program
-- [ ] A real account, key or local model with any provider
+- [ ] A real account, key or local model with any provider (a Google key connects and lists its models; no answer seen yet)
 
 ## Phase 3: shared memory and handover. Built
 - [x] Per-project memory, search, import and export, sharing choice per agent, editable handover
@@ -29,7 +31,7 @@ Launch, onboarding, project folders, file tree, editor, terminal, Claude Code, a
 
 ## Phase 6: polish. Built
 - [x] Agent colours, seasons by region, light and dark, high contrast, reduced motion, focus mode, command palette
-- [x] Split view and terminal, permission rules, extensions (MCP), project bookmarks
+- [x] Names beside the icons on the left, split view and terminal, permission rules, extensions (MCP), project bookmarks
 - [x] Main pages checked against WCAG 2.1 AA with axe
 - [ ] A pass with a real screen reader
 

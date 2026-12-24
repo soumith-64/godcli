@@ -19,6 +19,16 @@ function Slider({ value, onChange, min, max, step, label, format }: { value: num
   return <span className="flex items-center gap-3"><input type="range" aria-label={label} className="w-36 accent-primary" min={min} max={max} step={step} value={value} onChange={(e) => onChange(Number(e.target.value))} /><span className="w-12 text-right text-text-2 tabular-nums">{format(value)}</span></span>
 }
 
+/** A whole number that is saved when the field is left. */
+function Amount({ label, value, onSave }: { label: string; value: number; onSave: (n: number) => void }) {
+  const [text, setText] = useState(String(value))
+  const save = (): void => {
+    const n = Math.round(Number(text))
+    if (n >= 1 && n <= 100_000) { if (n !== value) onSave(n) } else setText(String(value))
+  }
+  return <input className="field w-24 text-right tabular-nums" inputMode="numeric" aria-label={label} value={text} onChange={(e) => setText(e.target.value)} onBlur={save} onKeyDown={(e) => { if (e.key === 'Enter') save() }} />
+}
+
 export function ThemePicker() {
   const s = useApp((state) => state.settings)
   const set = useApp.getState().setSettings
@@ -71,6 +81,8 @@ export default function Settings() {
       { label: 'Permissions for new conversations', hint: PERMISSIONS[s.defaultPermission].hint, control: <Select label="Permissions" value={s.defaultPermission} onChange={(v) => set({ defaultPermission: v })} options={(Object.keys(PERMISSIONS) as PermissionProfile[]).map((p) => ({ value: p, label: PERMISSIONS[p].label }))} /> },
       toggle('checkpoints', 'Checkpoint before each message', 'Lets you review and undo what an agent changed. Kept outside your project.'),
       { label: 'When an agent reaches its usage limit', hint: 'Another agent can take over by itself. It gets a summary of the task and your next message goes to it too.', control: <Select label="When a limit is reached" value={s.limitFallback ?? 'none'} onChange={(v) => set({ limitFallback: v === 'none' ? null : v })} options={[{ value: 'none', label: 'Stop and tell me' }, ...agents.filter((a) => a.installed).map((a) => ({ value: a.id, label: `Continue with ${a.name}` }))]} /> },
+      { label: 'Stay within Google\'s free limit', hint: 'NeuroDesk counts the requests on your Google AI Studio key, warns at 50%, 85% and 90%, and stops at the limit. Turn this off once you have added balance.', control: <Switch label="Stay within Google's free limit" checked={s.freeLimit.on} onChange={(on) => set({ freeLimit: { ...s.freeLimit, on } })} /> },
+      ...(s.freeLimit.on ? (['flash', 'lite'] as const).map((k) => ({ label: `Free requests a day, ${k === 'flash' ? 'each Flash model' : 'each Flash-Lite model'}`, hint: 'Google does not tell apps the limit. Yours is in AI Studio, under Rate Limit.', control: <Amount label={`Free requests a day, ${k === 'flash' ? 'Flash' : 'Flash-Lite'}`} value={s.freeLimit[k]} onSave={(n) => set({ freeLimit: { ...s.freeLimit, [k]: n } })} /> })) : []),
       ...agents.filter((a) => !a.custom && a.setup === 'program' && a.id !== 'ollama').map((a) => ({ label: `${a.name} location`, hint: a.executable ?? 'Not found', control: <Override id={a.id} name={a.name} /> }))
     ],
     Roles: [{ label: 'Roles for agents', hint: 'Choose one below the message box, and the agent is told how to work in that conversation.', control: <Roles />, stacked: true }],

@@ -1,4 +1,4 @@
-import { Blocks, Bot, Brain, Columns3, Files, GitCompare, History, House, ListTodo, MessagesSquare, Search, Settings } from 'lucide-react'
+import { Blocks, Bot, Brain, ChevronsLeft, ChevronsRight, Columns3, Files, GitCompare, History, House, ListTodo, MessagesSquare, Search, Settings } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { cn } from '@/lib/utils'
 import { useApp, type PageId, type SidebarView } from '@/state/app'
@@ -15,6 +15,7 @@ const PAGES: [PageId, string, ReactNode][] = [
 ]
 
 export function Rail() {
+  const open = useApp((s) => s.settings.layout.railOpen)
   const view = useApp((s) => (s.settings.layout.sidebar ? s.sidebarView : null))
   const active = useApp((s) => s.activeTab)
   const changes = useApp((s) => new Set(s.git?.files.map((f) => f.path)).size)
@@ -25,23 +26,26 @@ export function Rail() {
     useApp.setState({ sidebarView: next })
     setLayout({ sidebar: !isOpen })
   }
-  const item = (label: string, icon: ReactNode, on: boolean, onClick: () => void, badge = 0) => (
-    <Tip key={label} label={label} side="right">
-      <button type="button" aria-label={badge ? `${label}, ${badge}` : label} aria-pressed={on} onClick={onClick} className={cn('relative grid size-9 place-items-center rounded-lg text-text-3 transition-colors hover:text-text', on && 'bg-primary/16 text-accent-text hover:text-accent-text')}>
+  const item = (label: string, icon: ReactNode, on: boolean, onClick: () => void, badge = 0) => {
+    const button = (
+      <button key={label} type="button" aria-label={open ? undefined : badge ? `${label}, ${badge}` : label} aria-pressed={on} onClick={onClick} className={cn('relative flex h-9 shrink-0 items-center rounded-lg transition-colors hover:text-text', open ? 'w-full gap-2.5 px-2.5 text-text-2' : 'w-9 justify-center text-text-3', on && 'bg-primary/16 text-accent-text hover:text-accent-text')}>
         {icon}
-        {badge > 0 && <span className="absolute top-0.5 right-0.5 min-w-3.5 rounded-full bg-primary px-1 text-center text-[9px] leading-3.5 font-semibold text-on-primary tabular-nums">{badge > 99 ? '99+' : badge}</span>}
+        {open && <span className="flex-1 truncate text-left">{label}</span>}
+        {badge > 0 && <span className={cn('min-w-3.5 rounded-full bg-primary px-1 text-center text-[9px] leading-3.5 font-semibold text-on-primary tabular-nums', !open && 'absolute top-0.5 right-0.5')}>{badge > 99 ? '99+' : badge}</span>}
       </button>
-    </Tip>
-  )
+    )
+    return open ? button : <Tip key={label} label={label} side="right">{button}</Tip>
+  }
   const page = (id: PageId, label: string, icon: ReactNode) => item(label, icon, active === `page:${id}`, () => useApp.getState().openPage(id))
   return (
-    <nav aria-label="Main" className="flex w-12 shrink-0 flex-col items-center gap-1 py-1">
+    <nav aria-label="Main" className={cn('flex shrink-0 flex-col items-center gap-1 overflow-y-auto py-1 [scrollbar-width:none]', open ? 'w-44 px-1.5' : 'w-12')}>
       {page('home', 'Home', <House size={18} />)}
       {VIEWS.map(([id, label, icon]) => item(label, icon, view === id, () => show(id), id === 'git' ? changes : id === 'conversations' ? waiting : 0))}
-      <span className="my-1 h-px w-5 bg-line" />
+      <span className={cn('my-1 h-px shrink-0 bg-line', open ? 'w-full' : 'w-5')} />
       {PAGES.map(([id, label, icon]) => page(id, label, icon))}
       <span className="flex-1" />
       {page('settings', 'Settings', <Settings size={18} />)}
+      {item(open ? 'Hide names' : 'Show names', open ? <ChevronsLeft size={18} /> : <ChevronsRight size={18} />, false, () => useApp.getState().setLayout({ railOpen: !open }))}
     </nav>
   )
 }

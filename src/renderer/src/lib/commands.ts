@@ -33,6 +33,7 @@ export const COMMANDS: Command[] = [
   { id: 'search', title: 'Search in project', keys: '⇧F', run: () => { useApp.setState({ sidebarView: 'search' }); app().setLayout({ sidebar: true }) } },
   { id: 'save', title: 'Save file', keys: 'S', run: () => void saveActive() },
   { id: 'close-tab', title: 'Close tab', keys: 'W', run: () => closing.request(app().activeTab) },
+  { id: 'toggle-rail', title: 'Show or hide the names of the icons', run: () => app().setLayout({ railOpen: !app().settings.layout.railOpen }) },
   { id: 'toggle-sidebar', title: 'Toggle side panel', keys: 'B', run: () => app().setLayout({ sidebar: !app().settings.layout.sidebar }) },
   { id: 'toggle-intel', title: 'Toggle agent panel', keys: '⌥B', run: () => app().setLayout({ intel: !app().settings.layout.intel }) },
   { id: 'toggle-bottom', title: 'Toggle terminal', keys: 'J', run: () => app().setLayout({ bottom: !app().settings.layout.bottom }) },

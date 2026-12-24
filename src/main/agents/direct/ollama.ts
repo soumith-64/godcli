@@ -1,7 +1,7 @@
 import type { AgentModel } from '@shared/types'
 import type { PromptInput } from '../types'
 import type { ToolCall, ToolResult } from './tools'
-import { request, textLines, trimmed, type Provider, type Reply, type Wire, type WireOptions } from './wire'
+import { History, request, textLines, trimmed, type Ask, type Provider, type Reply, type Wire, type WireOptions } from './wire'
 
 interface ChatMessage {
   role: 'system' | 'user' | 'assistant' | 'tool'
@@ -32,10 +32,10 @@ export function ollamaBase(): string {
   return parsed.origin
 }
 
-class OllamaWire implements Wire {
-  private history: ChatMessage[]
+class OllamaWire extends History<ChatMessage> implements Wire {
   constructor(private readonly options: WireOptions, private readonly context: number, previous: Wire | null) {
-    this.history = previous instanceof OllamaWire ? previous.history : []
+    super()
+    if (previous instanceof OllamaWire) this.history = previous.history
   }
   user(prompt: PromptInput): void {
     this.history.push({ role: 'user', content: prompt.text, ...(prompt.images.length ? { images: prompt.images.map((i) => i.base64) } : {}) })
@@ -44,12 +44,12 @@ class OllamaWire implements Wire {
     // One large result would push everything else out of a small context.
     for (const r of results) this.history.push({ role: 'tool', tool_name: r.name, content: (r.ok ? r.text : `Error: ${r.text}`).slice(0, 12_000) })
   }
-  async reply(signal: AbortSignal, onText: (text: string) => void): Promise<Reply> {
+  async reply(ask: Ask): Promise<Reply> {
     const messages: ChatMessage[] = [{ role: 'system', content: this.options.system }, ...trimmed(this.history, this.context * 2.5, (m) => m.role === 'user')]
     const response = await request(`${ollamaBase()}/api/chat`, {
-      method: 'POST', signal, headers: { 'content-type': 'application/json' },
+      method: 'POST', signal: ask.signal, headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ model: this.options.model, messages, stream: true, options: { num_ctx: this.context }, tools: this.options.tools.map((t) => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.schema } })) })
-    }, 'Ollama')
+    }, 'Ollama', ask)
     let content = ''
     const calls: ToolCall[] = []
     const raw: NonNullable<ChatMessage['tool_calls']> = []
@@ -57,10 +57,11 @@ class OllamaWire implements Wire {
     for await (const line of textLines(response)) {
       if (!line.trim()) continue
       const chunk = JSON.parse(line) as Chunk
+      ask.onProgress()
       if (chunk.error) throw new Error(chunk.error)
       if (chunk.message?.content) {
         content += chunk.message.content
-        onText(chunk.message.content)
+        ask.onText(chunk.message.content)
       }
       for (const call of chunk.message?.tool_calls ?? []) {
         raw.push(call)

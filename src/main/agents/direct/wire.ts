@@ -1,5 +1,6 @@
 import type { AgentModel, Usage } from '@shared/types'
 import type { PromptInput } from '../types'
+import type { Choice } from './route'
 import type { ToolCall, ToolResult, ToolSpec } from './tools'
 
 export interface Reply {
@@ -10,12 +11,37 @@ export interface Reply {
   usage: Usage | null
 }
 
-/** One conversation in a provider's own message format. History is only ever added to, never rewritten. */
+/** One request to a model, and what to tell the person while it is under way. */
+export interface Ask {
+  signal: AbortSignal
+  onText(text: string): void
+  /** Something arrived, even if it is not text yet. */
+  onProgress(): void
+  /** How often to try the same model again when the service is busy. */
+  retries: number
+  onRetry(seconds: number): void
+}
+
+/** One conversation in a provider's own message format. History is only ever added to, except for `rewind`. */
 export interface Wire {
+  /** How much history there is. */
+  readonly length: number
+  /** Forgets everything after an earlier `length`, to ask another model the same thing. */
+  rewind(length: number): void
   user(prompt: PromptInput): void
   results(results: ToolResult[]): void
-  reply(signal: AbortSignal, onText: (text: string) => void): Promise<Reply>
+  reply(ask: Ask): Promise<Reply>
 }
+export abstract class History<T> {
+  protected history: T[] = []
+  get length(): number {
+    return this.history.length
+  }
+  rewind(length: number): void {
+    this.history.length = length
+  }
+}
+/** Model and effort can change between two requests of one conversation. */
 export interface WireOptions {
   model: string
   effort: string | null
@@ -27,11 +53,13 @@ export interface Provider {
   /** Asks the service which models this key or server offers. Fails when the key is not accepted. */
   models(): Promise<AgentModel[]>
   pickDefault(models: AgentModel[]): string | null
+  /** The models to use when the person leaves the choice to NeuroDesk, best first. */
+  route?(models: AgentModel[], quick: boolean): Choice[]
   wire(options: WireOptions, previous: Wire | null): Wire
 }
 
 export class ApiError extends Error {
-  constructor(message: string, readonly status: number) {
+  constructor(message: string, readonly status: number, readonly body = '') {
     super(message)
   }
 }
@@ -40,6 +68,8 @@ const wait = (ms: number, signal?: AbortSignal | null): Promise<void> => new Pro
   const timer = setTimeout(done, ms)
   signal?.addEventListener('abort', () => { clearTimeout(timer); fail(new Error('Stopped')) }, { once: true })
 })
+
+export const pause = wait
 
 /** Pulls the readable part out of an error body. Google wraps its errors in a list. */
 function errorMessage(body: string, status: number): string {
@@ -54,8 +84,8 @@ function errorMessage(body: string, status: number): string {
   return `The service answered with status ${status}`
 }
 
-/** Tries again twice when the service is briefly busy. A longer wait is reported as a limit instead. */
-export async function request(url: string, init: RequestInit, name: string): Promise<Response> {
+/** Tries again when the service is briefly busy. A longer wait is reported as a limit instead. */
+export async function request(url: string, init: RequestInit, name: string, ask?: Pick<Ask, 'retries' | 'onRetry'>): Promise<Response> {
   for (let attempt = 0; ; attempt++) {
     let response: Response
     try {
@@ -67,11 +97,12 @@ export async function request(url: string, init: RequestInit, name: string): Pro
     if (response.ok) return response
     const body = await response.text()
     const after = Number(response.headers.get('retry-after')) || Number(/"retryDelay":\s*"([\d.]+)s"/.exec(body)?.[1]) || 2 ** attempt
-    if ([429, 500, 502, 503, 529].includes(response.status) && attempt < 2 && after <= 20) {
+    if ([429, 500, 502, 503, 529].includes(response.status) && attempt < (ask?.retries ?? 2) && after <= 20) {
+      ask?.onRetry(after)
       await wait(after * 1000, init.signal)
       continue
     }
-    throw new ApiError(errorMessage(body, response.status), response.status)
+    throw new ApiError(errorMessage(body, response.status), response.status, body)
   }
 }
 
