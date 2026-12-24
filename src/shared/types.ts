@@ -1,0 +1,478 @@
+export type ThemeId = 'claude' | 'codex' | 'gemini' | 'copilot' | 'ollama' | 'neurodesk'
+
+/** Built-in agents have fixed ids; user-defined ACP agents use `custom:<slug>`. */
+export type AgentId = string
+export type PermissionProfile = 'read-only' | 'manual' | 'automatic'
+
+export interface Project {
+  id: string
+  name: string
+  path: string
+  createdAt: number
+  lastOpenedAt: number
+  /** False when the folder has been moved or deleted since it was added. */
+  exists: boolean
+}
+
+export interface FileEntry {
+  name: string
+  /** Project-relative path with forward slashes. */
+  path: string
+  isDir: boolean
+  ignored: boolean
+}
+
+export interface FileContent {
+  path: string
+  content: string
+  mtimeMs: number
+  size: number
+  kind: 'text' | 'binary' | 'image' | 'too-large'
+  /** Present for images. */
+  dataUrl?: string
+}
+
+export type SaveResult = { ok: true; mtimeMs: number } | { ok: false; reason: 'conflict'; mtimeMs: number }
+
+export interface SearchHit {
+  path: string
+  line: number
+  preview: string
+}
+
+export interface Conversation {
+  id: string
+  projectId: string
+  title: string
+  agentId: AgentId
+  model: string | null
+  effort: string | null
+  permission: PermissionProfile
+  draft: string
+  createdAt: number
+  updatedAt: number
+}
+
+export interface Attachment {
+  id: string
+  name: string
+  mime: string
+  size: number
+}
+
+export interface PendingAttachment {
+  name: string
+  mime: string
+  /** Base64 without a data: prefix. */
+  data: string
+}
+
+export type MessageRole = 'user' | 'assistant' | 'handover'
+export type MessageStatus = 'streaming' | 'complete' | 'error' | 'cancelled'
+
+export interface Message {
+  id: string
+  conversationId: string
+  turnId: string | null
+  role: MessageRole
+  agentId: AgentId | null
+  content: string
+  status: MessageStatus
+  createdAt: number
+  attachments: Attachment[]
+}
+
+export type ActivityKind =
+  | 'prompt'
+  | 'read'
+  | 'edit'
+  | 'search'
+  | 'command'
+  | 'web'
+  | 'tool'
+  | 'approval'
+  | 'error'
+  | 'switch'
+  | 'memory'
+  | 'checkpoint'
+  | 'git'
+  | 'turn'
+
+export type ActivityStatus = 'running' | 'waiting' | 'done' | 'failed' | 'cancelled'
+
+export interface ActivityEvent {
+  id: string
+  projectId: string
+  conversationId: string | null
+  turnId: string | null
+  agentId: AgentId | null
+  kind: ActivityKind
+  title: string
+  status: ActivityStatus
+  startedAt: number
+  endedAt: number | null
+  /** Paths, command text, output and exit code as reported by the provider. */
+  detail: ActivityDetail
+}
+
+export interface ActivityDetail {
+  command?: string
+  output?: string
+  exitCode?: number | null
+  files?: string[]
+  text?: string
+}
+
+export interface PlanStep {
+  text: string
+  status: 'pending' | 'running' | 'done'
+}
+
+export interface Usage {
+  inputTokens: number
+  outputTokens: number
+  cachedTokens?: number
+  contextUsed?: number
+  contextWindow?: number
+  costUsd?: number
+}
+
+export interface ApprovalRequest {
+  id: string
+  conversationId: string
+  projectId: string
+  agentId: AgentId
+  kind: 'command' | 'edit' | 'read' | 'network' | 'tool'
+  title: string
+  detail: string
+  reason?: string
+  risk: 'normal' | 'high'
+  createdAt: number
+}
+export type ApprovalDecision = 'once' | 'session' | 'reject' | 'cancel'
+
+export interface AgentModel {
+  id: string
+  name: string
+  description?: string
+  efforts?: string[]
+  supportsImages?: boolean
+}
+
+export type AuthState = 'signed-in' | 'signed-out' | 'unknown'
+
+export interface AgentCapabilities {
+  models: boolean
+  resume: boolean
+  images: boolean
+  approvals: boolean
+  effort: boolean
+  usage: boolean
+}
+
+export interface AgentInfo {
+  id: AgentId
+  name: string
+  provider: string
+  theme: ThemeId
+  description: string
+  installed: boolean
+  version: string | null
+  executable: string | null
+  auth: AuthState
+  authDetail: string | null
+  /** True once a provider process has completed a real handshake in this app run. */
+  connected: boolean
+  activeSessions: number
+  models: AgentModel[]
+  capabilities: AgentCapabilities
+  installHelp: { command: string; url: string }
+  /** Command the person runs in a terminal to sign in with the provider's own flow. */
+  loginCommand: string | null
+  /** Environment variable that carries a stored API key, when supported. */
+  apiKeyEnv: string | null
+  hasApiKey: boolean
+  notice: string | null
+  error: string | null
+  custom: boolean
+}
+
+export interface CustomAgent {
+  id: AgentId
+  name: string
+  command: string
+  args: string[]
+  palette: { primary: string; accent: string; secondary: string; background: string } | null
+}
+
+export type FileChangeKind = 'added' | 'modified' | 'deleted'
+
+export interface FileChange {
+  id: string
+  projectId: string
+  conversationId: string
+  turnId: string
+  agentId: AgentId
+  path: string
+  kind: FileChangeKind
+  additions: number
+  deletions: number
+  reverted: boolean
+  createdAt: number
+}
+
+export interface DiffContent {
+  path: string
+  before: string
+  after: string
+  binary: boolean
+}
+
+export type RevertResult = { ok: true } | { ok: false; reason: 'modified-since' | 'unavailable' }
+
+export const MEMORY_CATEGORIES = [
+  'overview',
+  'requirements',
+  'stack',
+  'architecture',
+  'database',
+  'preferences',
+  'design',
+  'conventions',
+  'completed',
+  'pending',
+  'problem',
+  'solution',
+  'decision',
+  'deployment',
+  'summary',
+  'milestone'
+] as const
+export type MemoryCategory = (typeof MEMORY_CATEGORIES)[number]
+
+export const MEMORY_LABELS: Record<MemoryCategory, string> = {
+  overview: 'Project overview',
+  requirements: 'Requirements',
+  stack: 'Technology stack',
+  architecture: 'Architecture',
+  database: 'Database',
+  preferences: 'Preferences',
+  design: 'Design guidelines',
+  conventions: 'Coding conventions',
+  completed: 'Completed work',
+  pending: 'Pending work',
+  problem: 'Known problems',
+  solution: 'Solutions',
+  decision: 'Decisions',
+  deployment: 'Deployment',
+  summary: 'Summaries',
+  milestone: 'Milestones'
+}
+
+export interface Memory {
+  id: string
+  projectId: string
+  category: MemoryCategory
+  title: string
+  content: string
+  source: 'user' | 'automatic' | 'import'
+  agentId: AgentId | null
+  conversationId: string | null
+  pinned: boolean
+  archived: boolean
+  outdated: boolean
+  shared: boolean
+  createdAt: number
+  updatedAt: number
+}
+export type MemoryInput = Pick<Memory, 'category' | 'title' | 'content'>
+export type MemoryPatch = Partial<Pick<Memory, 'category' | 'title' | 'content' | 'pinned' | 'archived' | 'outdated' | 'shared'>>
+
+export const TASK_STATUSES = ['todo', 'in-progress', 'waiting', 'blocked', 'completed', 'failed', 'cancelled'] as const
+export type TaskStatus = (typeof TASK_STATUSES)[number]
+export const TASK_LABELS: Record<TaskStatus, string> = {
+  todo: 'To do',
+  'in-progress': 'In progress',
+  waiting: 'Waiting for approval',
+  blocked: 'Blocked',
+  completed: 'Completed',
+  failed: 'Failed',
+  cancelled: 'Cancelled'
+}
+
+export interface Task {
+  id: string
+  projectId: string
+  title: string
+  description: string
+  status: TaskStatus
+  priority: 'low' | 'normal' | 'high'
+  agentId: AgentId | null
+  conversationId: string | null
+  createdAt: number
+  completedAt: number | null
+}
+
+export interface GitFile {
+  path: string
+  staged: boolean
+  /** Porcelain letter: M, A, D, R, U or ?. */
+  code: string
+  conflicted: boolean
+}
+export interface GitStatus {
+  available: boolean
+  isRepo: boolean
+  branch: string | null
+  upstream: string | null
+  ahead: number
+  behind: number
+  files: GitFile[]
+}
+export interface GitCommit {
+  hash: string
+  subject: string
+  author: string
+  date: number
+}
+
+export interface TerminalInfo {
+  id: string
+  title: string
+  projectId: string | null
+}
+
+export interface LogEntry {
+  time: number
+  level: 'info' | 'warn' | 'error'
+  scope: string
+  message: string
+}
+
+export type Season = 'winter' | 'spring' | 'summer' | 'autumn' | 'monsoon'
+
+export interface Settings {
+  onboarded: boolean
+  colorMode: 'dark' | 'light'
+  /** `auto` follows the active agent. */
+  theme: 'auto' | ThemeId
+  environmentEffects: boolean
+  season: 'auto' | 'none' | Season
+  region: string
+  timeLighting: boolean
+  animationIntensity: number
+  reducedMotion: 'system' | 'on' | 'off'
+  batterySaver: boolean
+  transparency: boolean
+  highContrast: boolean
+  uiScale: number
+  editorFontSize: number
+  editorMinimap: boolean
+  editorWordWrap: boolean
+  editorAutosave: boolean
+  terminalFontSize: number
+  terminalShell: string
+  defaultAgent: AgentId
+  defaultPermission: PermissionProfile
+  automaticMemory: boolean
+  memoryBudget: number
+  /** Agent ids that must never receive project memory. */
+  memoryBlockedAgents: AgentId[]
+  checkpoints: boolean
+  /** Days to keep history; 0 keeps it until deleted by hand. */
+  retentionDays: number
+  customAgents: CustomAgent[]
+  executableOverrides: Record<string, string>
+  layout: LayoutState
+}
+
+export interface LayoutState {
+  sidebar: boolean
+  sidebarWidth: number
+  intel: boolean
+  intelWidth: number
+  bottom: boolean
+  bottomHeight: number
+}
+
+export const DEFAULT_SETTINGS: Settings = {
+  onboarded: false,
+  colorMode: 'dark',
+  theme: 'auto',
+  environmentEffects: true,
+  season: 'auto',
+  region: 'auto',
+  timeLighting: true,
+  animationIntensity: 0.6,
+  reducedMotion: 'system',
+  batterySaver: false,
+  transparency: true,
+  highContrast: false,
+  uiScale: 1,
+  editorFontSize: 13,
+  editorMinimap: true,
+  editorWordWrap: false,
+  editorAutosave: false,
+  terminalFontSize: 12.5,
+  terminalShell: '',
+  defaultAgent: 'claude',
+  defaultPermission: 'manual',
+  automaticMemory: true,
+  memoryBudget: 6000,
+  memoryBlockedAgents: [],
+  checkpoints: true,
+  retentionDays: 0,
+  customAgents: [],
+  executableOverrides: {},
+  layout: { sidebar: true, sidebarWidth: 264, intel: true, intelWidth: 288, bottom: false, bottomHeight: 240 }
+}
+
+export interface Handover {
+  text: string
+  fromAgent: AgentId
+}
+
+export interface StorageStats {
+  dataDir: string
+  databaseBytes: number
+  checkpointBytes: number
+  attachmentBytes: number
+  conversations: number
+  messages: number
+  memories: number
+  events: number
+  encryptionAvailable: boolean
+}
+
+export interface TimelineQuery {
+  projectId: string
+  text?: string
+  kind?: ActivityKind
+  agentId?: AgentId
+  status?: ActivityStatus
+  since?: number
+  before?: number
+  limit?: number
+}
+
+/** Main-to-renderer push events. */
+export interface PushEvents {
+  'message:upsert': Message
+  'message:delta': { conversationId: string; messageId: string; text: string }
+  'activity:upsert': ActivityEvent
+  'conversation:upsert': Conversation
+  'turn:state': { conversationId: string; running: boolean; startedAt: number | null }
+  'turn:plan': { conversationId: string; steps: PlanStep[] }
+  'turn:usage': { conversationId: string; usage: Usage }
+  'turn:changes': { conversationId: string; changes: FileChange[] }
+  'approval:request': ApprovalRequest
+  'approval:resolved': { id: string }
+  'agents:updated': AgentInfo[]
+  'files:changed': { projectId: string; paths: string[] }
+  'terminal:data': { id: string; data: string }
+  'terminal:exit': { id: string; exitCode: number }
+  log: LogEntry
+  notice: { level: 'info' | 'warn' | 'error' | 'success'; text: string }
+  menu: { command: string }
+}
+export type PushEvent = keyof PushEvents
