@@ -18,6 +18,6 @@ export default defineConfig({
     resolve: { alias: { '@shared': shared, '@': resolve('src/renderer/src') } },
     plugins: [react(), tailwindcss()],
     worker: { format: 'es' },
-    build: { chunkSizeWarningLimit: 6000 }
+    build: { minify: true, chunkSizeWarningLimit: 8000 }
   }
 })
