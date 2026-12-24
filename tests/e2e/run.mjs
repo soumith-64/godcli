@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { _electron as electron } from 'playwright-core'
 import axe from 'axe-core'
+import { directServer } from '../fixtures/direct-server.ts'
 import { anthropicServer, FIXTURE_EXTENSION, openaiServer } from '../fixtures/model-servers.ts'
 
 const shots = process.env.E2E_SHOTS
@@ -43,6 +44,10 @@ writeFileSync(join(home, '.codex/config.toml'), `model = "gpt-6.3-astra"\nmodel_
 
 const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(CLAUDE|ANTHROPIC|OPENAI|XAI|OLLAMA|COPILOT|CODEX|GEMINI|GOOGLE|ELECTRON)/.test(k)))
 Object.assign(env, { HOME: home, SHELL: '/bin/bash', NEURODESK_DATA_DIR: join(dir, 'data'), CODEX_HOME: join(home, '.codex'), ANTHROPIC_BASE_URL: claude.url, ANTHROPIC_API_KEY: 'test-key-for-local-server', NO_PROXY: '127.0.0.1', DISABLE_AUTOUPDATER: '1', CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1', TZ: 'Asia/Kolkata' })
+
+// A free Google key: its quickest model is silent, as Google's were when this was reported.
+const google = await directServer([{ silent: true }, { text: 'Hello! What shall we build?' }], ['gemini-3.8-flash', 'gemini-3.5-flash-lite'])
+env.GOOGLE_GEMINI_BASE_URL = google.url
 
 // With a real speech model at hand, the microphone is replaced by a recording and the whole path is tested.
 const speech = process.env.E2E_SPEECH
@@ -240,6 +245,37 @@ try {
   await page.getByText('1 tool: greet').waitFor()
   await shot('17-extensions')
 
+  step('add a Google key, move on from a silent model, and stop at the free limit')
+  // This machine has no system key store, so the test provides one.
+  await app.evaluate(({ safeStorage }) => Object.assign(safeStorage, { isEncryptionAvailable: () => true, encryptString: (s) => Buffer.from(s, 'utf8').reverse(), decryptString: (b) => Buffer.from(b).reverse().toString('utf8') }))
+  await button('Show names').click()
+  await go('Agents')
+  await page.locator('article', { hasText: 'called directly with a Google AI Studio key' }).getByRole('button', { name: 'Add key' }).click()
+  await page.getByLabel('API key', { exact: true }).fill('free-key-for-local-server')
+  await button('Save key').click()
+  await page.getByText('Gemini is connected, with 2 models.').waitFor()
+  await page.evaluate(() => window.neurodesk.invoke('settings:set', { defaultAgent: 'gemini-api', freeLimit: { on: true, flash: 2, lite: 1 } }))
+  await page.reload()
+  await button('New conversation').first().click()
+  await page.getByRole('textbox', { name: 'Message' }).fill('hi')
+  await button('Send').click()
+  await page.getByRole('main').getByText('Waiting for gemini-3.5-flash-lite').waitFor()
+  await page.getByText('What shall we build?').waitFor()
+  await page.getByText('Counted by NeuroDesk. Use of').waitFor()
+  await shot('19-gemini')
+  for (const text of ['thanks', 'ok']) {
+    await page.getByRole('textbox', { name: 'Message' }).fill(text)
+    await button('Send').click()
+    await page.getByRole('main').getByText(text, { exact: true }).waitFor()
+    await button('Send').waitFor()
+  }
+  await page.getByText('Today\'s free limit is over').first().waitFor()
+  await accessible('Free limit')
+  await shot('20-free-limit')
+  await button('I have added balance').click()
+  await page.getByText('The free limit is off').waitFor()
+  await button('Hide names').click()
+
   step('memory, tasks, history, agents and settings')
   for (const [name, text] of [['Shared memory', 'Add a health check route'], ['Tasks', 'To do'], ['History', 'Switched from Claude Code to Codex'], ['Agents', 'Claude Code'], ['Settings', 'Follow agent']]) {
     await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name, exact: true }).click()
@@ -279,6 +315,6 @@ try {
   process.exitCode = 1
 } finally {
   await app.close().catch(() => {})
-  await Promise.all([claude.close(), codex.close()])
+  await Promise.all([claude.close(), codex.close(), google.close()])
   rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })
 }

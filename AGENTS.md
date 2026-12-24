@@ -40,5 +40,6 @@ Integration and end-to-end tests run the real `claude`, `codex` and `gemini` pro
 - Anthropic does not allow third-party apps to offer Claude.ai login. NeuroDesk runs the user's own unmodified `claude`, which handles its own sign-in, or takes an API key. Never bundle the Claude program (`electron-builder.yml` excludes it).
 - Claude Code gives newer models its task tools only with `CLAUDE_CODE_ENABLE_TODO_TOOLS=1`. The plan panel depends on it.
 - Since 18 June 2026 Gemini CLI refuses personal Google accounts. It needs an API key or a business licence.
+- Google's free keys allow very few requests to Flash (about 20 a day) and far more to Flash-Lite (about 500). The count is for each project and starts again at midnight Pacific time. Google offers no way to read it.
 - Codex types can be regenerated with `codex app-server generate-ts`.
 - node-pty ships its macOS helper without the executable bit; `scripts/fix-pty.mjs` corrects it on install and when packaging.

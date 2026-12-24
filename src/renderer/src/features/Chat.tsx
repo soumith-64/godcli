@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowRight, FileText, ListPlus, Undo2 } from 'lucide-react'
+import { ArrowDown, ArrowRight, ExternalLink, FileText, ListPlus, Undo2 } from 'lucide-react'
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { ActivityEvent, FileChange, Message } from '@shared/types'
 import { api, errorText } from '@/lib/api'
@@ -116,13 +116,14 @@ const Entry = memo(function Entry({ message: m, events, changes }: { message: Me
   const error = events.find((e) => e.kind === 'error')
   return (
     <article className="mb-6 [content-visibility:auto] [contain-intrinsic-size:auto_160px]">
-      <div className="mb-2 flex items-center gap-2 text-text-2"><AgentGlyph id={m.agentId!} size={20} /><span className="font-medium text-text">{agent}</span>{running && <Working since={m.createdAt} events={events} />}</div>
+      <div className="mb-2 flex items-center gap-2 text-text-2"><AgentGlyph id={m.agentId!} size={20} /><span className="font-medium text-text">{agent}</span>{m.model && !running && <span className="text-xs text-text-3">{m.model}{m.firstWordMs != null && <span title="Time until the first word">, {(m.firstWordMs / 1000).toFixed(1)} s</span>}</span>}{running && <Working message={m} events={events} />}</div>
       <Steps events={events} running={running} />
       {m.content && <Markdown text={m.content} />}
       {error && (
         <div role="alert" className="mt-3 rounded-lg border border-danger/40 bg-danger/8 p-3">
           <p className="font-medium">{error.title}</p>
           <p className="selectable mt-0.5 [overflow-wrap:anywhere] whitespace-pre-wrap text-text-2">{error.detail.output}</p>
+          {error.detail.freeLimitOver && <FreeLimitOver conversationId={m.conversationId} />}
         </div>
       )}
       {m.status === 'cancelled' && <p className="mt-2 text-text-3">Stopped before it finished.</p>}
@@ -131,6 +132,20 @@ const Entry = memo(function Entry({ message: m, events, changes }: { message: Me
     </article>
   )
 })
+
+/** Ways to carry on once Google's free requests are gone. Nothing is charged unless the person adds balance themselves. */
+function FreeLimitOver({ conversationId }: { conversationId: string }) {
+  const freeLimit = useApp((s) => s.settings.freeLimit)
+  const other = useApp((s) => s.agents.find((a) => a.installed && a.auth !== 'signed-out' && a.id !== 'gemini-api')?.id)
+  if (!freeLimit.on) return <p className="mt-2 text-text-2">The free limit is off. Send your message again.</p>
+  return (
+    <div className="mt-3 flex flex-wrap gap-2">
+      <Button variant="primary" onClick={() => void api('app:openExternal', 'https://aistudio.google.com/api-keys')}>Add balance<ExternalLink size={13} /></Button>
+      <Button onClick={() => void useApp.getState().setSettings({ freeLimit: { ...freeLimit, on: false } })}>I have added balance</Button>
+      {other && <Button variant="ghost" onClick={() => useApp.setState({ switching: { conversationId, agentId: other } })}>Switch agent</Button>}
+    </div>
+  )
+}
 
 /** Long messages are folded, so a pasted log does not push the answer out of view. */
 function Said({ text }: { text: string }) {
@@ -161,10 +176,12 @@ function AddTasks({ text }: { text: string }) {
   return <Button size="sm" className="mt-3" onClick={() => (added ? useApp.getState().openPage('tasks') : void add())}><ListPlus size={13} />{added ? 'Added. Open tasks' : `Add ${items.length} tasks`}</Button>
 }
 
-function Working({ since, events }: { since: number; events: ActivityEvent[] }) {
+function Working({ message: m, events }: { message: Message; events: ActivityEvent[] }) {
+  const since = m.createdAt
+  const waiting = useChat(m.conversationId).waiting
   const now = useClock(true)
   const current = events.findLast((e) => e.status === 'running' || e.status === 'waiting')
-  return <span role="status" className="flex min-w-0 items-center gap-2 text-text-3"><span className="size-1.5 animate-pulse rounded-full bg-accent" /><span className="truncate">{current ? (current.status === 'waiting' ? 'Waiting for your approval' : current.title) : 'Working'}</span><span className="tabular-nums">{duration(Math.max(0, now - since))}</span></span>
+  return <span role="status" className="flex min-w-0 items-center gap-2 text-text-3"><span className="size-1.5 animate-pulse rounded-full bg-accent" /><span className="truncate">{current ? (current.status === 'waiting' ? 'Waiting for your approval' : current.title) : (waiting ?? 'Working')}</span><span className="tabular-nums">{duration(Math.max(0, now - since))}</span></span>
 }
 
 function AttachedDocument({ id, name }: { id: string; name: string }) {

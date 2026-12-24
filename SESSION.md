@@ -6,6 +6,21 @@ Newest first. Update after every milestone.
 
 README.md, the clips, the video and `docs/index.html` now describe the app with every phase built, and say what is untested. After the app changes, film again with `docs/media/src/record.mjs` and `encode.mjs`, then copy the new times from `marks.json` into `docs/index.html`.
 
+## 2026-12-24: faster answers
+
+**Why.** The first real message, "hi" on a free Google key, got no answer in three minutes. The app had prepared it in 0.15 s; Google was busy (one 503 in AI Studio), and the app waited without a word.
+
+**Changed**
+- Automatic model choice for Gemini, Claude, OpenAI and Grok keys. A short message goes to a small model, and work goes to a stronger one. A model that sends nothing within 3.5 s (40 s for work), or refuses, is replaced by the next. The answer shows its model and the time to its first word.
+- The request no longer waits for the checkpoint; the first change does.
+- Google's free limit is counted here, because Google has no way to ask for it. The defaults, 20 a day for Flash and 500 for Flash-Lite, are from third-party readings and can be edited in Settings, Agents.
+- Names beside the icons on the left.
+- Quitting while an agent program was still ending could raise an error after the database had closed. Fixed.
+
+**Checked on Linux.** 105 tests, and the end-to-end run from source and packaged, with a scripted Google that stays silent.
+
+**Not checked.** An answer from the real Google service with this version.
+
 ## 2026-12-24: every phase built
 
 **State.** Phases 2 to 6 are built and phase 7 is ready for a first try on a Mac. [ROADMAP.md](ROADMAP.md) lists what is open.

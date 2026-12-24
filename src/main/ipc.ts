@@ -77,11 +77,11 @@ const settings = z.object({
   editorWordWrap: z.boolean(), editorAutosave: z.boolean(), terminalFontSize: z.number().min(9).max(28), terminalShell: path, defaultAgent: id,
   defaultPermission: profile, automaticMemory: z.boolean(), memoryBudget: z.number().int().min(500).max(40_000), memoryBlockedAgents: z.array(id).max(100),
   checkpoints: z.boolean(), retentionDays: z.number().int().min(0).max(3650), customAgents: z.array(customAgent).max(50), customProviders: z.array(customProvider).max(50),
-  executableOverrides: z.record(id, path), limitFallback: id.nullable(), roles: z.array(role).max(50),
+  executableOverrides: z.record(id, path), limitFallback: id.nullable(), freeLimit: z.object({ on: z.boolean(), flash: z.number().int().min(1).max(100_000), lite: z.number().int().min(1).max(100_000) }), roles: z.array(role).max(50),
   mcpServers: z.array(mcpServer).max(50).refine((all) => new Set(all.map((s) => s.name)).size === all.length, 'must have different names'),
   permissionRules, bookmarks: z.array(z.object({ projectId: id, path: path.min(1) })).max(500), embeddingModel: z.string().trim().max(200),
   layout: z.object({
-    sidebar: z.boolean(), sidebarWidth: z.number().min(180).max(560), intel: z.boolean(), intelWidth: z.number().min(220).max(560), bottom: z.boolean(), bottomHeight: z.number().min(120).max(900)
+    railOpen: z.boolean(), sidebar: z.boolean(), sidebarWidth: z.number().min(180).max(560), intel: z.boolean(), intelWidth: z.number().min(220).max(560), bottom: z.boolean(), bottomHeight: z.number().min(120).max(900)
   })
 }).partial().strict()
 const attachment = z.object({ name: z.string().min(1).max(255), mime: z.enum(['image/png', 'image/jpeg', 'image/webp', 'image/gif', 'text/plain']), data: z.string().max(28_000_000) })

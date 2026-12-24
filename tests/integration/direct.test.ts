@@ -1,6 +1,9 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
+import { PATIENCE } from '../../src/main/agents/direct'
+import { FreeQuota, nextDay, pacificDay } from '../../src/main/agents/direct/quota'
+import { isQuick } from '../../src/main/agents/direct/route'
 import { directServer, type DirectStep } from '../fixtures/direct-server'
 import { harness, type Harness } from '../fixtures/harness'
 
@@ -9,9 +12,9 @@ const AGENTS = ['gemini-api', 'claude-api', 'openai-api', 'xai-api', 'ollama'] a
 describe('models called directly', () => {
   let h: Harness
   let server: Awaited<ReturnType<typeof directServer>>
-  const setup = async (steps: DirectStep[], options: Parameters<typeof harness>[0] = {}): Promise<void> => {
+  const setup = async (steps: DirectStep[], options: Parameters<typeof harness>[0] = {}, google?: string[]): Promise<void> => {
     h = harness(options)
-    server = await directServer(steps)
+    server = await directServer(steps, google)
     h.manager.loadAdapters()
     for (const id of AGENTS) if (id !== 'ollama') await h.manager.setApiKey(id, 'test-key-123')
     await h.manager.connect('ollama')
@@ -132,6 +135,95 @@ describe('models called directly', () => {
     expect(input.map((i) => i.role)).toEqual(['user', 'assistant', 'user'])
     expect(JSON.stringify(input)).not.toContain('Handover')
   })
+  const GOOGLE = ['gemini-3.8-flash', 'gemini-3.5-flash-lite', 'gemini-4-argon', 'gemini-3.6-flash', 'gemini-2.5-flash']
+  const asked = (): string[] => server.requests.map((r) => /models\/([^:]+):/.exec(r.url as string)![1]!)
+  it('uses the fastest model for a greeting and the stronger one for work, and says which', async () => {
+    await setup([{ text: 'Hello.' }, { text: 'Fixed.' }], {}, GOOGLE)
+    const c = h.conversation('gemini-api', 'manual')
+    await h.manager.send(c.id, 'hi', [])
+    expect(last(c.id)).toMatchObject({ content: 'Hello.', model: 'gemini-3.5-flash-lite' })
+    expect(last(c.id).firstWordMs).toBeGreaterThanOrEqual(0)
+    await h.manager.send(c.id, 'Fix the login bug', [])
+    expect(last(c.id).model).toBe('gemini-3.8-flash')
+    expect(asked()).toEqual(['gemini-3.5-flash-lite', 'gemini-3.8-flash'])
+  })
+  it('lets the full model decide when a quick one wants to change something', async () => {
+    await setup([{ tool: 'write_file', input: { path: 'a.txt', content: 'quick' } }, { tool: 'write_file', input: { path: 'a.txt', content: 'full' } }, { text: 'Done.' }], {}, GOOGLE)
+    const c = h.conversation('gemini-api', 'manual')
+    await h.manager.send(c.id, 'yes please', [])
+    expect(readFileSync(join(h.project, 'a.txt'), 'utf8')).toBe('full')
+    expect(asked()).toEqual(['gemini-3.5-flash-lite', 'gemini-3.8-flash', 'gemini-3.8-flash'])
+    expect(server.requests[1]!.contents).toHaveLength(1)
+    expect(h.store.changes(c.id)).toMatchObject([{ path: 'a.txt', kind: 'added' }])
+  })
+  it('moves on from a silent or busy model, and does not go back to it at once', async () => {
+    const patience = { ...PATIENCE }
+    Object.assign(PATIENCE, { quick: 200, full: 200 })
+    try {
+      const busy = { status: 503, body: { error: { code: 503, message: 'This model is overloaded.' } } }
+      await setup([{ silent: true }, { text: 'Hello.' }, { text: 'Again.' }, busy, { text: 'Fixed.' }], {}, GOOGLE)
+      const c = h.conversation('gemini-api', 'manual')
+      const from = Date.now()
+      await h.manager.send(c.id, 'hi', [])
+      expect(Date.now() - from).toBeLessThan(2000)
+      expect(last(c.id)).toMatchObject({ content: 'Hello.', model: 'gemini-3.8-flash', status: 'complete' })
+      await h.manager.send(c.id, 'thanks', [])
+      await h.manager.send(c.id, 'Fix the bug', [])
+      expect(last(c.id)).toMatchObject({ content: 'Fixed.', model: 'gemini-3.6-flash' })
+      expect(asked()).toEqual(['gemini-3.5-flash-lite', 'gemini-3.8-flash', 'gemini-3.8-flash', 'gemini-3.8-flash', 'gemini-3.6-flash'])
+      expect(h.logs().join('\n')).toContain('did not answer in time')
+    } finally {
+      Object.assign(PATIENCE, patience)
+    }
+  })
+  it('counts free requests, warns at 50, 85 and 90%, moves to the next model and then stops', async () => {
+    await setup([], {}, ['gemini-3.8-flash'])
+    h.store.setSettings({ freeLimit: { on: true, flash: 20, lite: 500 } })
+    const count = (n: number): void => h.store.setRequests('gemini-api', pacificDay(Date.now()), 'gemini-3.8-flash', n)
+    const c = h.conversation('gemini-api', 'manual')
+    const notices = (): string[] => h.events.filter((e) => e.event === 'notice').map((e) => (e.payload as { text: string }).text)
+    for (const [used, said] of [[8, 0], [9, 1], [10, 1], [16, 2], [17, 3], [19, 4]] as const) {
+      count(used)
+      await h.manager.send(c.id, 'hi', [])
+      // One minute's limit is tested on its own below.
+      ;(h.manager as unknown as { googleQuota: { recent: Map<string, number[]> } }).googleQuota.recent.clear()
+      expect(notices(), String(used)).toHaveLength(said)
+    }
+    expect(notices().slice(0, 3).map((t) => /\d+%/.exec(t)![0])).toEqual(['50%', '85%', '90%'])
+    expect(h.manager.list().find((a) => a.id === 'gemini-api')!.freeUse).toMatchObject([{ used: 20, limit: 20 }])
+    const sent = server.requests.length
+    await h.manager.send(c.id, 'hi', [])
+    expect(server.requests).toHaveLength(sent)
+    expect(h.store.conversationEvents(c.id).findLast((e) => e.kind === 'error')).toMatchObject({ title: 'Today\'s free limit is over', detail: { freeLimitOver: true } })
+    // Paying lifts the limit.
+    h.store.setSettings({ freeLimit: { on: false, flash: 20, lite: 500 } })
+    await h.manager.send(c.id, 'hi', [])
+    expect(last(c.id).status).toBe('complete')
+  })
+  it('believes Google when it says the day is used up, and uses the next model', async () => {
+    const day = { status: 429, body: { error: { code: 429, message: 'You exceeded your current quota.', details: [{ violations: [{ quotaId: 'GenerateRequestsPerDayPerProjectPerModel-FreeTier', quotaValue: '20' }] }, { retryDelay: '31000s' }] } } }
+    await setup([day, { text: 'Fixed.' }, { text: 'More.' }], {}, GOOGLE)
+    const c = h.conversation('gemini-api', 'manual')
+    await h.manager.send(c.id, 'Fix the bug', [])
+    await h.manager.send(c.id, 'Fix another bug', [])
+    expect(asked()).toEqual(['gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3.6-flash'])
+  })
+  it('keeps to the model the person chose, and says so when it stays silent', async () => {
+    const patience = { ...PATIENCE }
+    PATIENCE.last = 200
+    try {
+      await setup([{ silent: true }], {}, GOOGLE)
+      const c = h.conversation('gemini-api', 'manual')
+      h.store.updateConversation(c.id, { model: 'gemini-4-argon', effort: 'low' })
+      await h.manager.send(c.id, 'hi', [])
+      expect(asked()).toEqual(['gemini-4-argon'])
+      expect(server.requests[0]).toMatchObject({ generationConfig: { thinkingConfig: { thinkingLevel: 'LOW' } } })
+      expect(last(c.id).status).toBe('error')
+      expect(h.store.conversationEvents(c.id).find((e) => e.kind === 'error')!.detail.output).toContain('did not answer in time')
+    } finally {
+      Object.assign(PATIENCE, patience)
+    }
+  })
   it('hands over to the chosen agent when a usage limit is reached, once', async () => {
     const limit = { status: 429, body: { error: { code: 429, message: 'You exceeded your current quota.', details: [{ retryDelay: '50s' }] } } }
     await setup([limit, { text: 'Carried on.' }, limit, limit])
@@ -146,5 +238,30 @@ describe('models called directly', () => {
     expect(h.store.conversation(c.id).agentId).toBe('gemini-api')
     expect(server.requests).toHaveLength(4)
     expect(last(c.id).status).toBe('error')
+  })
+})
+
+describe('choosing and counting', () => {
+  it('tells conversation from work', () => {
+    for (const text of ['hi', 'Thanks!', 'What is a closure?', 'Why is the sky blue?', 'Explain how this project works']) expect(isQuick(text), text).toBe(true)
+    for (const text of ['Fix the login bug', 'What does server.ts do?', 'add dark mode', 'Refactor `parse()`', 'word '.repeat(60)]) expect(isQuick(text), text).toBe(false)
+  })
+  it('keeps inside the limit for one minute, and starts again at midnight in California', () => {
+    let now = Date.parse('2026-12-24T12:00:00Z')
+    const counts = new Map<string, number>()
+    const quota = new FreeQuota('g', { requests: (_, day) => [...counts].filter(([k]) => k.startsWith(day)).map(([k, requests]) => ({ model: k.slice(11), requests })), setRequests: (_, day, model, n) => void counts.set(`${day} ${model}`, n) }, () => ({ on: true, flash: 6, lite: 500 }), () => {}, () => now)
+    for (let i = 0; i < 5; i++) {
+      quota.count('gemini-3.8-flash', 'Flash')
+      now += 1000
+    }
+    expect(quota.wait('gemini-3.8-flash')).toBe(55_000)
+    expect(quota.wait('gemini-3.5-flash-lite')).toBe(0)
+    now += 55_000
+    expect(quota.wait('gemini-3.8-flash')).toBe(0)
+    quota.count('gemini-3.8-flash', 'Flash')
+    expect(quota.spent('gemini-3.8-flash')).toBe(true)
+    expect(new Date(nextDay(now)).toISOString()).toBe('2026-12-25T08:00:00.000Z')
+    now = nextDay(now)
+    expect(quota.spent('gemini-3.8-flash')).toBe(false)
   })
 })

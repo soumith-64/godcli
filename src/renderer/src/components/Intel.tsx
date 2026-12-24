@@ -46,7 +46,7 @@ export function Intel() {
       )}
       {!conversation && <p className="border-t border-line px-3.5 py-3 text-text-3">Open a conversation to follow what its agent is doing.</p>}
       {objective && <Section title="Objective"><p className="selectable line-clamp-4 [overflow-wrap:anywhere]">{objective}</p></Section>}
-      {running && <Section title="Now"><p className="flex items-center gap-2"><span className="text-accent-text">{current ? <KindIcon kind={current.kind} /> : <LoaderCircle size={14} className="animate-spin" />}</span><span className="truncate">{current?.title ?? 'Waiting for the model'}</span></p></Section>}
+      {running && <Section title="Now"><p className="flex items-center gap-2"><span className="text-accent-text">{current ? <KindIcon kind={current.kind} /> : <LoaderCircle size={14} className="animate-spin" />}</span><span className="truncate">{current?.title ?? chat.waiting ?? (lastTurn?.content ? 'Writing' : 'Waiting for the model')}</span></p></Section>}
       {chat.plan.length > 0 && (
         <Section title={`Plan, ${chat.plan.filter((p) => p.status === 'done').length} of ${chat.plan.length} done`}>
           <ol className="space-y-1.5">{chat.plan.map((p, i) => <li key={i} className={cn('flex gap-2', p.status === 'done' && 'text-text-3')}><span className="mt-[3px] shrink-0">{p.status === 'done' ? <Check size={13} className="text-ok" /> : p.status === 'running' && running ? <LoaderCircle size={13} className="animate-spin text-accent-text" /> : <Circle size={13} className="text-text-3" />}</span>{p.text}</li>)}</ol>
@@ -56,6 +56,17 @@ export function Intel() {
       {errors.length > 0 && <Section title="Problems">{errors.slice(-5).map((e) => <p key={e.id} className="truncate text-danger" title={e.detail.output}>{e.title}{e.detail.output && <span className="block truncate text-xs text-text-3">{e.detail.output.split('\n')[0]}</span>}</p>)}</Section>}
       {done.length > 0 && <Section title={`Completed, ${done.length}`}>{done.slice(-6).map((e) => <p key={e.id} className="flex items-center gap-2 py-0.5 text-text-2"><span className="text-text-3"><KindIcon kind={e.kind} /></span><span className="truncate">{e.title}</span></p>)}</Section>}
       {memories.length > 0 && <Section title="Memories shared this turn">{memories.map((m, i) => <p key={i} className="truncate text-text-2">{m}</p>)}</Section>}
+      {!!agent?.freeUse.length && (
+        <Section title="Free requests today">
+          {agent.freeUse.map((f) => (
+            <div key={f.model} className="mb-2">
+              <div className="mb-1 flex justify-between gap-2 text-xs"><span className="truncate text-text-2">{f.model}</span><span className="shrink-0 tabular-nums">{f.used} of {f.limit}</span></div>
+              <div className="h-1 overflow-hidden rounded-full bg-text/12"><div className={cn('h-full rounded-full', f.used / f.limit >= 0.85 ? 'bg-warn' : 'bg-primary')} style={{ width: `${Math.min(100, (f.used / f.limit) * 100)}%` }} /></div>
+            </div>
+          ))}
+          <p className="text-xs text-text-3">Counted by NeuroDesk. Use of the same key elsewhere is not included. Starts again at {new Date(agent.freeUse[0]!.resetsAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.</p>
+        </Section>
+      )}
       {u && (
         <Section title={`Usage reported by ${agent?.name}`}>
           {u.contextWindow && u.contextUsed !== undefined && (

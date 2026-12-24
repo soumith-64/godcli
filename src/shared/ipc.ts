@@ -146,7 +146,7 @@ const _exhaustive: Missing extends never ? true : Missing = true
 void _exhaustive
 
 export const PUSH_CHANNELS = [
-  'message:upsert', 'message:delta', 'activity:upsert', 'conversation:upsert', 'turn:state', 'turn:plan', 'turn:usage',
+  'message:upsert', 'message:delta', 'activity:upsert', 'conversation:upsert', 'turn:state', 'turn:plan', 'turn:waiting', 'turn:usage',
   'turn:changes', 'speech:status', 'approval:request', 'approval:resolved', 'agents:updated', 'files:changed', 'terminal:data',
   'terminal:exit', 'log', 'notice', 'menu'
 ] as const satisfies readonly PushEvent[]

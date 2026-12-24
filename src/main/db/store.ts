@@ -32,7 +32,9 @@ const toMessage = (r: Row, attachments: Attachment[]): Message => ({
   content: r.content as string,
   status: r.status as Message['status'],
   createdAt: r.created_at as number,
-  attachments
+  attachments,
+  model: r.model as string | null,
+  firstWordMs: r.first_word_ms as number | null
 })
 const toEvent = (r: Row): ActivityEvent => ({
   id: r.id as string,
@@ -230,8 +232,9 @@ export class Store {
   }
   saveMessage(m: Message): void {
     this.db.run(
-      `INSERT INTO messages VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET content = excluded.content, status = excluded.status`,
-      m.id, m.conversationId, m.turnId, m.role, m.agentId, m.content, m.status, m.createdAt
+      `INSERT INTO messages VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT(id) DO UPDATE SET content = excluded.content, status = excluded.status, model = excluded.model, first_word_ms = excluded.first_word_ms`,
+      m.id, m.conversationId, m.turnId, m.role, m.agentId, m.content, m.status, m.createdAt, m.model ?? null, m.firstWordMs ?? null
     )
     for (const a of m.attachments) {
       this.db.run('INSERT OR IGNORE INTO attachments VALUES (?, ?, ?, ?, ?)', a.id, m.id, a.name, a.mime, a.size)
@@ -382,6 +385,17 @@ export class Store {
   }
 
   // Usage and privacy ----------------------------------------------------
+  requests(agentId: string, day: string): { model: string; requests: number }[] {
+    return this.db.all('SELECT model, requests FROM request_counts WHERE agent_id = ? AND day = ? ORDER BY model', agentId, day) as unknown as { model: string; requests: number }[]
+  }
+  setRequests(agentId: string, day: string, model: string, requests: number): void {
+    this.db.run('DELETE FROM request_counts WHERE day < ?', day)
+    this.db.run('INSERT OR REPLACE INTO request_counts VALUES (?, ?, ?, ?)', agentId, day, model, requests)
+  }
+  /** Another key may belong to another project, with its own limits. */
+  clearRequests(agentId: string): void {
+    this.db.run('DELETE FROM request_counts WHERE agent_id = ?', agentId)
+  }
   saveUsage(turnId: string, conversationId: string, agentId: string, usage: Usage): void {
     this.db.run('INSERT OR REPLACE INTO usage_records VALUES (?, ?, ?, ?, ?)', turnId, conversationId, agentId, JSON.stringify(usage), Date.now())
   }
