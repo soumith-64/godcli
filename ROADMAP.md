@@ -38,6 +38,19 @@ Launch, onboarding, project folders, file tree, editor, terminal, Claude Code, a
 - [x] Main pages checked against WCAG 2.1 AA with axe
 - [ ] A pass with a real screen reader
 
+## Phase 8: beyond an editor
+- [x] Web preview, background servers, and errors on a page handed to the agent
+- [x] Another model when one is busy, and a permission that lets commands run
+- [x] Free ways to use models, shown together; local models downloaded in the app; everything ready connects by itself
+- [x] One chat for each folder, and tabs that stay where they are
+- [x] A separate window that shows what the agent is doing
+- [x] Orchestra: several agents working through one goal, with rule sets
+- [x] Another agent when one takes too long, and plain messages instead of raw errors
+- [x] Local models matched to the computer, with Ollama installed by the app (the install itself has not run on Windows or macOS yet)
+- [ ] Agents that look at and click through their own page
+- [ ] A plan the person can comment on before work starts
+- [ ] Skills, scheduled tasks, several projects at once, completion while typing
+
 ## Phase 7: release
 - [x] Icon and packaging setup. The packaged Linux app passes the whole end-to-end run
 - [x] Contributor files and a check workflow for macOS, Windows and Linux

@@ -1,7 +1,7 @@
 import type {
   ActivityEvent, AgentId, AgentInfo, ApplyResult, ApprovalDecision, ApprovalRequest, Conversation, CopyChange, DiffContent, FileChange,
-  FileContent, FileEntry, GitCommit, GitStatus, Handover, LogEntry, Memory, MemoryInput, MemoryPatch, Message,
-  PendingAttachment, PermissionProfile, Project, PushEvent, PushEvents, ReadDocument, RevertResult, RunningProcess, SaveResult, ScreenSource, SearchHit, Settings,
+  FileContent, FileEntry, GitCommit, GitStatus, Handover, LocalState, LogEntry, Memory, MemoryInput, MemoryPatch, Message,
+  OrchestraRun, PendingAttachment, PermissionProfile, Project, PushEvent, PushEvents, ReadDocument, RevertResult, RunningProcess, SaveResult, ScreenSource, SearchHit, Settings,
   SpeechStatus, StorageStats, Task, TerminalInfo, TimelineQuery
 } from './types'
 
@@ -31,6 +31,7 @@ export interface IpcApi {
   'files:search': (projectId: string, query: string) => SearchHit[]
 
   'conversations:list': (projectId: string) => Conversation[]
+  'conversations:get': (id: string) => Conversation
   'conversations:create': (projectId: string, agentId: AgentId) => Conversation
   'conversations:update': (id: string, patch: { title?: string; model?: string | null; effort?: string | null; permission?: PermissionProfile; draft?: string; role?: string | null }) => Conversation
   'conversations:delete': (id: string) => void
@@ -40,7 +41,8 @@ export interface IpcApi {
   'conversations:attachment': (attachmentId: string) => string | null
 
   'conversations:isolate': (id: string) => Conversation
-  'conversations:compare': (projectId: string, prompt: string, agentIds: AgentId[]) => Conversation[]
+  /** `model` is null for the agent's own choice. */
+  'conversations:compare': (projectId: string, prompt: string, entries: { agentId: AgentId; model: string | null }[]) => Conversation[]
   'copy:changes': (conversationId: string) => CopyChange[]
   'copy:diff': (conversationId: string, path: string) => DiffContent
   'copy:apply': (conversationId: string, skipConflicts: boolean) => ApplyResult
@@ -49,9 +51,27 @@ export interface IpcApi {
   'agent:interrupt': (conversationId: string) => void
   'agent:running': () => string[]
   'agents:list': () => AgentInfo[]
+  /** Opens the window that shows what an agent is doing, or points it at another conversation. */
+  'activity:open': (conversationId: string) => void
+  /** The same, but only when the window is already open. */
+  'activity:follow': (conversationId: string) => void
+  'activity:pin': (onTop: boolean) => void
+  /** Shows a file in the main window. */
+  'activity:file': (path: string) => void
+  'orchestra:runs': (projectId: string) => OrchestraRun[]
+  'orchestra:start': (projectId: string, teamId: string, task: string, permission: PermissionProfile) => OrchestraRun
+  'orchestra:stop': (runId: string) => void
+  /** Carries on with the steps that are not done. */
+  'orchestra:resume': (runId: string, projectId: string) => void
   'agents:refresh': () => AgentInfo[]
   'agents:connect': (id: AgentId) => AgentInfo[]
   'agents:disconnect': (id: AgentId) => AgentInfo[]
+  /** Watches for an agent the person is installing or signing in to, and connects it when it is ready. */
+  'agents:expect': (id: AgentId) => void
+  'local:state': () => LocalState
+  'local:pull': (model: string) => void
+  'local:cancel': (model: string) => void
+  'local:remove': (model: string) => void
   'agents:login': (id: AgentId) => { url: string | null; command: string | null }
   'agents:setApiKey': (id: AgentId, key: string | null) => AgentInfo[]
   'agents:handover': (conversationId: string) => Handover
@@ -107,6 +127,9 @@ export interface IpcApi {
   'git:sync': (projectId: string, action: 'fetch' | 'pull' | 'push') => string
   'git:init': (projectId: string) => void
 
+  /** Opens the previewed page in the person's own browser. */
+  'preview:external': (projectId: string, url: string) => void
+
   'terminal:create': (projectId: string | null, cols: number, rows: number) => TerminalInfo
   'terminal:write': (id: string, data: string) => void
   'terminal:resize': (id: string, cols: number, rows: number) => void
@@ -126,18 +149,19 @@ export const CHANNELS = [
   'projects:list', 'projects:pick', 'projects:create', 'projects:open', 'projects:remove',
   'files:list', 'files:read', 'files:save', 'files:create', 'files:rename', 'files:duplicate', 'files:trash',
   'files:reveal', 'files:index', 'files:search',
-  'conversations:list', 'conversations:create', 'conversations:update', 'conversations:delete',
+  'conversations:list', 'conversations:get', 'conversations:create', 'conversations:update', 'conversations:delete',
   'conversations:messages', 'conversations:activity', 'conversations:changes', 'conversations:attachment',
   'conversations:isolate', 'conversations:compare', 'copy:changes', 'copy:diff', 'copy:apply',
+  'activity:open', 'activity:follow', 'activity:pin', 'activity:file', 'orchestra:runs', 'orchestra:start', 'orchestra:stop', 'orchestra:resume',
   'agent:send', 'agent:interrupt', 'agent:running', 'agents:list', 'agents:refresh', 'agents:connect',
-  'agents:disconnect', 'agents:login', 'agents:setApiKey', 'agents:handover', 'agents:switch',
+  'agents:disconnect', 'agents:login', 'agents:expect', 'local:state', 'local:pull', 'local:cancel', 'local:remove', 'agents:setApiKey', 'agents:handover', 'agents:switch',
   'approvals:list', 'approvals:resolve', 'changes:diff', 'changes:revert',
   'memory:list', 'memory:create', 'memory:update', 'memory:delete', 'memory:export', 'memory:import', 'memory:importInstructions', 'memory:similar',
   'mcp:secrets', 'mcp:setSecret', 'mcp:test', 'documents:read', 'images:text', 'screen:sources', 'screen:capture',
   'speech:status', 'speech:install', 'speech:remove', 'speech:arm', 'speech:transcribe', 'processes:list', 'processes:stop',
   'tasks:list', 'tasks:create', 'tasks:update', 'tasks:delete', 'timeline:query',
   'git:status', 'git:stage', 'git:commit', 'git:log', 'git:branches', 'git:checkout', 'git:diff', 'git:sync', 'git:init',
-  'terminal:create', 'terminal:write', 'terminal:resize', 'terminal:kill',
+  'preview:external', 'terminal:create', 'terminal:write', 'terminal:resize', 'terminal:kill',
   'logs:list', 'privacy:stats', 'privacy:clear', 'privacy:export'
 ] as const satisfies readonly Channel[]
 
@@ -147,7 +171,7 @@ void _exhaustive
 
 export const PUSH_CHANNELS = [
   'message:upsert', 'message:delta', 'activity:upsert', 'conversation:upsert', 'turn:state', 'turn:plan', 'turn:waiting', 'turn:usage',
-  'turn:changes', 'speech:status', 'approval:request', 'approval:resolved', 'agents:updated', 'files:changed', 'terminal:data',
+  'turn:changes', 'speech:status', 'approval:request', 'approval:resolved', 'agents:updated', 'orchestra:run', 'settings:changed', 'activity:target', 'files:show', 'files:changed', 'local:pulls', 'preview:url', 'preview:problem', 'terminal:data',
   'terminal:exit', 'log', 'notice', 'menu'
 ] as const satisfies readonly PushEvent[]
 

@@ -1,4 +1,4 @@
-# NeuroDesk AI: instructions for Claude Code
+# Linkit AI: instructions for Claude Code
 
 @AGENTS.md
 

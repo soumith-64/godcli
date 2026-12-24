@@ -27,6 +27,7 @@ export function Approval({ request: r }: { request: ApprovalRequest }) {
       <div className="mt-3 flex flex-wrap gap-2">
         <Button variant="primary" onClick={decide('once')}>Approve once</Button>
         {!high && <Button onClick={decide('session')}>{r.kind === 'edit' ? 'Approve all edits in this conversation' : 'Always approve this here'}</Button>}
+        {!high && r.kind === 'command' && <Button onClick={decide('commands')}>Allow all commands here</Button>}
         <Button onClick={decide('reject')}>Reject</Button>
         <span className="flex-1" />
         <Button variant="danger" onClick={decide('cancel')}>Stop task</Button>

@@ -61,7 +61,7 @@ function commandOf(rawInput: unknown, title: string): string {
 
 /** Maps a decision to one of the options the agent offered, or null when none of them means the same thing. */
 export function chooseOption(options: PermissionOption[], decision: ApprovalDecision): string | null {
-  const wanted = { once: ['allow_once'], session: ['allow_always', 'allow_once'], reject: ['reject_once', 'reject_always'], cancel: [] }[decision]
+  const wanted = { once: ['allow_once'], session: ['allow_always', 'allow_once'], commands: ['allow_once'], reject: ['reject_once', 'reject_always'], cancel: [] }[decision]
   for (const kind of wanted) {
     const found = options.find((o) => o.kind === kind)
     if (found) return found.optionId
@@ -87,7 +87,7 @@ async function start(ctx: AdapterContext, launch: AcpLaunch, cwd: string, log: (
   try {
     const init = await rpc.request<InitializeResponse>('initialize', {
       protocolVersion: 1,
-      clientInfo: { name: 'neurodesk-ai', title: 'NeuroDesk AI', version: ctx.version },
+      clientInfo: { name: 'linkit-ai', title: 'Linkit AI', version: ctx.version },
       clientCapabilities: { fs: { readTextFile: true, writeTextFile: true }, terminal: false }
     }, 60_000)
     if (init.protocolVersion !== 1) throw new Error(`${launch.name} speaks a newer protocol version (${init.protocolVersion}) than this app supports`)
@@ -126,7 +126,7 @@ class AcpSession implements AgentSession {
         ? { type: 'http', name: m.name, url: m.url, headers: pairs(m.headers) }
         : { name: m.name, command: m.command, args: m.args, env: pairs(m.env) }))
       if (options.resumeId && init.agentCapabilities?.loadSession) {
-        // Loading replays the whole conversation as updates; NeuroDesk already has it stored.
+        // Loading replays the whole conversation as updates; Linkit already has it stored.
         session.replaying = true
         response = await rpc.request<SessionResponse | null>('session/load', { sessionId: options.resumeId, cwd: options.cwd, mcpServers }, 60_000)
           .then((r) => r ?? {})
@@ -182,6 +182,7 @@ class AcpSession implements AgentSession {
   }
 
   private update(u: SessionUpdate): void {
+    this.host.emit({ type: 'alive' })
     switch (u.sessionUpdate) {
       case 'agent_message_chunk':
         if (u.content.type === 'text') this.host.emit({ type: 'text', text: u.content.text })
@@ -190,6 +191,7 @@ class AcpSession implements AgentSession {
         const { kind } = KIND[u.kind ?? 'other']
         const detail: ActivityDetail = { files: filesOf(u.locations, u.content) }
         if (kind === 'command') detail.command = commandOf(u.rawInput, u.title)
+        if (kind === 'edit' && u.content?.some((c) => c.type === 'diff')) detail.change = { text: contentText(u.content), whole: false }
         this.host.emit({ type: 'tool-start', callId: u.toolCallId, kind, title: u.title, detail })
         this.settle(u.toolCallId, u.status, u.content, u.locations)
         break

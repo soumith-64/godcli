@@ -3,17 +3,20 @@ import {
   DEFAULT_SETTINGS, type AgentInfo, type ApprovalRequest, type Conversation, type GitStatus, type LayoutState, type LogEntry, type Project, type Settings, type SpeechStatus
 } from '@shared/types'
 import type { IpcApi } from '@shared/ipc'
+import { plainText } from '@shared/problems'
 import { api, errorText, on } from '@/lib/api'
 import { basename } from '@/lib/utils'
 import { useDocs } from './docs'
 
-export type PageId = 'home' | 'agents' | 'memory' | 'tasks' | 'timeline' | 'compare' | 'extensions' | 'settings'
+export type PageId = 'home' | 'agents' | 'orchestra' | 'memory' | 'tasks' | 'timeline' | 'compare' | 'extensions' | 'settings'
 export type Tab =
   | { id: string; type: 'page'; page: PageId }
   | { id: string; type: 'chat'; conversationId: string }
   | { id: string; type: 'file'; path: string }
   | { id: string; type: 'diff'; title: string; source: { change: string } | { git: string; staged: boolean } | { copy: string; path: string } }
   | { id: string; type: 'compare'; groupId: string }
+  | { id: string; type: 'live'; conversationId: string }
+  | { id: string; type: 'preview'; url: string }
 export type SidebarView = 'files' | 'search' | 'conversations' | 'git'
 export type BottomView = 'terminal' | 'problems' | 'processes' | 'logs'
 export interface Notice {
@@ -56,6 +59,8 @@ interface AppState {
   problems: Problem[]
   switching: { conversationId: string; agentId: string } | null
 
+  /** The chat this folder returns to. */
+  chatId: string | null
   boot(): Promise<void>
   setSettings(patch: Partial<Settings>): Promise<void>
   setLayout(patch: Partial<LayoutState>): void
@@ -70,6 +75,8 @@ interface AppState {
   toggleSplit(): void
   closeTab(id: string): void
   newConversation(agentId?: string, draft?: string, role?: string): Promise<Conversation | null>
+  /** Puts a request, or another agent, into this folder's chat, and starts a chat only when there is none. */
+  continueChat(options: { text?: string; agentId?: string }): Promise<void>
   patchConversation(id: string, patch: Parameters<IpcApi['conversations:update']>[1]): Promise<void>
   deleteConversation(id: string): Promise<void>
   refreshGit(): Promise<void>
@@ -81,17 +88,21 @@ let noticeId = 0
 let layoutTimer: ReturnType<typeof setTimeout> | undefined
 const HOME: Tab = { id: 'page:home', type: 'page', page: 'home' }
 
+const chatKey = (projectId: string): string => `chat:${projectId}`
 const tabsKey = (projectId: string): string => `tabs:${projectId}`
-function restoreTabs(projectId: string, conversations: Conversation[]): { tabs: Tab[]; activeTab: string } {
+function restoreTabs(projectId: string, conversations: Conversation[]): { tabs: Tab[] } {
   try {
-    const saved = JSON.parse(localStorage.getItem(tabsKey(projectId)) ?? 'null') as { tabs: Tab[]; activeTab: string } | null
-    const tabs = saved?.tabs.filter((t) => (t.type === 'chat' ? conversations.some((c) => c.id === t.conversationId) : t.type === 'compare' ? conversations.some((c) => c.groupId === t.groupId) : true)) ?? []
-    if (tabs.length > 0) return { tabs, activeTab: tabs.some((t) => t.id === saved!.activeTab) ? saved!.activeTab : tabs[0]!.id }
+    const saved = JSON.parse(localStorage.getItem(tabsKey(projectId)) ?? 'null') as { tabs: Tab[] } | null
+    const tabs = saved?.tabs.filter((t) => (t.type === 'chat' || t.type === 'live' ? conversations.some((c) => c.id === t.conversationId) : t.type === 'compare' ? conversations.some((c) => c.groupId === t.groupId) : true)) ?? []
+    if (tabs.length > 0) return { tabs }
   } catch {
     // Unreadable tab state is not worth reporting; start with the home page.
   }
-  return { tabs: [HOME], activeTab: HOME.id }
+  return { tabs: [HOME] }
 }
+
+/** The tabs a person sees. An agent's files and commands belong to their conversation and are not a tab of their own. */
+export const inRow = (tabs: Tab[]): Tab[] => tabs.filter((t) => t.type !== 'live')
 
 export const useApp = create<AppState>()((set, get) => ({
   ready: false,
@@ -118,6 +129,7 @@ export const useApp = create<AppState>()((set, get) => ({
   logs: [],
   problems: [],
   switching: null,
+  chatId: null,
 
   async boot() {
     const [info, settings, projects, agents, approvals, logs] = await Promise.all([
@@ -153,7 +165,13 @@ export const useApp = create<AppState>()((set, get) => ({
       const project = await api('projects:open', id)
       const conversations = await api('conversations:list', id)
       useDocs.getState().reset()
-      set({ project, conversations, git: null, files: [], problems: [], splitTab: null, projects: await api('projects:list'), ...restoreTabs(id, conversations) })
+      const chatId = [localStorage.getItem(chatKey(id)), ...conversations.filter((c) => !c.groupId).map((c) => c.id)].find((c) => conversations.some((x) => x.id === c)) ?? null
+      const { tabs } = restoreTabs(id, conversations)
+      const chat = chatId ? ({ id: `chat:${chatId}`, type: 'chat', conversationId: chatId } as const) : null
+      set({
+        project, conversations, chatId, git: null, files: [], problems: [], splitTab: null, projects: await api('projects:list'),
+        tabs: chat && !tabs.some((t) => t.id === chat.id) ? [...tabs, chat] : tabs, activeTab: chat?.id ?? tabs[0]!.id
+      })
       void get().refreshGit()
       void api('files:index', id).then((files) => { if (get().project?.id === id) set({ files }) }).catch(() => {})
     } catch (error) {
@@ -169,11 +187,9 @@ export const useApp = create<AppState>()((set, get) => ({
     }
   },
   open(tab) {
-    const { tabs, activeTab } = get()
-    if (!tabs.some((t) => t.id === tab.id)) {
-      const at = tabs.findIndex((t) => t.id === activeTab)
-      set({ tabs: tabs.toSpliced(at + 1, 0, tab) })
-    }
+    const { tabs } = get()
+    // At the end, so the tabs that are already there never move.
+    if (!tabs.some((t) => t.id === tab.id)) set({ tabs: [...tabs, tab] })
     set({ activeTab: tab.id })
   },
   openPage: (page) => get().open({ id: `page:${page}`, type: 'page', page }),
@@ -189,8 +205,9 @@ export const useApp = create<AppState>()((set, get) => ({
       set({ splitTab: null })
       return
     }
-    const at = tabs.findIndex((t) => t.id === activeTab)
-    const left = tabs[at - 1] ?? tabs[at + 1] ?? (activeTab === HOME.id ? null : HOME)
+    const row = inRow(tabs)
+    const at = row.findIndex((t) => t.id === activeTab)
+    const left = row[at - 1] ?? row[at + 1] ?? (activeTab === HOME.id ? null : HOME)
     if (!left) {
       get().notify('info', 'Open something else first, then split the view.')
       return
@@ -204,9 +221,11 @@ export const useApp = create<AppState>()((set, get) => ({
     const tab = tabs[at]!
     if (tab.type === 'file') useDocs.getState().close(tab.path)
     const next = tabs.toSpliced(at, 1)
-    if (next.length === 0) next.push(HOME)
+    if (inRow(next).length === 0) next.push(HOME)
+    const row = inRow(next)
+    const place = inRow(tabs).findIndex((t) => t.id === id)
     if (splitTab === id) set({ splitTab: null })
-    set({ tabs: next, ...(activeTab === id ? { activeTab: next[Math.min(at, next.length - 1)]!.id } : {}) })
+    set({ tabs: next, ...(activeTab === id ? { activeTab: row[Math.min(Math.max(place, 0), row.length - 1)]!.id } : {}) })
   },
   async newConversation(agentId, draft, role) {
     const { project, settings, agents } = get()
@@ -216,6 +235,12 @@ export const useApp = create<AppState>()((set, get) => ({
     }
     const wanted = agentId ?? settings.defaultAgent
     const agent = agents.some((a) => a.id === wanted) ? wanted : 'claude'
+    // A chat that was opened and never used is taken again instead of leaving empty ones behind.
+    const unused = !draft && !role && get().conversations.find((c) => c.title === 'New conversation' && !c.draft && !c.groupId && !c.workspace && !c.role && c.agentId === agent && c.createdAt === c.updatedAt)
+    if (unused) {
+      get().openChat(unused.id)
+      return unused
+    }
     try {
       let conversation = await api('conversations:create', project.id, agent)
       if (draft || role) conversation = await api('conversations:update', conversation.id, { ...(draft ? { draft } : {}), ...(role ? { role } : {}) })
@@ -226,6 +251,17 @@ export const useApp = create<AppState>()((set, get) => ({
       get().notify('error', errorText(error))
       return null
     }
+  },
+  async continueChat({ text, agentId }) {
+    const chat = get().conversations.find((c) => c.id === get().chatId)
+    if (!chat) {
+      await get().newConversation(agentId, text)
+      return
+    }
+    get().openChat(chat.id)
+    if (agentId && agentId !== chat.agentId) set({ switching: { conversationId: chat.id, agentId } })
+    // The message box may only appear with the next frame.
+    if (text) setTimeout(() => window.dispatchEvent(new CustomEvent('linkit:draft', { detail: { id: chat.id, text } })), 60)
   },
   async patchConversation(id, patch) {
     try {
@@ -238,6 +274,7 @@ export const useApp = create<AppState>()((set, get) => ({
   async deleteConversation(id) {
     try {
       await api('conversations:delete', id)
+      get().closeTab(`live:${id}`)
       get().closeTab(`chat:${id}`)
       set({ conversations: get().conversations.filter((c) => c.id !== id) })
     } catch (error) {
@@ -266,7 +303,12 @@ useApp.subscribe((s, prev) => {
     return
   }
   if (s.project && s.ready && (s.tabs !== prev.tabs || s.activeTab !== prev.activeTab) && s.project === prev.project) {
-    localStorage.setItem(tabsKey(s.project.id), JSON.stringify({ tabs: s.tabs, activeTab: s.activeTab }))
+    localStorage.setItem(tabsKey(s.project.id), JSON.stringify({ tabs: s.tabs }))
+    const shown = s.tabs.find((t) => t.id === s.activeTab)
+    if (shown?.type === 'chat' && shown.conversationId !== s.chatId && !s.conversations.find((c) => c.id === shown.conversationId)?.groupId) {
+      localStorage.setItem(chatKey(s.project.id), shown.conversationId)
+      useApp.setState({ chatId: shown.conversationId })
+    }
   }
 })
 
@@ -281,6 +323,7 @@ export const onFilesChanged = (fn: (paths: string[]) => void): (() => void) => {
 export function subscribeToMain(): void {
   const { getState: get, setState: set } = useApp
   on('agents:updated', (agents) => set({ agents }))
+  on('settings:changed', (settings) => set({ settings }))
   on('speech:status', (speech) => set({ speech }))
   on('approval:request', (request) => {
     set({ approvals: [...get().approvals, request] })
@@ -291,7 +334,7 @@ export function subscribeToMain(): void {
   on('conversation:upsert', (c) => {
     if (c.projectId === get().project?.id) set({ conversations: [c, ...get().conversations.filter((x) => x.id !== c.id)] })
   })
-  on('notice', ({ level, text }) => get().notify(level, text))
+  on('notice', ({ level, text }) => get().notify(level, level === 'error' ? plainText(text) : text))
   on('log', (entry) => set({ logs: [...get().logs.slice(-999), entry] }))
   on('files:changed', ({ projectId, paths }) => {
     if (projectId !== get().project?.id) return
@@ -309,19 +352,22 @@ export const useActiveTab = (): Tab | undefined => useApp((s) => s.tabs.find((t)
 export function useActiveConversation(): Conversation | null {
   return useApp((s) => {
     const tab = s.tabs.find((t) => t.id === s.activeTab)
-    return tab?.type === 'chat' ? (s.conversations.find((c) => c.id === tab.conversationId) ?? null) : null
+    return s.conversations.find((c) => c.id === (tab?.type === 'chat' ? tab.conversationId : s.chatId)) ?? null
   })
 }
 /** The agent whose identity the interface currently wears. */
 export const selectActiveAgent = (s: AppState): string => {
   const tab = s.tabs.find((t) => t.id === s.activeTab)
-  const c = tab?.type === 'chat' ? s.conversations.find((x) => x.id === tab.conversationId) : undefined
+  // On a page or a file, the agent named is still the one in the folder's chat.
+  const c = s.conversations.find((x) => x.id === (tab?.type === 'chat' ? tab.conversationId : s.chatId))
   return c?.agentId ?? s.settings.defaultAgent
 }
 export const tabTitle = (tab: Tab, conversations: Conversation[]): string => {
   if (tab.type === 'chat') return conversations.find((c) => c.id === tab.conversationId)?.title ?? 'Conversation'
   if (tab.type === 'file') return basename(tab.path)
   if (tab.type === 'diff') return tab.title
+  if (tab.type === 'preview') return 'Web preview'
+  if (tab.type === 'live') return 'Files and commands'
   if (tab.type === 'compare') return `Compare: ${conversations.find((c) => c.groupId === tab.groupId)?.title ?? 'deleted'}`
-  return { home: 'Home', agents: 'Agents', memory: 'Shared memory', tasks: 'Tasks', timeline: 'History', compare: 'Compare agents', extensions: 'Extensions', settings: 'Settings' }[tab.page]
+  return { home: 'Home', agents: 'Agents', orchestra: 'Orchestra', memory: 'Shared memory', tasks: 'Tasks', timeline: 'History', compare: 'Compare agents', extensions: 'Extensions', settings: 'Settings' }[tab.page]
 }

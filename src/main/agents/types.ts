@@ -12,6 +12,8 @@ export type AgentEvent =
   | { type: 'usage'; usage: Usage }
   /** Which model is being asked now, and a remark when it is slow to answer. */
   | { type: 'model'; name: string; note: string | null }
+  /** Something arrived that is not shown, such as thinking. It proves that the agent is not stuck. */
+  | { type: 'alive' }
   | { type: 'notice'; level: 'info' | 'warn'; text: string }
 
 export interface ApprovalAsk extends ProposedAction {
@@ -25,6 +27,8 @@ export interface SessionHost {
   /** Applies the permission profile and, when it says to ask, waits for the person. */
   approve(ask: ApprovalAsk): Promise<ApprovalDecision>
   log(message: string): void
+  /** Leaves a command running after the turn, such as a web server, and returns what it printed first. */
+  serve(command: string): Promise<string>
   /** The provider process ended outside a turn. */
   closed(): void
 }
@@ -34,6 +38,8 @@ export interface SessionOptions {
   model: string | null
   effort: string | null
   permission: PermissionProfile
+  /** Another model of the same company may answer when the chosen one is busy. */
+  switchWhenBusy: boolean
   resumeId: string | null
   /** Extension servers the person set up, ready to start. */
   mcp: McpLaunch[]
@@ -54,6 +60,8 @@ export interface PromptInput {
   images: { path: string; mime: string; base64: string }[]
   /** Light enough for a small, fast model. */
   quick: boolean
+  /** Small, clear work that needs little thinking. */
+  brief: boolean
   /** Only a greeting or thanks: nothing in the project needs to be looked at. */
   greeting: boolean
 }
@@ -63,8 +71,12 @@ export interface TurnOutcome {
   error?: string
   /** True when the provider reported a usage or rate limit. */
   limit?: boolean
+  /** The service was too busy to answer, or never did. */
+  busy?: boolean
   /** The free requests of the day are gone. */
   freeLimitOver?: boolean
+  /** Nothing arrived for so long that it was stopped. */
+  slow?: boolean
 }
 
 export interface AgentSession {
@@ -97,9 +109,11 @@ export interface AgentAdapter {
   readonly setup: AgentSetup
   readonly installHelp: { command: string; url: string }
   readonly loginCommand: string | null
+  /** What can be used without paying. */
+  readonly free?: string | null
   readonly apiKeyEnv: string | null
   readonly notice: string | null
-  /** NeuroDesk runs this agent's tools itself, so nothing can change before `approve` is called. */
+  /** Linkit runs this agent's tools itself, so nothing can change before `approve` is called. */
   readonly runsOwnTools?: boolean
   detect(): Promise<Detection>
   /** Starts the provider, completes its handshake and returns what it reports. Uses no model tokens. */
@@ -110,10 +124,12 @@ export interface AgentAdapter {
 }
 
 export interface AdapterContext {
+  /** Runs Ollama for as long as the app is open. False when it does not start. */
+  startOllama(executable: string): Promise<boolean>
   executable(id: string, name: string): string | null
   /** Environment for the child process, including a stored API key when the person saved one. */
   env(id: string, apiKeyEnv: string | null): NodeJS.ProcessEnv
-  /** A stored API key, for agents NeuroDesk calls directly. */
+  /** A stored API key, for agents Linkit calls directly. */
   key(id: string): string | null
   /** Models the service listed when it was last connected. */
   models(id: string): AgentModel[]

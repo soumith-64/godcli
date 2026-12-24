@@ -110,14 +110,19 @@ export function evaluate(profile: PermissionProfile, action: ProposedAction, roo
     if (blocked) return { action: 'deny', risk: 'high', reason: `Your rules block “${blocked}”` }
     const { risk, reason } = commandRisk(command)
     if (risk === 'high') return { action: 'ask', risk, reason }
+    if (profile === 'full') {
+      const secret = command.split(/[\s"'=;|&<>()@,:]+/).find((w) => w && isSensitivePath(w))
+      return secret ? { action: 'ask', risk: 'high', reason: `May read credentials: ${secret}` } : { action: 'allow', risk }
+    }
     return { action: isAllowedByRule(command, rules.allow) || (profile === 'automatic' && isRoutineCommand(command)) ? 'allow' : 'ask', risk }
   }
+  if (action.kind === 'network' && profile === 'full') return { action: 'allow', risk: 'normal' }
   if (action.kind === 'edit') {
     if (outside) return { action: 'ask', risk: 'high', reason: `Outside the project: ${outside}` }
     if (sensitive) return { action: 'ask', risk: 'high', reason: `May contain credentials: ${sensitive}` }
     if (gitInternals) return { action: 'ask', risk: 'high', reason: 'Changes Git internals' }
     // An edit whose target the provider did not name cannot be checked, so it is never automatic.
-    return { action: profile === 'automatic' && paths.length > 0 ? 'allow' : 'ask', risk: 'normal' }
+    return { action: (profile === 'automatic' || profile === 'full') && paths.length > 0 ? 'allow' : 'ask', risk: 'normal' }
   }
   return { action: 'ask', risk: 'normal' }
 }
