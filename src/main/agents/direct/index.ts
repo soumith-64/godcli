@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
+import { homedir } from 'node:os'
 import { join } from 'node:path'
 import Anthropic from '@anthropic-ai/sdk'
 import type { AgentModel, CustomProvider, ThemeId, Usage } from '@shared/types'
@@ -275,8 +276,9 @@ export function rankOpenRouter(models: ListedModel[]): { model: ListedModel; fre
 }
 /** The Ollama app keeps its program inside itself until it has been opened once. */
 export function ollamaProgram(ctx: Pick<AdapterContext, 'executable'>): string | null {
-  const inside = process.platform === 'darwin' ? '/Applications/Ollama.app/Contents/Resources/ollama' : process.platform === 'win32' ? join(process.env.LOCALAPPDATA ?? '', 'Programs', 'Ollama', 'ollama.exe') : null
-  return ctx.executable('ollama', 'ollama') ?? (inside && existsSync(inside) ? inside : null)
+  const app = 'Applications/Ollama.app/Contents/Resources/ollama'
+  const inside = process.platform === 'darwin' ? [`/${app}`, join(homedir(), app)] : process.platform === 'win32' ? [join(process.env.LOCALAPPDATA ?? '', 'Programs', 'Ollama', 'ollama.exe')] : []
+  return ctx.executable('ollama', 'ollama') ?? inside.find((p) => existsSync(p)) ?? null
 }
 
 interface DirectSpec {

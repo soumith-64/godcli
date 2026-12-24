@@ -289,7 +289,7 @@ export function Composer({ conversation: c }: { conversation: Conversation }) {
         <textarea
           ref={area} value={text} rows={1} aria-label="Message" placeholder={busy ? `${agent?.name} is working. You can write the next message now.` : 'What should we work on? @ for files, / for templates'}
           onChange={(e) => { setText(e.target.value); setCaret(e.target.selectionStart); setDismissed(false); setHistoryAt(-1) }} onSelect={(e) => setCaret(e.currentTarget.selectionStart)} onKeyDown={keyDown} onPaste={paste}
-          className="block max-h-[260px] min-h-11 w-full resize-none bg-transparent px-4 pt-3 pb-1 text-base"
+          className="block placeholder-shown:overflow-hidden placeholder-shown:text-ellipsis placeholder-shown:whitespace-nowrap max-h-[260px] min-h-11 w-full resize-none bg-transparent px-4 pt-3 pb-1 text-base"
         />
         <div className="flex flex-wrap items-center gap-0.5 px-2 pb-2">
           <Menu header={started ? 'Hand over to' : 'Agent'} trigger={<Pick label="Agent"><AgentGlyph id={c.agentId} size={15} /><span className="truncate">{agent?.name ?? c.agentId}</span></Pick>} items={agents.map((a) => ({ label: a.name, icon: <AgentGlyph id={a.id} size={18} />, checked: a.id === c.agentId, disabled: !a.installed || busy, ...(a.installed ? {} : { hint: missingText(a) }), onSelect: () => chooseAgent(a.id) }))} />

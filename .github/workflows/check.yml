@@ -38,3 +38,18 @@ jobs:
       - run: npm ci
       - run: npm install --global @anthropic-ai/claude-code @openai/codex
       - run: xvfb-run -a -s "-screen 0 1500x950x24" npm run e2e
+  local-models:
+    # Installs the real Ollama the way the app does, downloads a small model and lets it answer.
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: npx vitest run tests/live
+        env: { LIVE_OLLAMA: '1' }

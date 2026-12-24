@@ -2,6 +2,23 @@
 
 Newest first. Update after every milestone.
 
+## 2026-12-24: Orchestra, a live window, visible memory and local models (0.7.0)
+
+**Asked for by the owner.** Shared memory as the headline, a team mode with rule sets, a separate window that shows what an agent does, no raw errors, moving on from slow agents, and local models that fit the computer.
+
+**Changed**
+- Orchestra page (`agents/orchestra.ts`, `shared/orchestra.ts`, `features/Orchestra.tsx`): a lead plans at most five steps, members do them, a reviewer checks. Teams and rules are ready made, and people can write their own.
+- `?activity=<id>` opens `features/Activity.tsx` in its own window. It shows only what agents report.
+- `shared/problems.ts` turns errors into one plain sentence; the raw text stays under "Technical details". A lost connection is tried once more without a word.
+- An agent that sends nothing for 90 s is replaced by another connected one (`watch` in `manager.ts`; four times longer for local models). The chat says who took over. It can be turned off in Settings, Agents.
+- Shared memory shows who learned a note and who used it (`MemoryFlow.tsx`, `Notes.tsx`).
+- `services/hardware.ts` reads memory, processor, graphics and disk space. It stays on the computer. `shared/local-models.ts` says which models fit. `services/ollama-setup.ts` downloads Ollama from ollama.com, checks its signature and starts it, then the model is downloaded and connected.
+- Anthropic offers no Claude to download, and Amazon's open model needs a server (checked 24 December 2026). The app says so and never puts another model under those names.
+
+**Checked on Linux.** Unit and integration tests, and the end-to-end run with scripted models.
+
+**Not checked.** Installing Ollama on Windows or macOS: the `local-models` job in `check.yml` does it, but has not run. Orchestra with real accounts. Anything here by hand on a Mac or on Windows.
+
 ## 2026-12-24: web preview, busy models, commands without asking, Windows download
 
 **Asked for by the owner.** An in-app web preview, moving on when a model is busy, letting agents run commands, and an `.exe` people can download from GitHub.

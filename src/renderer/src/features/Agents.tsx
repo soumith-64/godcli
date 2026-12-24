@@ -81,6 +81,7 @@ function AddProvider({ onClose }: { onClose: () => void }) {
   )
 }
 
+const isLinux = navigator.userAgent.includes('Linux')
 function Row({ agent: a }: { agent: AgentInfo }) {
   const settings = useApp((s) => s.settings)
   const { setSettings, notify } = useApp.getState()
@@ -150,8 +151,8 @@ function Row({ agent: a }: { agent: AgentInfo }) {
         )}
       </div>
       <div className="flex shrink-0 flex-col items-end gap-1.5">
-        {a.setup === 'program' && !a.custom && !a.installed && <Button variant="primary" onClick={() => void install()}><Download size={13} />{a.installHelp.command ? 'Install' : 'Get the installer'}</Button>}
-        {a.id === 'ollama' && a.installed && <Button variant={a.models.length ? 'secondary' : 'primary'} onClick={() => setModelsOpen(true)}><Download size={13} />Download models</Button>}
+        {a.setup === 'program' && !a.custom && !a.installed && (a.id !== 'ollama' || isLinux) && <Button variant="primary" onClick={() => void install()}><Download size={13} />{a.installHelp.command ? 'Install' : 'Get the installer'}</Button>}
+        {a.id === 'ollama' && <Button variant={a.models.length ? 'secondary' : 'primary'} onClick={() => setModelsOpen(true)}><Download size={13} />Download models</Button>}
         {a.setup === 'key' && !a.installed && <><Button variant="primary" onClick={() => setKeyOpen(true)}><KeyRound size={13} />Add key</Button>{a.installHelp.url && <Button variant="ghost" size="sm" onClick={() => void api('app:openExternal', a.installHelp.url)}>Get a key<ExternalLink size={12} /></Button>}</>}
         {a.installed && (a.connected ? <Button onClick={() => void api('agents:disconnect', a.id).catch(fail)}>Disconnect</Button> : <Button variant={a.auth === 'signed-out' ? 'secondary' : 'primary'} disabled={testing} onClick={() => void connect()}>{testing ? 'Connecting…' : 'Connect'}</Button>)}
         {a.installed && a.auth === 'signed-out' && a.loginCommand && <Button variant="primary" onClick={() => void signIn()}>{a.id === 'codex' ? <ExternalLink size={13} /> : <SquareTerminal size={13} />}Sign in</Button>}

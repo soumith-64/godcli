@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest'
+import { readNvidia, readWindows } from '../../src/main/services/hardware'
+import { bestLocalModel, fits, LOCAL_MODELS, type Hardware } from '../../src/shared/local-models'
 import { cast, readPlan, RULE_SETS, TEAMS, wantsFix, withOwn } from '../../src/shared/orchestra'
 import { plainText, problem } from '../../src/shared/problems'
 import type { AgentInfo } from '../../src/shared/types'
@@ -46,5 +48,28 @@ describe('teams', () => {
     const team = TEAMS[0]!
     expect(cast(team, [agent('ollama', true), agent('codex', true), agent('claude', false, 'signed-out')]).map((a) => a?.id)).toEqual(['codex', 'codex', 'ollama'])
     expect(cast(team, [])).toEqual([null, null, null])
+  })
+})
+
+describe('models for this computer', () => {
+  const pc = (memory: number, graphics: Hardware['graphics'] = null, shared = false): Hardware => ({ memory, chip: '', graphics, shared })
+  it('suggests what the memory and graphics can carry', () => {
+    expect(bestLocalModel(pc(16, null, true))?.id).toBe('ornith:9b')
+    expect(bestLocalModel(pc(15))?.id).toBe('ornith:9b')
+    expect(bestLocalModel(pc(8))?.id).toBe('qwen3:4b')
+    expect(bestLocalModel(pc(4))).toBeNull()
+    expect(bestLocalModel(pc(16, { name: 'RTX 4090', memory: 24 }))?.id).toBe('muse-glimmer-1.5:30b')
+    // Plenty of memory, but no graphics card: a large model would take minutes for each answer.
+    expect(bestLocalModel(pc(64))?.id).toBe('ornith:9b')
+    expect(fits({ size: 19, memory: 32 }, pc(64))).toBe('slow')
+    expect(fits({ size: 65, memory: 96 }, pc(32, null, true))).toBe('no')
+  })
+  it('calls no other company\'s model Claude or ChatGPT', () => {
+    for (const m of LOCAL_MODELS) expect(m.name).not.toMatch(/claude|chatgpt/i)
+  })
+  it('reads what the graphics drivers report', () => {
+    expect(readNvidia('NVIDIA GeForce RTX 4070, 12282\n\n')).toEqual([{ name: 'NVIDIA GeForce RTX 4070', memory: 12 }])
+    expect(readNvidia('NVIDIA-SMI has failed')).toEqual([])
+    expect(readWindows('AMD Radeon RX 7800 XT|17163091968\r\nIntel UHD|\r\n')).toEqual([{ name: 'AMD Radeon RX 7800 XT', memory: 16 }])
   })
 })

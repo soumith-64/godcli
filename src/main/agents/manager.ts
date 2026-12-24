@@ -8,6 +8,7 @@ import type {
   Message, PendingAttachment, PushEvent, PushEvents, Role, RunningProcess, Settings
 } from '@shared/types'
 import { readyAgents } from '@shared/orchestra'
+import { LOCAL_MODELS } from '@shared/local-models'
 import { isHiccup, problem, type ProblemKind } from '@shared/problems'
 import { CONTINUE_PROMPT } from '@shared/types'
 import type { LocalState } from '@shared/types'
@@ -103,7 +104,7 @@ export class AgentManager {
   /** Conversations whose separate copy is being made or applied. */
   private readonly copying = new Set<string>()
 
-  readonly local = new LocalModels((pulls) => { if (!this.closing) this.push('local:pulls', pulls) }, () => { if (!this.closing) void this.connect('ollama') })
+  readonly local = new LocalModels(() => ollamaProgram(this.context()), (pulls) => { if (!this.closing) this.push('local:pulls', pulls) }, (model) => void this.modelArrived(model))
   readonly servers = new Servers((conversationId, url) => this.push('preview:url', { conversationId, url }))
 
   private readonly expected = new Set<string>()
@@ -238,6 +239,25 @@ export class AgentManager {
       const now = this.info.get(id)
       if (now?.connected && !this.closing) this.push('notice', { level: 'info', text: `${now.name} is connected.` })
     })().catch((error: Error) => log.error(id, error)).finally(() => this.expected.delete(id))
+  }
+  /** Connects a model as soon as its download ends, and makes it the default when there is nothing else to use. */
+  private async modelArrived(model: string | null): Promise<void> {
+    if (this.closing) return
+    const found = await this.adapter('ollama').detect().catch(() => null)
+    if (found) this.patchInfo('ollama', { ...found, error: found.error ?? null })
+    await this.connect('ollama')
+    const ollama = this.info.get('ollama')
+    if (!model || this.closing) return
+    const name = LOCAL_MODELS.find((m) => m.id === model)?.name ?? model
+    if (!ollama?.connected) return
+    if (!ollama.models.some((m) => m.id.replace(/:latest$/, '') === model.replace(/:latest$/, ''))) {
+      this.push('notice', { level: 'warn', text: `${name} is downloaded, but it cannot use tools, so it cannot work on files.` })
+      return
+    }
+    const now = this.info.get(this.store.settings().defaultAgent)
+    const first = !now?.installed || now.auth === 'signed-out'
+    if (first) this.push('settings:changed', this.store.setSettings({ defaultAgent: 'ollama' }))
+    this.push('notice', { level: 'success', text: `${name} is ready and connected.${first ? ' New conversations use it.' : ' Choose Ollama below the message box to use it.'}` })
   }
   localState(): Promise<LocalState> {
     return this.local.state(ollamaProgram(this.context()))
@@ -579,7 +599,7 @@ export class AgentManager {
       const [same] = similarMemories(this.memory.list(projectId).filter((m) => m.source === source && m.category === memory.category), memory, 0.8)
       if (same) this.memory.update(projectId, same.id, memory)
       else this.memory.create(projectId, memory, source, agentId, id)
-      this.event(turn, { kind: 'memory', title: `${same ? 'Updated memory' : 'Remembered'}: ${memory.title}`, status: 'done', endedAt: Date.now(), detail: { text: memory.content, notes: [{ title: memory.title, from: agentId }] } })
+      this.event(turn, { kind: 'memory', title: `${same ? 'Updated' : 'Remembered'} ${stated ? 'your rule' : 'this task'}: ${memory.title}`, status: 'done', endedAt: Date.now(), detail: { text: memory.content, notes: [{ title: memory.title, from: agentId }] } })
     }
   }
 
@@ -662,11 +682,16 @@ export class AgentManager {
         }, 1000)
         break
       case 'tool-start': {
-        const files = event.detail.files?.map((f) => (isInside(turn.root, f) ? relative(turn.root, resolve(turn.root, f)).replaceAll('\\', '/') || '.' : f))
+        const short = (f: string): string => (isInside(turn.root, f) ? relative(turn.root, resolve(turn.root, f)).replaceAll('\\', '/') || '.' : f)
+        const files = event.detail.files?.map(short)
+        const { change } = event.detail
+        // A patch of several files names each one on a line of its own.
+        const named = new Map((event.detail.files ?? []).map((f) => [f, short(f)]))
+        const shown = change && !change.whole ? { change: { ...change, text: change.text.split('\n').map((l) => named.get(l) ?? l).join('\n') } } : {}
         const existing = turn.events.get(event.callId)
         if (existing) break
         turn.answerFrom = turn.message.content.length
-        this.event(turn, { kind: event.kind, title: event.title, status: 'running', endedAt: null, detail: { ...event.detail, ...(files ? { files } : {}) } }, event.callId)
+        this.event(turn, { kind: event.kind, title: event.title, status: 'running', endedAt: null, detail: { ...event.detail, ...(files ? { files } : {}), ...shown } }, event.callId)
         break
       }
       case 'tool-output': {
@@ -976,6 +1001,11 @@ export class AgentManager {
     this.live.get(conversationId)?.session.close()
     this.live.delete(conversationId)
     const conversation = this.store.updateConversation(conversationId, { agentId, model: null, effort: null }, true)
+    // Nothing is handed over in a conversation that has not started.
+    if (this.store.messages(conversationId, null, 1).length === 0) {
+      this.push('conversation:upsert', conversation)
+      return conversation
+    }
     this.store.setPendingHandover(conversationId, handover.trim() || null)
     const now = Date.now()
     const message: Message = { id: randomUUID(), conversationId, turnId: null, role: 'handover', agentId, content: handover.trim(), status: 'complete', createdAt: now, attachments: [] }

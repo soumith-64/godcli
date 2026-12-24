@@ -39,6 +39,7 @@ export const COMMANDS: Command[] = [
   { id: 'toggle-intel', title: 'Toggle agent panel', keys: '⌥B', run: () => app().setLayout({ intel: !app().settings.layout.intel }) },
   { id: 'toggle-bottom', title: 'Toggle terminal', keys: 'J', run: () => app().setLayout({ bottom: !app().settings.layout.bottom }) },
   { id: 'watch', title: 'Watch the agent in its own window', run: () => { const id = app().chatId; if (id) void api('activity:open', id) } },
+  { id: 'local-models', title: 'Download a model to this computer', run: () => app().openPage('agents') },
   { id: 'preview', title: 'Open the web preview', run: () => openPreview() },
   { id: 'split', title: 'Split the view, or join it again', keys: '\\', run: () => app().toggleSplit() },
   { id: 'focus-mode', title: 'Toggle focus mode', keys: '⇧↩', run: () => useApp.setState({ focusMode: !app().focusMode }) },
