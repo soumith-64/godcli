@@ -60,7 +60,9 @@
     "e2e": "electron-vite build && node tests/e2e/run.mjs",
     "dist:mac": "electron-vite build && electron-builder --mac --publish never",
     "dist:win": "electron-vite build && electron-builder --win --publish never",
-    "dist:dir": "electron-vite build && electron-builder --dir --publish never"
+    "dist:dir": "electron-vite build && electron-builder --dir --publish never",
+    "postinstall": "node scripts/fix-pty.mjs",
+    "icon": "node scripts/make-icon.mjs"
   },
   "engines": {
     "node": ">=22.12"

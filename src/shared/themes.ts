@@ -55,22 +55,24 @@ export function deriveTokens(p: Palette, mode: 'dark' | 'light', highContrast = 
   const raised = dark ? mix(p.background, '#ffffff', 0.075) : mix('#ffffff', p.primary, 0.03)
   const text = mix(ink, p.primary, 0.05)
   const strong = highContrast ? 7 : 4.6
+  // The surface with the least contrast: whatever reads there reads everywhere.
+  const hardest = dark ? raised : base
   return {
     bg: base,
     surface,
     raised,
     line: mix(surface, ink, highContrast ? 0.34 : dark ? 0.1 : 0.12),
     text,
-    'text-2': readable(mix(text, base, dark ? 0.3 : 0.32), raised, highContrast ? 9 : 6),
-    'text-3': readable(mix(text, base, 0.5), raised, strong),
+    'text-2': readable(mix(text, base, dark ? 0.3 : 0.32), hardest, highContrast ? 9 : 6),
+    'text-3': readable(mix(text, base, 0.5), hardest, strong),
     primary: p.primary,
     accent: p.accent,
     secondary: p.secondary,
-    'accent-text': readable(p.accent, raised, strong),
+    'accent-text': readable(p.accent, hardest, strong),
     'on-primary': contrast(p.primary, '#ffffff') >= contrast(p.primary, '#0b0b0d') ? '#ffffff' : '#0b0b0d',
-    ok: dark ? '#4ade80' : '#15803d',
-    warn: dark ? '#fbbf24' : '#a15c00',
-    danger: dark ? '#f87171' : '#c42626'
+    ok: readable(dark ? '#4ade80' : '#15803d', hardest, strong),
+    warn: readable(dark ? '#fbbf24' : '#a15c00', hardest, strong),
+    danger: readable(dark ? '#f87171' : '#c42626', hardest, strong)
   }
 }
 
