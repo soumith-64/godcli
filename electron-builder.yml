@@ -1,0 +1,28 @@
+appId: ai.neurodesk.desktop
+productName: NeuroDesk AI
+copyright: Copyright © 2026 NeuroDesk AI
+directories: { output: release, buildResources: build }
+files:
+  - out/**
+  - package.json
+  # People run their own installed Claude Code; its program is never shipped with NeuroDesk.
+  - "!node_modules/@anthropic-ai/claude-agent-sdk-*/**"
+  - "!node_modules/node-pty/{deps,src,third_party,scripts,typings}/**"
+  - "!**/*.pdb"
+asarUnpack: ["node_modules/node-pty/**"]
+# node-pty ships ready-made binaries for macOS and Windows that work with any Electron version.
+npmRebuild: false
+afterPack: scripts/fix-pty.mjs
+publish: null
+mac:
+  category: public.app-category.developer-tools
+  target: [{ target: dmg, arch: [arm64, x64] }]
+  hardenedRuntime: true
+  entitlements: build/entitlements.mac.plist
+  entitlementsInherit: build/entitlements.mac.plist
+  artifactName: NeuroDesk-AI-${version}-mac-${arch}.${ext}
+win:
+  target: [{ target: nsis, arch: [x64, arm64] }]
+  artifactName: NeuroDesk-AI-${version}-windows-${arch}.${ext}
+nsis: { oneClick: false, perMachine: false, allowToChangeInstallationDirectory: true, deleteAppDataOnUninstall: false }
+linux: { target: dir, category: Development }

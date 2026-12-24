@@ -1,0 +1,55 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { AgentManager } from '../../src/main/agents/manager'
+import { Database } from '../../src/main/db/database'
+import { Store } from '../../src/main/db/store'
+import { Checkpoints } from '../../src/main/services/checkpoints'
+import { Credentials, type Encryption } from '../../src/main/services/credentials'
+import { log } from '../../src/main/services/logger'
+import type { ApprovalDecision, ApprovalRequest, Conversation, PermissionProfile, PushEvent } from '../../src/shared/types'
+
+/** Reversible stand-in for OS encryption; only the tests use it. */
+export const fakeCrypto: Encryption = {
+  isEncryptionAvailable: () => true,
+  encryptString: (s) => Buffer.from([...Buffer.from(s)].map((b) => b ^ 0x5a)),
+  decryptString: (b) => Buffer.from([...b].map((x) => x ^ 0x5a)).toString()
+}
+
+export function harness(options: { onApproval?: (r: ApprovalRequest) => ApprovalDecision } = {}) {
+  const dir = mkdtempSync(join(tmpdir(), 'neurodesk-'))
+  const project = join(dir, 'project')
+  const home = join(dir, 'home')
+  mkdirSync(project)
+  mkdirSync(home)
+  writeFileSync(join(project, 'README.md'), '# Sample\n')
+
+  // Give the provider programs an empty home, so no real login or setting is used.
+  const saved = { ...process.env }
+  for (const key of Object.keys(process.env)) if (/^(CLAUDE|ANTHROPIC|OPENAI|CODEX|GEMINI|GOOGLE)/.test(key)) delete process.env[key]
+  Object.assign(process.env, { HOME: home, CODEX_HOME: join(home, '.codex'), CLAUDE_CONFIG_DIR: join(home, '.claude'), NO_PROXY: '127.0.0.1', DISABLE_AUTOUPDATER: '1', CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1' })
+
+  const store = new Store(new Database(join(dir, 'test.db')))
+  const events: { event: PushEvent; payload: unknown }[] = []
+  const approvals: ApprovalRequest[] = []
+  const manager: AgentManager = new AgentManager(store, new Checkpoints(join(dir, 'checkpoints')), new Credentials(join(dir, 'credentials.json'), fakeCrypto), join(dir, 'attachments'), '0.0.0-test', (event, payload) => {
+    events.push({ event, payload })
+    if (event !== 'approval:request') return
+    const request = payload as ApprovalRequest
+    approvals.push(request)
+    setTimeout(() => manager.resolveApproval(request.id, options.onApproval?.(request) ?? 'once'), 5)
+  })
+  const projectId = store.upsertProject('project', project)
+  return {
+    dir, project, home, store, manager, events, approvals, projectId, logs: () => log.list().map((l) => `${l.scope}: ${l.message}`),
+    conversation: (agentId: string, permission: PermissionProfile): Conversation => store.createConversation(projectId, agentId, permission),
+    cleanup() {
+      manager.closeAll()
+      store.db.close()
+      for (const key of Object.keys(process.env)) if (!(key in saved)) delete process.env[key]
+      Object.assign(process.env, saved)
+      rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
+    }
+  }
+}
+export type Harness = ReturnType<typeof harness>

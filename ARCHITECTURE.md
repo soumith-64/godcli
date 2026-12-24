@@ -1,0 +1,40 @@
+# Architecture
+
+```
+Window (React)  <- typed, allowlisted IPC ->  Main process  <- stdio ->  claude / codex / gemini / agy
+src/renderer        src/preload, src/shared     src/main
+                                                 |- SQLite, checkpoints, files, Git, terminals
+```
+
+## Window: `src/renderer/src`
+
+- `state/app.ts` project, tabs, settings, agents. `state/chat.ts` messages and events per conversation. `state/docs.ts` open files and unsaved edits. All Zustand.
+- `components/` is the frame: rail, panels, composer, approvals, agent panel. `features/` is one file per page. Monaco loads only when a file opens.
+- `components/Environment.tsx` draws the seasonal background on one canvas. It stops when hidden or when the battery saver setting is on, and fades while typing.
+
+The window is sandboxed with no Node access. It is served from `app://neurodesk` with a strict Content Security Policy.
+
+## Main process: `src/main`
+
+- `ipc.ts` checks the sender and validates every argument before calling a service.
+- `agents/manager.ts` runs turns: checkpoint, open or resume the provider session, add handover and memories, stream events, compare files, save.
+- `agents/claude.ts`, `codex.ts` and `acp.ts` translate each provider into the events in `agents/types.ts`. `acp.ts` serves Gemini CLI, Antigravity and custom agents. `rpc.ts` is the JSON-RPC client that Codex and ACP share.
+- `services/policy.ts` decides every requested action: allow, ask or block. High-risk actions always ask, whatever the permission level.
+- `services/checkpoints.ts` snapshots the project before and after a turn into a private Git store in the app data folder. The user's own repository, index and history are not touched. This is how changes are shown and undone, so they are measured, not taken from what the agent says.
+- `services/memory.ts` picks relevant memories (SQLite full-text search), writes the note after a turn and builds handovers.
+- `services/redact.ts` removes secrets from logs, stored events and memories.
+- `services/credentials.ts` encrypts API keys with Electron `safeStorage`, and refuses to save where no secure store exists.
+
+## Data
+
+`src/main/db/migrations.ts` holds the versioned schema. The file is backed up before each migration. Tables: projects, settings, conversations, sessions, messages, attachments, events, checkpoints, file_changes, memories (with `memories_fts`), tasks, usage_records.
+
+## Decisions
+
+| Choice | Reason |
+| --- | --- |
+| Electron's built-in `node:sqlite` | No native module to compile for each platform |
+| Own JSON-RPC client | Codex and ACP use the same framing, and it is about one file |
+| `fs.watch` recursive | Built in on both target platforms |
+| Checkpoints outside the project | Never changes the user's repository |
+| Provider sessions reopened when model or permission changes | Settings apply the same way for every provider |

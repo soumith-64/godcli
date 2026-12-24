@@ -1,0 +1,128 @@
+import { app, BrowserWindow, dialog, Menu, nativeTheme, net, protocol, safeStorage, session, shell } from 'electron'
+import { mkdirSync } from 'node:fs'
+import { dirname, join, normalize } from 'node:path'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+import type { PushEvent, PushEvents } from '@shared/types'
+import { AgentManager } from './agents/manager'
+import { openDatabase } from './db/database'
+import { Store } from './db/store'
+import { registerIpc } from './ipc'
+import { buildMenu } from './menu'
+import { Checkpoints } from './services/checkpoints'
+import { Credentials } from './services/credentials'
+import { loadShellEnv } from './services/exec'
+import { ProjectWatcher } from './services/files'
+import { log } from './services/logger'
+import { isInside } from './services/policy'
+import { Terminals } from './services/terminals'
+
+const here = dirname(fileURLToPath(import.meta.url))
+const rendererDir = join(here, '../renderer')
+const devUrl = app.isPackaged ? undefined : process.env.ELECTRON_RENDERER_URL
+const isTrustedUrl = (url: string): boolean => url.startsWith('app://neurodesk/') || (devUrl !== undefined && url.startsWith(`${devUrl}/`))
+
+// Tests and side-by-side development copies use their own data folder.
+if (!app.isPackaged && process.env.NEURODESK_DATA_DIR) app.setPath('userData', process.env.NEURODESK_DATA_DIR)
+
+protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true, codeCache: true } }])
+
+const CSP = [
+  "default-src 'none'", "script-src 'self'", "style-src 'self' 'unsafe-inline'", "img-src 'self' data: blob:", "font-src 'self' data:",
+  "worker-src 'self' blob:", "connect-src 'self'", "base-uri 'none'", "form-action 'none'", "frame-ancestors 'none'"
+].join('; ')
+
+let window: BrowserWindow | null = null
+const push = <E extends PushEvent>(event: E, payload: PushEvents[E]): void => {
+  if (window && !window.isDestroyed()) window.webContents.send(event, payload)
+}
+
+function createWindow(zoom: () => number): void {
+  const isMac = process.platform === 'darwin'
+  window = new BrowserWindow({
+    width: 1440, height: 900, minWidth: 880, minHeight: 560, show: false, backgroundColor: '#0c0c11', title: 'NeuroDesk AI',
+    titleBarStyle: isMac ? 'hiddenInset' : 'hidden',
+    ...(isMac ? { trafficLightPosition: { x: 16, y: 15 } } : { titleBarOverlay: { color: '#00000000', symbolColor: '#a1a1aa', height: 44 } }),
+    webPreferences: { preload: join(here, '../preload/index.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false, webviewTag: false, spellcheck: true }
+  })
+  window.once('ready-to-show', () => window?.show())
+  window.webContents.on('did-finish-load', () => window?.webContents.setZoomFactor(zoom()))
+  window.on('closed', () => (window = null))
+  window.webContents.setWindowOpenHandler(({ url }) => {
+    if (/^https:\/\//i.test(url)) void shell.openExternal(url)
+    return { action: 'deny' }
+  })
+  window.webContents.on('will-navigate', (event, url) => { if (!isTrustedUrl(url)) event.preventDefault() })
+  window.webContents.on('will-attach-webview', (event) => event.preventDefault())
+  window.webContents.on('render-process-gone', (_e, details) => {
+    log.error('window', `The window stopped (${details.reason})`)
+    if (details.reason !== 'clean-exit') window?.reload()
+  })
+  void window.loadURL(devUrl ? `${devUrl}/index.html` : 'app://neurodesk/index.html')
+}
+
+async function main(): Promise<void> {
+  const dataDir = app.getPath('userData')
+  mkdirSync(dataDir, { recursive: true })
+  log.writeTo(join(dataDir, 'logs'))
+  log.onEntry = (entry) => push('log', entry)
+
+  protocol.handle('app', async (request) => {
+    const url = new URL(request.url)
+    const file = normalize(join(rendererDir, decodeURIComponent(url.pathname)))
+    if (url.host !== 'neurodesk' || !isInside(rendererDir, file)) return new Response('Not found', { status: 404 })
+    const response = await net.fetch(pathToFileURL(file).toString())
+    const headers = new Headers(response.headers)
+    headers.set('Content-Security-Policy', CSP)
+    return new Response(response.body, { status: response.status, headers })
+  })
+  // Nothing in the app needs web permissions yet, so every request is refused.
+  session.defaultSession.setPermissionRequestHandler((_wc, _permission, callback) => callback(false))
+  session.defaultSession.setPermissionCheckHandler(() => false)
+
+  const { db, recoveredFrom } = openDatabase(join(dataDir, 'neurodesk.db'))
+  const store = new Store(db)
+  store.closeInterrupted()
+  const settings = store.settings()
+  if (settings.retentionDays > 0) store.purgeOlderThan(settings.retentionDays)
+  nativeTheme.themeSource = settings.colorMode
+
+  await loadShellEnv()
+  const checkpoints = new Checkpoints(join(dataDir, 'checkpoints'))
+  const credentials = new Credentials(join(dataDir, 'credentials.json'), safeStorage)
+  const terminals = new Terminals((id, data) => push('terminal:data', { id, data }), (id, exitCode) => push('terminal:exit', { id, exitCode }))
+  const watcher = new ProjectWatcher((projectId, paths) => push('files:changed', { projectId, paths }))
+  const agents = new AgentManager(store, checkpoints, credentials, join(dataDir, 'attachments'), app.getVersion(), push)
+
+  registerIpc({ store, agents, checkpoints, credentials, terminals, watcher, push, window: () => window, dataDir, isTrustedUrl })
+  Menu.setApplicationMenu(buildMenu((command) => push('menu', { command })))
+  const zoom = (): number => store.settings().uiScale
+  createWindow(zoom)
+  void agents.refresh()
+  if (recoveredFrom) {
+    window!.webContents.once('did-finish-load', () => push('notice', { level: 'error', text: `Your history could not be read, so a new one was started. The old file was kept at ${recoveredFrom}` }))
+  }
+
+  app.on('activate', () => { if (!window) createWindow(zoom) })
+  app.on('before-quit', () => {
+    watcher.stop()
+    agents.closeAll()
+    terminals.killAll()
+  })
+  app.on('will-quit', () => {
+    store.closeInterrupted()
+    db.close()
+  })
+}
+
+if (!app.requestSingleInstanceLock()) app.quit()
+else {
+  app.on('second-instance', () => {
+    if (window?.isMinimized()) window.restore()
+    window?.focus()
+  })
+  app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit() })
+  app.whenReady().then(main).catch((error: Error) => {
+    dialog.showErrorBox('NeuroDesk AI could not start', error.message)
+    app.exit(1)
+  })
+}
