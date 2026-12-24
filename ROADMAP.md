@@ -40,7 +40,7 @@ Launch, onboarding, project folders, file tree, editor, terminal, Claude Code, a
 
 ## Phase 7: release
 - [x] Icon and packaging setup. The packaged Linux app passes the whole end-to-end run
-- [x] Contributor files and a check workflow for macOS, Windows and Linux (the workflow has not run yet)
+- [x] Contributor files and a check workflow for macOS, Windows and Linux
 - [x] `.dmg` built on a Mac, installed and started (Apple silicon)
 - [ ] `.exe` built and tried on Windows
 - [ ] Signing and notarisation (needs the owner's certificates)
