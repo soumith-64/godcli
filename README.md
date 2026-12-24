@@ -212,7 +212,9 @@ npm run build
 npm start
 ```
 
-The NeuroDesk AI window opens. Next time you only need the `cd godcli` and `npm start` lines.
+The first `npm start` takes longer, because it downloads Electron, the program that shows the app's window. That is a little over 100 MB. Then the NeuroDesk AI window opens.
+
+Next time you only need the `cd godcli` and `npm start` lines.
 
 ### 5. Your first five minutes
 
@@ -231,6 +233,17 @@ The NeuroDesk AI window opens. Next time you only need the `cd godcli` and `npm 
 <summary><b>"command not found" or "is not recognized"</b></summary>
 
 The tool is not installed, or the terminal was open while you installed it. Close the terminal, open a new one and try again. If it still fails, repeat the step that installs it.
+</details>
+
+<details>
+<summary><b>"Error: Electron uninstall"</b></summary>
+
+Your copy of NeuroDesk AI is from before this was fixed. In the `godcli` folder, run these two lines:
+
+```
+node node_modules/electron/install.js
+npm start
+```
 </details>
 
 <details>
