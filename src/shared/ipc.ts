@@ -65,8 +65,8 @@ export interface IpcApi {
 
   'memory:list': (projectId: string, query: string, includeArchived: boolean) => Memory[]
   'memory:create': (projectId: string, input: MemoryInput) => Memory
-  'memory:update': (id: string, patch: MemoryPatch) => Memory
-  'memory:delete': (id: string) => void
+  'memory:update': (projectId: string, id: string, patch: MemoryPatch) => Memory
+  'memory:delete': (projectId: string, id: string) => void
   'memory:export': (projectId: string) => boolean
   'memory:import': (projectId: string) => number
 

@@ -15,6 +15,7 @@ import { ProjectWatcher } from './services/files'
 import { log } from './services/logger'
 import { MediaWorker, Speech } from './services/media'
 import { isInside } from './services/policy'
+import { ProjectMemory } from './services/project-memory'
 import { Terminals } from './services/terminals'
 import { Workspaces } from './services/workspaces'
 import createMediaWorker from './media/worker?nodeWorker'
@@ -93,9 +94,13 @@ async function main(): Promise<void> {
 
   const { db, recoveredFrom } = openDatabase(join(dataDir, 'neurodesk.db'))
   const store = new Store(db)
+  const memory = new ProjectMemory(store, join(dataDir, 'private-memory'))
   store.closeInterrupted()
   const settings = store.settings()
-  if (settings.retentionDays > 0) store.purgeOlderThan(settings.retentionDays)
+  if (settings.retentionDays > 0) {
+    store.purgeOlderThan(settings.retentionDays)
+    memory.purgeHistory(settings.retentionDays)
+  }
   nativeTheme.themeSource = settings.colorMode
 
   await loadShellEnv()
@@ -107,9 +112,9 @@ async function main(): Promise<void> {
   void workspaces.sweep(store.conversationIds())
   const media = new MediaWorker(() => createMediaWorker({}))
   const speech = new Speech(join(dataDir, 'speech'), media, net.fetch as typeof fetch, (status) => push('speech:status', status))
-  const agents = new AgentManager(store, checkpoints, credentials, workspaces, join(dataDir, 'attachments'), app.getVersion(), push)
+  const agents = new AgentManager(store, memory, checkpoints, credentials, workspaces, join(dataDir, 'attachments'), app.getVersion(), push)
 
-  registerIpc({ store, agents, checkpoints, credentials, terminals, media, speech, armMicrophone, watcher, push, window: () => window, dataDir, isTrustedUrl })
+  registerIpc({ store, memory, agents, checkpoints, credentials, terminals, media, speech, armMicrophone, watcher, push, window: () => window, dataDir, isTrustedUrl })
   Menu.setApplicationMenu(buildMenu((command) => push('menu', { command })))
   const zoom = (): number => store.settings().uiScale
   createWindow(zoom)
@@ -129,6 +134,7 @@ async function main(): Promise<void> {
   })
   app.on('will-quit', () => {
     store.closeInterrupted()
+    memory.close()
     db.close()
   })
 }

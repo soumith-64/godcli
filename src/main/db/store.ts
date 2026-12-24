@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import type { SQLInputValue } from 'node:sqlite'
 import {
   DEFAULT_SETTINGS, type ActivityEvent, type Attachment, type Conversation, type FileChange, type Memory,
-  type MemoryInput, type MemoryPatch, type Message, type Settings, type Task, type TimelineQuery, type Usage
+  type Message, type Settings, type Task, type TimelineQuery, type Usage
 } from '@shared/types'
 import type { Database, Row } from './database'
 
@@ -307,61 +307,19 @@ export class Store {
   }
 
   // Memory ---------------------------------------------------------------
-  memories(projectId: string, query = '', includeArchived = false): Memory[] {
-    const archived = includeArchived ? '' : 'AND m.archived = 0'
-    const match = ftsQuery(query, 'all')
-    if (!match) {
-      return this.db.all(`SELECT m.* FROM memories m WHERE project_id = ? ${archived} ORDER BY pinned DESC, updated_at DESC`, projectId).map(toMemory)
-    }
-    return this.db.all(
-      `SELECT m.* FROM memories_fts JOIN memories m ON m.rowid = memories_fts.rowid WHERE memories_fts MATCH ? AND m.project_id = ? ${archived} ORDER BY m.pinned DESC, bm25(memories_fts)`,
-      match, projectId
-    ).map(toMemory)
+  /** Memories from before they were kept in the project folder. */
+  databaseMemories(projectId: string): Memory[] {
+    return this.db.all('SELECT * FROM memories WHERE project_id = ?', projectId).map(toMemory)
   }
-  /** Shareable memories for a prompt: pinned first, then by relevance. Always scoped to one project. */
-  relevantMemories(projectId: string, prompt: string, limit = 12): Memory[] {
-    const usable = 'm.project_id = ? AND m.archived = 0 AND m.outdated = 0 AND m.shared = 1'
-    const pinned = this.db.all(`SELECT m.* FROM memories m WHERE ${usable} AND m.pinned = 1 ORDER BY m.updated_at DESC`, projectId).map(toMemory)
-    const match = ftsQuery(prompt, 'any')
-    const ranked = match
-      ? this.db.all(
-          `SELECT m.* FROM memories_fts JOIN memories m ON m.rowid = memories_fts.rowid WHERE memories_fts MATCH ? AND ${usable} AND m.pinned = 0 ORDER BY bm25(memories_fts) LIMIT ?`,
-          match, projectId, limit
-        ).map(toMemory)
-      : []
-    return [...pinned, ...ranked]
+  dropDatabaseMemories(projectId: string): void {
+    this.db.run('DELETE FROM memories WHERE project_id = ?', projectId)
   }
-  /** Embeddings that still match the memory they were made from. */
-  memoryVectors(projectId: string, model: string): Map<string, Float32Array> {
-    const rows = this.db.all('SELECT v.memory_id, v.vector FROM memory_vectors v JOIN memories m ON m.id = v.memory_id WHERE m.project_id = ? AND v.model = ? AND v.memory_updated_at = m.updated_at', projectId, model)
-    return new Map(rows.map((r) => [r.memory_id as string, new Float32Array(new Uint8Array(r.vector as Uint8Array).buffer)]))
+  memoryVector(hash: string, model: string): Float32Array | null {
+    const row = this.db.get('SELECT vector FROM memory_vectors WHERE hash = ? AND model = ?', hash, model)
+    return row ? new Float32Array(new Uint8Array(row.vector as Uint8Array).buffer) : null
   }
-  saveMemoryVector(memory: Memory, model: string, vector: Float32Array): void {
-    this.db.run('INSERT OR REPLACE INTO memory_vectors VALUES (?, ?, ?, ?)', memory.id, model, memory.updatedAt, new Uint8Array(vector.buffer))
-  }
-  shareableMemories(projectId: string): Memory[] {
-    return this.memories(projectId).filter((m) => !m.outdated && m.shared)
-  }
-  memory(id: string): Memory {
-    const row = this.db.get('SELECT * FROM memories WHERE id = ?', id)
-    if (!row) throw new Error('Memory not found')
-    return toMemory(row)
-  }
-  createMemory(projectId: string, input: MemoryInput, source: Memory['source'], agentId: string | null = null, conversationId: string | null = null): Memory {
-    const id = randomUUID()
-    const now = Date.now()
-    this.db.run(
-      'INSERT INTO memories(id, project_id, category, title, content, source, agent_id, conversation_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-      id, projectId, input.category, input.title, input.content, source, agentId, conversationId, now, now
-    )
-    return this.memory(id)
-  }
-  updateMemory(id: string, patch: MemoryPatch): Memory {
-    this.update('memories', id, patch, { category: 'category', title: 'title', content: 'content', pinned: 'pinned', archived: 'archived', outdated: 'outdated', shared: 'shared' }, 'updated_at')
-    return this.memory(id)
-  }
-  deleteMemory(id: string): void {
-    this.db.run('DELETE FROM memories WHERE id = ?', id)
+  saveMemoryVector(hash: string, model: string, vector: Float32Array): void {
+    this.db.run('INSERT OR REPLACE INTO memory_vectors VALUES (?, ?, ?)', hash, model, new Uint8Array(vector.buffer))
   }
 
   // Tasks ----------------------------------------------------------------
@@ -399,12 +357,13 @@ export class Store {
   saveUsage(turnId: string, conversationId: string, agentId: string, usage: Usage): void {
     this.db.run('INSERT OR REPLACE INTO usage_records VALUES (?, ?, ?, ?, ?)', turnId, conversationId, agentId, JSON.stringify(usage), Date.now())
   }
-  count(table: 'conversations' | 'messages' | 'memories' | 'events'): number {
+  count(table: 'conversations' | 'messages' | 'events'): number {
     return Number(this.db.get(`SELECT count(*) AS n FROM ${table}`)!.n)
   }
   clear(what: 'conversations' | 'memories' | 'checkpoints'): void {
     this.db.run(`DELETE FROM ${what}`)
     if (what === 'conversations') this.db.run('DELETE FROM events')
+    if (what === 'memories') this.db.run('DELETE FROM memory_vectors')
     this.db.exec('VACUUM')
   }
   purgeOlderThan(days: number): void {

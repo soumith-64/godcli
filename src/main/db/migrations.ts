@@ -122,5 +122,11 @@ export const MIGRATIONS: string[] = [
     agent_id TEXT NOT NULL, day TEXT NOT NULL, model TEXT NOT NULL, requests INTEGER NOT NULL,
     PRIMARY KEY (agent_id, day, model)
   ) STRICT;
+  `,
+  `
+  -- Memories are text files in each project now. Vectors are only a cache, found by the text they were made from.
+  -- The memories table stays until each project's own have been moved into its folder.
+  DROP TABLE memory_vectors;
+  CREATE TABLE memory_vectors (hash TEXT NOT NULL, model TEXT NOT NULL, vector BLOB NOT NULL, PRIMARY KEY (hash, model)) STRICT;
   `
 ]

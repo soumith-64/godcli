@@ -23,6 +23,7 @@ export interface TreeChange {
 export class Checkpoints {
   /** Git locks its files, so work on one store happens one step at a time even when several agents finish together. */
   private readonly queues = new Map<string, Promise<unknown>>()
+  private readonly ready = new Set<string>()
 
   constructor(private readonly baseDir: string) {}
 
@@ -39,7 +40,14 @@ export class Checkpoints {
   }
   private async ensure(projectId: string, root: string): Promise<void> {
     const dir = this.dir(projectId)
-    if (existsSync(join(dir, 'HEAD'))) return
+    if (this.ready.has(projectId) && existsSync(join(dir, 'HEAD'))) return
+    if (existsSync(join(dir, 'HEAD'))) {
+      // An earlier version may have left out fewer files.
+      await mkdir(join(dir, 'info'), { recursive: true })
+      await writeFile(join(dir, 'info', 'exclude'), EXCLUDES.join('\n'))
+      this.ready.add(projectId)
+      return
+    }
     await mkdir(dir, { recursive: true })
     await this.git(projectId, root, ['init', '-q'])
     for (const [key, value] of [['core.autocrlf', 'false'], ['core.safecrlf', 'false'], ['core.fsmonitor', 'false'], ['core.quotePath', 'false'], ['gc.auto', '0']]) {
@@ -49,6 +57,7 @@ export class Checkpoints {
     await writeFile(join(dir, 'info', 'exclude'), EXCLUDES.join('\n'))
     // Store bytes exactly as they are on disk, whatever the project's attributes say.
     await writeFile(join(dir, 'info', 'attributes'), '* -text -filter -ident -working-tree-encoding\n')
+    this.ready.add(projectId)
   }
 
   private queued<T>(projectId: string, work: () => Promise<T>): Promise<T> {

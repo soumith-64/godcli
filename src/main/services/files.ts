@@ -6,7 +6,7 @@ import { isInside } from './policy'
 
 export const IGNORED_DIRS = new Set([
   'node_modules', '.git', '.hg', '.svn', 'dist', 'build', 'out', 'release', 'coverage', '.next', '.nuxt', '.turbo',
-  '.cache', '.venv', 'venv', '__pycache__', '.pytest_cache', 'target', 'Pods', 'DerivedData', '.gradle', '.idea'
+  '.cache', '.venv', 'venv', '__pycache__', '.pytest_cache', 'target', 'Pods', 'DerivedData', '.gradle', '.idea', '.neurodesk'
 ])
 const MAX_TEXT = 5_000_000
 const MAX_IMAGE = 20_000_000
@@ -101,8 +101,8 @@ export async function duplicateEntry(root: string, path: string): Promise<string
   return copy
 }
 
-async function* walk(root: string, signal: { count: number }, limit: number): AsyncGenerator<string> {
-  const queue = ['']
+async function* walk(root: string, signal: { count: number }, limit: number, from = ''): AsyncGenerator<string> {
+  const queue = [from]
   while (queue.length > 0) {
     const dir = queue.shift()!
     let entries
@@ -129,11 +129,11 @@ export async function indexFiles(root: string, limit = 20_000): Promise<string[]
   return files
 }
 
-export async function searchFiles(root: string, query: string, limit = 300): Promise<SearchHit[]> {
+export async function searchFiles(root: string, query: string, limit = 300, folder = ''): Promise<SearchHit[]> {
   const needle = query.toLowerCase()
   const hits: SearchHit[] = []
   if (!needle) return hits
-  for await (const path of walk(root, { count: 0 }, 20_000)) {
+  for await (const path of walk(root, { count: 0 }, 20_000, folder)) {
     try {
       const target = join(root, path)
       if ((await stat(target)).size > 1_000_000) continue
@@ -166,7 +166,7 @@ export class ProjectWatcher {
     this.watcher = watch(root, { recursive: true }, (_event, file) => {
       if (!file) return
       const path = toPosix(relative(root, resolve(root, file.toString())))
-      if (path.split('/').some((part) => IGNORED_DIRS.has(part)) && !/^\.git\/(HEAD|index)$/.test(path)) return
+      if (path.split('/').some((part) => IGNORED_DIRS.has(part)) && !/^(\.git\/(HEAD|index)|\.neurodesk\/(MEMORY|ARCHIVE)\.md)$/.test(path)) return
       this.pending.add(path)
       this.timer ??= setTimeout(() => {
         this.timer = null

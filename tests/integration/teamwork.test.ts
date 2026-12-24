@@ -28,7 +28,7 @@ describe('Working together', () => {
     await h.manager.send(c.id, 'Add a file', [])
     expect(existsSync(file('new.txt'))).toBe(false)
     expect(readFileSync(file('README.md'), 'utf8')).toBe('# Sample\n')
-    expect(h.store.memories(h.projectId)).toEqual([])
+    expect(h.memory.list(h.projectId)).toEqual([])
     expect(h.store.changes(c.id).every((x) => x.inCopy)).toBe(true)
     expect((await h.manager.copyChanges(c.id)).map((x) => [x.path, x.kind])).toEqual([['README.md', 'modified'], ['new.txt', 'added']])
     expect(await h.manager.copyDiff(c.id, 'README.md')).toMatchObject({ before: '# Sample\n', after: '# Copy\n' })
@@ -43,7 +43,7 @@ describe('Working together', () => {
     expect((await h.manager.copyChanges(c.id)).map((x) => x.path)).toEqual(['README.md'])
     const applied = h.store.changes(c.id).filter((x) => !x.inCopy)
     expect(applied).toMatchObject([{ path: 'new.txt', kind: 'added' }])
-    expect(h.store.memories(h.projectId)).toHaveLength(1)
+    expect(h.memory.list(h.projectId)).toHaveLength(1)
 
     await h.manager.forget(c.id)
     expect(existsSync(c.workspace!)).toBe(false)
@@ -108,8 +108,8 @@ describe('Working together', () => {
 
   it('finds memories by meaning, and by words when the model is not there', async () => {
     await setup([{ text: 'One.' }, { text: 'Two.' }])
-    h.store.createMemory(h.projectId, { category: 'design', title: 'Palette', content: 'Everything is teal' }, 'user')
-    h.store.createMemory(h.projectId, { category: 'database', title: 'Storage', content: 'We use SQLite with a strict schema' }, 'user')
+    h.memory.create(h.projectId, { category: 'design', title: 'Palette', content: 'Everything is teal' }, 'user')
+    h.memory.create(h.projectId, { category: 'database', title: 'Storage', content: 'We use SQLite with a strict schema' }, 'user')
     h.store.setSettings({ embeddingModel: 'embedder' })
     await h.manager.send(h.conversation('ollama', 'manual').id, 'Which colour is right?', [])
     const sent = JSON.stringify(server.requests.at(-1))
@@ -120,9 +120,9 @@ describe('Working together', () => {
   it('imports instruction files by section and updates them the next time', async () => {
     await setup([])
     writeFileSync(file('AGENTS.md'), '# App\nA small example used in tests.\n\n## Architecture\nOne process, one window.\n\n```md\n## not a heading\n```\n\n## Style\nTabs are two spaces wide.\n')
-    expect(await importInstructions(h.store, h.projectId, h.project)).toEqual({ files: ['AGENTS.md'], added: 3, updated: 0 })
-    expect(h.store.memories(h.projectId).find((m) => m.title === 'AGENTS.md: Architecture')).toMatchObject({ category: 'architecture', source: 'import', content: expect.stringContaining('not a heading') })
+    expect(await importInstructions(h.memory, h.projectId, h.project)).toEqual({ files: ['AGENTS.md'], added: 3, updated: 0 })
+    expect(h.memory.list(h.projectId).find((m) => m.title === 'AGENTS.md: Architecture')).toMatchObject({ category: 'architecture', source: 'import', content: expect.stringContaining('not a heading') })
     writeFileSync(file('AGENTS.md'), readFileSync(file('AGENTS.md'), 'utf8').replace('two spaces', 'four spaces'))
-    expect(await importInstructions(h.store, h.projectId, h.project)).toEqual({ files: ['AGENTS.md'], added: 0, updated: 1 })
+    expect(await importInstructions(h.memory, h.projectId, h.project)).toEqual({ files: ['AGENTS.md'], added: 0, updated: 1 })
   })
 })

@@ -94,7 +94,7 @@ function FilesView({ projectId }: { projectId: string }) {
         <div key={e.path} role="treeitem" aria-expanded={e.isDir ? isOpen : undefined} aria-selected={active?.type === 'file' && active.path === e.path}>
           <div className="group relative flex items-center">
             <button
-              type="button" style={{ paddingLeft: 8 + depth * 13 }} className={cn('row min-h-[26px] gap-1.5 pr-7', e.ignored && 'opacity-50')} data-active={active?.type === 'file' && active.path === e.path}
+              type="button" style={{ paddingLeft: 8 + depth * 13 }} className={cn('row min-h-[26px] gap-1.5 pr-7', e.ignored && 'text-text-3')} data-active={active?.type === 'file' && active.path === e.path}
               onClick={() => (e.isDir ? toggle(e.path) : useApp.getState().openFile(e.path))}
               onKeyDown={(k) => { if (e.isDir && ((k.key === 'ArrowRight' && !isOpen) || (k.key === 'ArrowLeft' && isOpen))) toggle(e.path) }}
             >
@@ -217,7 +217,7 @@ function ConversationsView() {
               <Menu align="end" trigger={<button type="button" aria-label={`Actions for ${c.title}`} className="grid size-6 place-items-center rounded text-text-3 hover:text-text"><MoreHorizontal size={14} /></button>} items={[
                 { label: 'Rename…', onSelect: () => setRenaming({ id: c.id, title: c.title }) },
                 { label: 'Delete…', danger: true, onSelect: async () => {
-                  if (await confirm({ title: 'Delete this conversation?', body: `Its messages, activity and undo history are removed from this computer. Files in your project stay as they are.${c.workspace ? ' Its separate copy is deleted too, with any changes you have not applied.' : ''}`, action: 'Delete', danger: true })) void useApp.getState().deleteConversation(c.id)
+                  if (await confirm({ title: 'Delete this conversation?', body: `Its messages, activity and undo history are removed, with its copy in the project’s .neurodesk folder. Your other files stay as they are.${c.workspace ? ' Its separate copy is deleted too, with any changes you have not applied.' : ''}`, action: 'Delete', danger: true })) void useApp.getState().deleteConversation(c.id)
                 } }
               ]} />
             </span>
