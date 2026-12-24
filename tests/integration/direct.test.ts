@@ -222,7 +222,7 @@ describe('models called directly', () => {
   })
   it('counts free requests, warns at 50, 85 and 90%, moves to the next model and then stops', async () => {
     await setup([], {}, ['gemini-3.8-flash'])
-    h.store.setSettings({ freeLimit: { on: true, flash: 20, lite: 500 } })
+    h.store.setSettings({ freeLimit: { on: true, flash: 20, lite: 500 }, limitFallback: null })
     const count = (n: number): void => h.store.setRequests('gemini-api', pacificDay(Date.now()), 'gemini-3.8-flash', n)
     const c = h.conversation('gemini-api', 'manual')
     const notices = (): string[] => h.events.filter((e) => e.event === 'notice').map((e) => (e.payload as { text: string }).text)
@@ -259,6 +259,7 @@ describe('models called directly', () => {
       await setup([{ silent: true }, { text: 'Hello.' }, { silent: true }], {}, GOOGLE)
       const c = h.conversation('gemini-api', 'manual')
       h.store.updateConversation(c.id, { model: 'gemini-4-argon', effort: 'low' })
+      h.store.setSettings({ limitFallback: null })
       await h.manager.send(c.id, 'hi', [])
       expect(asked()[0]).toBe('gemini-4-argon')
       expect(asked()).toHaveLength(2)

@@ -146,6 +146,7 @@ class ClaudeSession implements AgentSession {
 
   private handle(message: SDKMessage): void {
     if ('session_id' in message && message.session_id) this.providerSessionId = message.session_id
+    this.host.emit({ type: 'alive' })
     switch (message.type) {
       case 'stream_event':
         if (message.parent_tool_use_id === null && message.event.type === 'content_block_delta' && message.event.delta.type === 'text_delta') {

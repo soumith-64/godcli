@@ -182,6 +182,7 @@ class AcpSession implements AgentSession {
   }
 
   private update(u: SessionUpdate): void {
+    this.host.emit({ type: 'alive' })
     switch (u.sessionUpdate) {
       case 'agent_message_chunk':
         if (u.content.type === 'text') this.host.emit({ type: 'text', text: u.content.text })

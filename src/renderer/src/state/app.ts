@@ -3,11 +3,12 @@ import {
   DEFAULT_SETTINGS, type AgentInfo, type ApprovalRequest, type Conversation, type GitStatus, type LayoutState, type LogEntry, type Project, type Settings, type SpeechStatus
 } from '@shared/types'
 import type { IpcApi } from '@shared/ipc'
+import { plainText } from '@shared/problems'
 import { api, errorText, on } from '@/lib/api'
 import { basename } from '@/lib/utils'
 import { useDocs } from './docs'
 
-export type PageId = 'home' | 'agents' | 'memory' | 'tasks' | 'timeline' | 'compare' | 'extensions' | 'settings'
+export type PageId = 'home' | 'agents' | 'orchestra' | 'memory' | 'tasks' | 'timeline' | 'compare' | 'extensions' | 'settings'
 export type Tab =
   | { id: string; type: 'page'; page: PageId }
   | { id: string; type: 'chat'; conversationId: string }
@@ -332,7 +333,7 @@ export function subscribeToMain(): void {
   on('conversation:upsert', (c) => {
     if (c.projectId === get().project?.id) set({ conversations: [c, ...get().conversations.filter((x) => x.id !== c.id)] })
   })
-  on('notice', ({ level, text }) => get().notify(level, text))
+  on('notice', ({ level, text }) => get().notify(level, level === 'error' ? plainText(text) : text))
   on('log', (entry) => set({ logs: [...get().logs.slice(-999), entry] }))
   on('files:changed', ({ projectId, paths }) => {
     if (projectId !== get().project?.id) return
@@ -367,5 +368,5 @@ export const tabTitle = (tab: Tab, conversations: Conversation[]): string => {
   if (tab.type === 'preview') return 'Web preview'
   if (tab.type === 'live') return 'Files and commands'
   if (tab.type === 'compare') return `Compare: ${conversations.find((c) => c.groupId === tab.groupId)?.title ?? 'deleted'}`
-  return { home: 'Home', agents: 'Agents', memory: 'Shared memory', tasks: 'Tasks', timeline: 'History', compare: 'Compare agents', extensions: 'Extensions', settings: 'Settings' }[tab.page]
+  return { home: 'Home', agents: 'Agents', orchestra: 'Orchestra', memory: 'Shared memory', tasks: 'Tasks', timeline: 'History', compare: 'Compare agents', extensions: 'Extensions', settings: 'Settings' }[tab.page]
 }

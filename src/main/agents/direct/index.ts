@@ -129,6 +129,7 @@ class DirectSession implements AgentSession {
           onProgress: () => {
             if (!begun) this.host.log(`${name} began to answer after ${Date.now() - asked} ms`)
             begun = true
+            this.host.emit({ type: 'alive' })
             wait(PATIENCE.last)
           },
           onWait: (note) => {

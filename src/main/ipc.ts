@@ -5,6 +5,7 @@ import { basename, isAbsolute, join, parse } from 'node:path'
 import { z } from 'zod'
 import type { Channel, IpcApi } from '@shared/ipc'
 import { MEMORY_CATEGORIES, TASK_STATUSES, type Project, type Settings } from '@shared/types'
+import type { Orchestra } from './agents/orchestra'
 import type { AgentManager, Push } from './agents/manager'
 import type { Store } from './db/store'
 import { folderSize, type Checkpoints } from './services/checkpoints'
@@ -26,6 +27,9 @@ export interface Services {
   store: Store
   memory: ProjectMemory
   agents: AgentManager
+  orchestra: Orchestra
+  /** The separate window that shows what an agent is doing. */
+  activity: { open(conversationId: string): void; follow(conversationId: string): void; pin(onTop: boolean): void; file(path: string): void }
   checkpoints: Checkpoints
   credentials: Credentials
   terminals: Terminals
@@ -64,6 +68,13 @@ const customProvider = z.object({
   baseUrl: z.string().trim().max(500).transform((v) => v.replace(/\/+$/, '').replace(/\/chat\/completions$/, '')).refine((v) => reachable(v), 'must be an https address, or an http address on your own network')
 })
 const role = z.object({ id: z.string().regex(/^[\w-]{1,60}$/), name: z.string().trim().min(1).max(60), instructions: z.string().trim().min(1).max(8000), readOnly: z.boolean() })
+const slug = z.string().regex(/^[\w-]{1,60}$/)
+const ruleSet = z.object({ id: slug, name: z.string().trim().min(1).max(60), text: z.string().trim().min(1).max(20_000) })
+const member = z.object({
+  id: slug, name: z.string().trim().min(1).max(40).regex(/^[^:\]\n]+$/, 'may not contain a colon'), part: z.enum(['lead', 'worker', 'reviewer']), agentId: id.nullable(), model: z.string().max(200).nullable(),
+  instructions: z.string().trim().min(1).max(8000), rules: z.array(slug).max(20)
+})
+const team = z.object({ id: slug, name: z.string().trim().min(1).max(60), description: z.string().trim().max(200), rules: z.array(slug).max(20), members: z.array(member).min(1).max(8) })
 const mcpServer = z.object({
   id: z.string().regex(/^[\w-]{1,60}$/), name: z.string().regex(/^[\w-]{1,30}$/, 'may only use letters, numbers, - and _'), command: z.string().trim().max(1000), args: z.array(z.string().max(2000)).max(50),
   url: z.string().trim().max(1000).refine((v) => v === '' || reachable(v), 'must be an https address, or an http address on your own network'),
@@ -82,7 +93,7 @@ const settings = z.object({
   editorWordWrap: z.boolean(), editorAutosave: z.boolean(), terminalFontSize: z.number().min(9).max(28), terminalShell: path, defaultAgent: id,
   defaultPermission: profile, automaticMemory: z.boolean(), memoryBudget: z.number().int().min(500).max(40_000), memoryBlockedAgents: z.array(id).max(100),
   checkpoints: z.boolean(), retentionDays: z.number().int().min(0).max(3650), customAgents: z.array(customAgent).max(50), customProviders: z.array(customProvider).max(50),
-  executableOverrides: z.record(id, path), limitFallback: id.nullable(), switchWhenBusy: z.boolean(), disconnected: z.array(id).max(50), freeLimit: z.object({ on: z.boolean(), flash: z.number().int().min(1).max(100_000), lite: z.number().int().min(1).max(100_000) }), roles: z.array(role).max(50),
+  executableOverrides: z.record(id, path), limitFallback: id.nullable(), switchWhenSlow: z.boolean(), slowAfter: z.number().int().min(20).max(900), teams: z.array(team).max(50), ruleSets: z.array(ruleSet).max(100), switchWhenBusy: z.boolean(), disconnected: z.array(id).max(50), freeLimit: z.object({ on: z.boolean(), flash: z.number().int().min(1).max(100_000), lite: z.number().int().min(1).max(100_000) }), roles: z.array(role).max(50),
   mcpServers: z.array(mcpServer).max(50).refine((all) => new Set(all.map((s) => s.name)).size === all.length, 'must have different names'),
   permissionRules, bookmarks: z.array(z.object({ projectId: id, path: path.min(1) })).max(500), embeddingModel: z.string().trim().max(200),
   layout: z.object({
@@ -200,6 +211,7 @@ const one = z.tuple([id])
 
   // Conversations
   handle('conversations:list', one, (p) => store.conversations(p))
+  handle('conversations:get', one, (c) => store.conversation(c))
   handle('conversations:create', z.tuple([id, id]), (p, agentId) => store.createConversation(p, agentId, store.settings().defaultPermission))
   handle('conversations:update', z.tuple([id, z.object({
     title: optional(z.string().trim().min(1).max(200)), model: optional(z.string().max(200).nullable()), effort: optional(z.string().max(40).nullable()), permission: optional(profile), draft: optional(z.string().max(500_000)), role: optional(id.nullable())
@@ -225,6 +237,17 @@ const one = z.tuple([id])
     // The turn reports its progress through events, so the call returns as soon as it has started.
     void agents.send(c, prompt, pending).catch((error: Error) => push('notice', { level: 'error', text: redact(error.message) }))
   })
+  handle('activity:open', one, (c) => s.activity.open(c))
+  handle('activity:follow', one, (c) => s.activity.follow(c))
+  handle('activity:pin', z.tuple([z.boolean()]), (onTop) => s.activity.pin(onTop))
+  handle('activity:file', z.tuple([path.min(1)]), (file) => s.activity.file(file))
+  handle('orchestra:runs', one, (p) => s.orchestra.runs(p))
+  handle('orchestra:start', z.tuple([id, slug, z.string().trim().min(1).max(100_000), profile]), (p, t, task, permission) => {
+    root(p)
+    return s.orchestra.start(p, t, task, permission)
+  })
+  handle('orchestra:stop', one, (r) => s.orchestra.stop(r))
+  handle('orchestra:resume', z.tuple([id, id]), (r, p) => s.orchestra.resume(r, p))
   handle('agent:interrupt', one, (c) => agents.interrupt(c))
   handle('agent:running', none, () => agents.running())
   handle('agents:list', none, () => agents.list())

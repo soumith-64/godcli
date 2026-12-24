@@ -1,7 +1,7 @@
 import type {
   ActivityEvent, AgentId, AgentInfo, ApplyResult, ApprovalDecision, ApprovalRequest, Conversation, CopyChange, DiffContent, FileChange,
   FileContent, FileEntry, GitCommit, GitStatus, Handover, LocalState, LogEntry, Memory, MemoryInput, MemoryPatch, Message,
-  PendingAttachment, PermissionProfile, Project, PushEvent, PushEvents, ReadDocument, RevertResult, RunningProcess, SaveResult, ScreenSource, SearchHit, Settings,
+  OrchestraRun, PendingAttachment, PermissionProfile, Project, PushEvent, PushEvents, ReadDocument, RevertResult, RunningProcess, SaveResult, ScreenSource, SearchHit, Settings,
   SpeechStatus, StorageStats, Task, TerminalInfo, TimelineQuery
 } from './types'
 
@@ -31,6 +31,7 @@ export interface IpcApi {
   'files:search': (projectId: string, query: string) => SearchHit[]
 
   'conversations:list': (projectId: string) => Conversation[]
+  'conversations:get': (id: string) => Conversation
   'conversations:create': (projectId: string, agentId: AgentId) => Conversation
   'conversations:update': (id: string, patch: { title?: string; model?: string | null; effort?: string | null; permission?: PermissionProfile; draft?: string; role?: string | null }) => Conversation
   'conversations:delete': (id: string) => void
@@ -50,6 +51,18 @@ export interface IpcApi {
   'agent:interrupt': (conversationId: string) => void
   'agent:running': () => string[]
   'agents:list': () => AgentInfo[]
+  /** Opens the window that shows what an agent is doing, or points it at another conversation. */
+  'activity:open': (conversationId: string) => void
+  /** The same, but only when the window is already open. */
+  'activity:follow': (conversationId: string) => void
+  'activity:pin': (onTop: boolean) => void
+  /** Shows a file in the main window. */
+  'activity:file': (path: string) => void
+  'orchestra:runs': (projectId: string) => OrchestraRun[]
+  'orchestra:start': (projectId: string, teamId: string, task: string, permission: PermissionProfile) => OrchestraRun
+  'orchestra:stop': (runId: string) => void
+  /** Carries on with the steps that are not done. */
+  'orchestra:resume': (runId: string, projectId: string) => void
   'agents:refresh': () => AgentInfo[]
   'agents:connect': (id: AgentId) => AgentInfo[]
   'agents:disconnect': (id: AgentId) => AgentInfo[]
@@ -136,9 +149,10 @@ export const CHANNELS = [
   'projects:list', 'projects:pick', 'projects:create', 'projects:open', 'projects:remove',
   'files:list', 'files:read', 'files:save', 'files:create', 'files:rename', 'files:duplicate', 'files:trash',
   'files:reveal', 'files:index', 'files:search',
-  'conversations:list', 'conversations:create', 'conversations:update', 'conversations:delete',
+  'conversations:list', 'conversations:get', 'conversations:create', 'conversations:update', 'conversations:delete',
   'conversations:messages', 'conversations:activity', 'conversations:changes', 'conversations:attachment',
   'conversations:isolate', 'conversations:compare', 'copy:changes', 'copy:diff', 'copy:apply',
+  'activity:open', 'activity:follow', 'activity:pin', 'activity:file', 'orchestra:runs', 'orchestra:start', 'orchestra:stop', 'orchestra:resume',
   'agent:send', 'agent:interrupt', 'agent:running', 'agents:list', 'agents:refresh', 'agents:connect',
   'agents:disconnect', 'agents:login', 'agents:expect', 'local:state', 'local:pull', 'local:cancel', 'local:remove', 'agents:setApiKey', 'agents:handover', 'agents:switch',
   'approvals:list', 'approvals:resolve', 'changes:diff', 'changes:revert',
@@ -157,7 +171,7 @@ void _exhaustive
 
 export const PUSH_CHANNELS = [
   'message:upsert', 'message:delta', 'activity:upsert', 'conversation:upsert', 'turn:state', 'turn:plan', 'turn:waiting', 'turn:usage',
-  'turn:changes', 'speech:status', 'approval:request', 'approval:resolved', 'agents:updated', 'files:changed', 'local:pulls', 'preview:url', 'preview:problem', 'terminal:data',
+  'turn:changes', 'speech:status', 'approval:request', 'approval:resolved', 'agents:updated', 'orchestra:run', 'activity:target', 'files:show', 'files:changed', 'local:pulls', 'preview:url', 'preview:problem', 'terminal:data',
   'terminal:exit', 'log', 'notice', 'menu'
 ] as const satisfies readonly PushEvent[]
 

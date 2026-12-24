@@ -13,7 +13,7 @@ import { SwitchDialog } from '@/components/SwitchDialog'
 import { TitleBar } from '@/components/TitleBar'
 import { Toasts } from '@/components/Toasts'
 import { Button, ConfirmProvider, IconButton, TipProvider, useConfirm } from '@/components/ui'
-import { on } from '@/lib/api'
+import { api, on } from '@/lib/api'
 import { closing, runCommand } from '@/lib/commands'
 import { useApplyTheme, useReducedMotion } from '@/lib/theme'
 import { cn } from '@/lib/utils'
@@ -28,18 +28,24 @@ const Live = lazy(() => import('@/features/Live'))
 const Diff = lazy(() => import('@/features/Diff'))
 const Comparison = lazy(() => import('@/features/Compare').then((m) => ({ default: m.Comparison })))
 const Onboarding = lazy(() => import('@/features/Onboarding'))
-const PAGES = { home: Home, agents: lazy(() => import('@/features/Agents')), memory: lazy(() => import('@/features/Memory')), tasks: lazy(() => import('@/features/Tasks')), timeline: lazy(() => import('@/features/Timeline')), compare: lazy(() => import('@/features/Compare')), extensions: lazy(() => import('@/features/Extensions')), settings: lazy(() => import('@/features/Settings')) }
+const PAGES = { home: Home, agents: lazy(() => import('@/features/Agents')), orchestra: lazy(() => import('@/features/Orchestra')), memory: lazy(() => import('@/features/Memory')), tasks: lazy(() => import('@/features/Tasks')), timeline: lazy(() => import('@/features/Timeline')), compare: lazy(() => import('@/features/Compare')), extensions: lazy(() => import('@/features/Extensions')), settings: lazy(() => import('@/features/Settings')) }
 
-class Boundary extends Component<{ children: ReactNode }, { error: Error | null }> {
-  override state = { error: null as Error | null }
+class Boundary extends Component<{ children: ReactNode }, { error: Error | null; shown: boolean }> {
+  override state = { error: null as Error | null, shown: false }
+  private retried = false
   static getDerivedStateFromError = (error: Error) => ({ error })
+  /** A fault often passes, so the view is drawn once more before anyone is bothered with it. */
   override componentDidCatch(error: Error, info: ErrorInfo): void {
     console.error(error, info.componentStack)
+    if (this.retried) this.setState({ shown: true })
+    else setTimeout(() => this.setState({ error: null }), 200)
+    this.retried = true
   }
   override render(): ReactNode {
     if (!this.state.error) return this.props.children
+    if (!this.state.shown) return null
     return (
-      <div role="alert" className="grid h-full place-items-center p-8 text-center"><div><p className="font-semibold">This view ran into a problem</p><p className="selectable mt-1 max-w-md text-text-2">{this.state.error.message}</p><Button className="mt-4" onClick={() => this.setState({ error: null })}>Try again</Button></div></div>
+      <div role="alert" className="grid h-full place-items-center p-8 text-center"><div><p className="font-semibold">This view could not be shown</p><p className="mt-1 max-w-md text-text-2">The rest of the app still works, and your conversations and files are not affected.</p><Button className="mt-4" onClick={() => this.setState({ error: null, shown: false })}>Try again</Button></div></div>
     )
   }
 }
@@ -55,6 +61,9 @@ function Root() {
   const onboarded = useApp((s) => s.settings.onboarded)
   const reduced = useReducedMotion()
   useEffect(() => { void useApp.getState().boot() }, [])
+  useEffect(() => on('files:show', ({ path }) => useApp.getState().openFile(path)), [])
+  // The separate window follows the folder's chat.
+  useEffect(() => useApp.subscribe((s, prev) => { if (s.chatId && s.chatId !== prev.chatId) void api('activity:follow', s.chatId) }), [])
   useEffect(() => on('menu', ({ command }) => runCommand(command)), [])
   return (
     <MotionConfig reducedMotion={reduced ? 'always' : 'never'}>

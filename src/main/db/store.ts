@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import type { SQLInputValue } from 'node:sqlite'
 import {
   DEFAULT_SETTINGS, type ActivityEvent, type Attachment, type Conversation, type FileChange, type Memory,
-  type Message, type Settings, type Task, type TimelineQuery, type Usage
+  type Message, type OrchestraRun, type Settings, type Task, type TimelineQuery, type Usage
 } from '@shared/types'
 import type { Database, Row } from './database'
 
@@ -129,7 +129,7 @@ export class Store {
     return this.settings()
   }
   resetSettings(): Settings {
-    this.db.run("DELETE FROM settings WHERE key NOT IN ('onboarded', 'customAgents', 'customProviders', 'roles', 'mcpServers', 'permissionRules', 'bookmarks')")
+    this.db.run("DELETE FROM settings WHERE key NOT IN ('onboarded', 'customAgents', 'customProviders', 'roles', 'teams', 'ruleSets', 'mcpServers', 'permissionRules', 'bookmarks')")
     return this.settings()
   }
 
@@ -279,6 +279,14 @@ export class Store {
     const now = Date.now()
     this.db.run("UPDATE messages SET status = 'cancelled' WHERE status = 'streaming'")
     this.db.run("UPDATE events SET status = 'cancelled', ended_at = ? WHERE status IN ('running','waiting')", now)
+  }
+
+  // Orchestra ------------------------------------------------------------
+  saveRun(run: OrchestraRun): void {
+    this.db.run('INSERT INTO orchestra_runs(id, project_id, conversation_id, started_at, data) VALUES (?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data = excluded.data', run.id, run.projectId, run.conversationId, run.startedAt, JSON.stringify(run))
+  }
+  runs(projectId: string): OrchestraRun[] {
+    return this.db.all('SELECT data FROM orchestra_runs WHERE project_id = ? ORDER BY started_at DESC LIMIT 20', projectId).map((r) => JSON.parse(r.data as string) as OrchestraRun)
   }
 
   // Checkpoints and changes ----------------------------------------------

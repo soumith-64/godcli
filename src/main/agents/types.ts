@@ -12,6 +12,8 @@ export type AgentEvent =
   | { type: 'usage'; usage: Usage }
   /** Which model is being asked now, and a remark when it is slow to answer. */
   | { type: 'model'; name: string; note: string | null }
+  /** Something arrived that is not shown, such as thinking. It proves that the agent is not stuck. */
+  | { type: 'alive' }
   | { type: 'notice'; level: 'info' | 'warn'; text: string }
 
 export interface ApprovalAsk extends ProposedAction {
@@ -73,6 +75,8 @@ export interface TurnOutcome {
   busy?: boolean
   /** The free requests of the day are gone. */
   freeLimitOver?: boolean
+  /** Nothing arrived for so long that it was stopped. */
+  slow?: boolean
 }
 
 export interface AgentSession {
