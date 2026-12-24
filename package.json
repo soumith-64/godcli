@@ -5,6 +5,7 @@
   "private": true,
   "description": "Your agents. Your memory. Your machine.",
   "author": "NeuroDesk AI",
+  "license": "MIT",
   "main": "out/main/index.js",
   "type": "module",
   "devDependencies": {
