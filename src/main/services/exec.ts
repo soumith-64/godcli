@@ -48,7 +48,9 @@ export const shellEnv = (): NodeJS.ProcessEnv => cached ?? process.env
 
 const EXTRA_DIRS = isWindows
   ? [join(homedir(), 'AppData', 'Roaming', 'npm'), join(homedir(), '.local', 'bin')]
-  : ['/opt/homebrew/bin', '/usr/local/bin', join(homedir(), '.local', 'bin'), join(homedir(), '.npm-global', 'bin'), join(homedir(), '.bun', 'bin'), join(homedir(), '.volta', 'bin')]
+  : ['/opt/homebrew/bin', '/usr/local/bin', join(homedir(), '.local', 'bin'), join(homedir(), '.npm-global', 'bin'), join(homedir(), '.bun', 'bin'), join(homedir(), '.volta', 'bin'),
+    // The ChatGPT app for Mac brings the whole Codex program with it. It comes last, so an installed Codex is used first.
+    ...(process.platform === 'darwin' ? ['/Applications/ChatGPT.app/Contents/Resources/codex-cli/bin'] : [])]
 
 /**
  * Apps started from Finder or the Dock get a minimal PATH, so agents installed with Homebrew, npm or nvm
