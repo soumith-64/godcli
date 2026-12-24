@@ -1,0 +1,128 @@
+import type {
+  ActivityEvent, AgentId, AgentInfo, ApprovalDecision, ApprovalRequest, Conversation, DiffContent, FileChange,
+  FileContent, FileEntry, GitCommit, GitStatus, Handover, LogEntry, Memory, MemoryInput, MemoryPatch, Message,
+  PendingAttachment, PermissionProfile, Project, PushEvent, PushEvents, RevertResult, SaveResult, SearchHit, Settings,
+  StorageStats, Task, TerminalInfo, TimelineQuery
+} from './types'
+
+/** Every renderer-to-main call. The preload allowlist and the main validators are both keyed by this map. */
+export interface IpcApi {
+  'app:info': () => { version: string; platform: string; electron: string; chrome: string; node: string; locale: string; timeZone: string }
+  'app:openExternal': (url: string) => void
+  'settings:get': () => Settings
+  'settings:set': (patch: Partial<Settings>) => Settings
+  'settings:reset': () => Settings
+
+  'projects:list': () => Project[]
+  'projects:pick': () => Project | null
+  'projects:create': (name: string) => Project | null
+  'projects:open': (id: string) => Project
+  'projects:remove': (id: string) => void
+
+  'files:list': (projectId: string, dir: string) => FileEntry[]
+  'files:read': (projectId: string, path: string) => FileContent
+  'files:save': (projectId: string, path: string, content: string, expectedMtime: number | null) => SaveResult
+  'files:create': (projectId: string, path: string, isDir: boolean) => void
+  'files:rename': (projectId: string, from: string, to: string) => void
+  'files:duplicate': (projectId: string, path: string) => string
+  'files:trash': (projectId: string, path: string) => void
+  'files:reveal': (projectId: string, path: string) => void
+  'files:index': (projectId: string) => string[]
+  'files:search': (projectId: string, query: string) => SearchHit[]
+
+  'conversations:list': (projectId: string) => Conversation[]
+  'conversations:create': (projectId: string, agentId: AgentId) => Conversation
+  'conversations:update': (id: string, patch: { title?: string; model?: string | null; effort?: string | null; permission?: PermissionProfile; draft?: string }) => Conversation
+  'conversations:delete': (id: string) => void
+  'conversations:messages': (id: string, before: number | null) => Message[]
+  'conversations:activity': (id: string) => ActivityEvent[]
+  'conversations:changes': (id: string) => FileChange[]
+  'conversations:attachment': (attachmentId: string) => string | null
+
+  'agent:send': (conversationId: string, text: string, attachments: PendingAttachment[]) => void
+  'agent:interrupt': (conversationId: string) => void
+  'agent:running': () => string[]
+  'agents:list': () => AgentInfo[]
+  'agents:refresh': () => AgentInfo[]
+  'agents:connect': (id: AgentId) => AgentInfo[]
+  'agents:disconnect': (id: AgentId) => AgentInfo[]
+  'agents:login': (id: AgentId) => { url: string | null; command: string | null }
+  'agents:setApiKey': (id: AgentId, key: string | null) => AgentInfo[]
+  'agents:handover': (conversationId: string) => Handover
+  'agents:switch': (conversationId: string, agentId: AgentId, handover: string) => Conversation
+
+  'approvals:list': () => ApprovalRequest[]
+  'approvals:resolve': (id: string, decision: ApprovalDecision) => void
+
+  'changes:diff': (changeId: string) => DiffContent
+  'changes:revert': (changeId: string, force: boolean) => RevertResult
+
+  'memory:list': (projectId: string, query: string, includeArchived: boolean) => Memory[]
+  'memory:create': (projectId: string, input: MemoryInput) => Memory
+  'memory:update': (id: string, patch: MemoryPatch) => Memory
+  'memory:delete': (id: string) => void
+  'memory:export': (projectId: string) => boolean
+  'memory:import': (projectId: string) => number
+
+  'tasks:list': (projectId: string) => Task[]
+  'tasks:create': (projectId: string, input: Pick<Task, 'title' | 'description' | 'priority'>) => Task
+  'tasks:update': (id: string, patch: Partial<Pick<Task, 'title' | 'description' | 'priority' | 'status' | 'agentId' | 'conversationId'>>) => Task
+  'tasks:delete': (id: string) => void
+
+  'timeline:query': (query: TimelineQuery) => ActivityEvent[]
+
+  'git:status': (projectId: string) => GitStatus
+  'git:stage': (projectId: string, paths: string[], staged: boolean) => void
+  'git:commit': (projectId: string, message: string) => void
+  'git:log': (projectId: string) => GitCommit[]
+  'git:branches': (projectId: string) => string[]
+  'git:checkout': (projectId: string, branch: string, create: boolean) => void
+  'git:diff': (projectId: string, path: string, staged: boolean) => DiffContent
+  'git:sync': (projectId: string, action: 'fetch' | 'pull' | 'push') => string
+  'git:init': (projectId: string) => void
+
+  'terminal:create': (projectId: string | null, cols: number, rows: number) => TerminalInfo
+  'terminal:write': (id: string, data: string) => void
+  'terminal:resize': (id: string, cols: number, rows: number) => void
+  'terminal:kill': (id: string) => void
+
+  'logs:list': () => LogEntry[]
+  'privacy:stats': () => StorageStats
+  'privacy:clear': (what: 'conversations' | 'memories' | 'attachments' | 'checkpoints') => void
+  'privacy:export': () => boolean
+}
+
+export type Channel = keyof IpcApi
+
+/** Runtime allowlist. `satisfies` plus the exhaustiveness check below keep it in step with IpcApi. */
+export const CHANNELS = [
+  'app:info', 'app:openExternal', 'settings:get', 'settings:set', 'settings:reset',
+  'projects:list', 'projects:pick', 'projects:create', 'projects:open', 'projects:remove',
+  'files:list', 'files:read', 'files:save', 'files:create', 'files:rename', 'files:duplicate', 'files:trash',
+  'files:reveal', 'files:index', 'files:search',
+  'conversations:list', 'conversations:create', 'conversations:update', 'conversations:delete',
+  'conversations:messages', 'conversations:activity', 'conversations:changes', 'conversations:attachment',
+  'agent:send', 'agent:interrupt', 'agent:running', 'agents:list', 'agents:refresh', 'agents:connect',
+  'agents:disconnect', 'agents:login', 'agents:setApiKey', 'agents:handover', 'agents:switch',
+  'approvals:list', 'approvals:resolve', 'changes:diff', 'changes:revert',
+  'memory:list', 'memory:create', 'memory:update', 'memory:delete', 'memory:export', 'memory:import',
+  'tasks:list', 'tasks:create', 'tasks:update', 'tasks:delete', 'timeline:query',
+  'git:status', 'git:stage', 'git:commit', 'git:log', 'git:branches', 'git:checkout', 'git:diff', 'git:sync', 'git:init',
+  'terminal:create', 'terminal:write', 'terminal:resize', 'terminal:kill',
+  'logs:list', 'privacy:stats', 'privacy:clear', 'privacy:export'
+] as const satisfies readonly Channel[]
+
+type Missing = Exclude<Channel, (typeof CHANNELS)[number]>
+const _exhaustive: Missing extends never ? true : Missing = true
+void _exhaustive
+
+export const PUSH_CHANNELS = [
+  'message:upsert', 'message:delta', 'activity:upsert', 'conversation:upsert', 'turn:state', 'turn:plan', 'turn:usage',
+  'turn:changes', 'approval:request', 'approval:resolved', 'agents:updated', 'files:changed', 'terminal:data',
+  'terminal:exit', 'log', 'notice', 'menu'
+] as const satisfies readonly PushEvent[]
+
+export interface Bridge {
+  invoke<C extends Channel>(channel: C, ...args: Parameters<IpcApi[C]>): Promise<ReturnType<IpcApi[C]>>
+  on<E extends PushEvent>(event: E, listener: (payload: PushEvents[E]) => void): () => void
+}

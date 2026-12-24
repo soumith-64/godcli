@@ -1,0 +1,294 @@
+import { create } from 'zustand'
+import {
+  DEFAULT_SETTINGS, type AgentInfo, type ApprovalRequest, type Conversation, type GitStatus, type LayoutState, type LogEntry, type Project, type Settings
+} from '@shared/types'
+import type { IpcApi } from '@shared/ipc'
+import { api, errorText, on } from '@/lib/api'
+import { basename } from '@/lib/utils'
+import { useDocs } from './docs'
+
+export type PageId = 'home' | 'agents' | 'memory' | 'tasks' | 'timeline' | 'settings'
+export type Tab =
+  | { id: string; type: 'page'; page: PageId }
+  | { id: string; type: 'chat'; conversationId: string }
+  | { id: string; type: 'file'; path: string }
+  | { id: string; type: 'diff'; title: string; source: { change: string } | { git: string; staged: boolean } }
+export type SidebarView = 'files' | 'search' | 'conversations' | 'git'
+export type BottomView = 'terminal' | 'problems' | 'logs'
+export interface Notice {
+  id: number
+  level: 'info' | 'warn' | 'error' | 'success'
+  text: string
+  time: number
+}
+export interface Problem {
+  path: string
+  line: number
+  message: string
+  severity: 'error' | 'warning'
+}
+
+interface AppState {
+  ready: boolean
+  info: ReturnType<IpcApi['app:info']> | null
+  settings: Settings
+  projects: Project[]
+  project: Project | null
+  conversations: Conversation[]
+  agents: AgentInfo[]
+  approvals: ApprovalRequest[]
+  git: GitStatus | null
+  files: string[]
+  tabs: Tab[]
+  activeTab: string
+  sidebarView: SidebarView
+  bottomView: BottomView
+  focusMode: boolean
+  palette: null | 'commands' | 'files'
+  toasts: Notice[]
+  notices: Notice[]
+  unread: number
+  logs: LogEntry[]
+  problems: Problem[]
+  switching: { conversationId: string; agentId: string } | null
+
+  boot(): Promise<void>
+  setSettings(patch: Partial<Settings>): Promise<void>
+  setLayout(patch: Partial<LayoutState>): void
+  openProject(id: string): Promise<void>
+  pickProject(): Promise<void>
+  open(tab: Tab): void
+  openPage(page: PageId): void
+  openFile(path: string, line?: number): void
+  openChat(conversationId: string): void
+  closeTab(id: string): void
+  newConversation(agentId?: string, draft?: string): Promise<Conversation | null>
+  patchConversation(id: string, patch: Parameters<IpcApi['conversations:update']>[1]): Promise<void>
+  deleteConversation(id: string): Promise<void>
+  refreshGit(): Promise<void>
+  notify(level: Notice['level'], text: string): void
+  dismiss(id: number): void
+}
+
+let noticeId = 0
+let layoutTimer: ReturnType<typeof setTimeout> | undefined
+const HOME: Tab = { id: 'page:home', type: 'page', page: 'home' }
+
+const tabsKey = (projectId: string): string => `tabs:${projectId}`
+function restoreTabs(projectId: string, conversations: Conversation[]): { tabs: Tab[]; activeTab: string } {
+  try {
+    const saved = JSON.parse(localStorage.getItem(tabsKey(projectId)) ?? 'null') as { tabs: Tab[]; activeTab: string } | null
+    const tabs = saved?.tabs.filter((t) => t.type !== 'chat' || conversations.some((c) => c.id === t.conversationId)) ?? []
+    if (tabs.length > 0) return { tabs, activeTab: tabs.some((t) => t.id === saved!.activeTab) ? saved!.activeTab : tabs[0]!.id }
+  } catch {
+    // Unreadable tab state is not worth reporting; start with the home page.
+  }
+  return { tabs: [HOME], activeTab: HOME.id }
+}
+
+export const useApp = create<AppState>()((set, get) => ({
+  ready: false,
+  info: null,
+  settings: DEFAULT_SETTINGS,
+  projects: [],
+  project: null,
+  conversations: [],
+  agents: [],
+  approvals: [],
+  git: null,
+  files: [],
+  tabs: [HOME],
+  activeTab: HOME.id,
+  sidebarView: 'files',
+  bottomView: 'terminal',
+  focusMode: false,
+  palette: null,
+  toasts: [],
+  notices: [],
+  unread: 0,
+  logs: [],
+  problems: [],
+  switching: null,
+
+  async boot() {
+    const [info, settings, projects, agents, approvals, logs] = await Promise.all([
+      api('app:info'), api('settings:get'), api('projects:list'), api('agents:list'), api('approvals:list'), api('logs:list')
+    ])
+    set({ info, settings, projects, agents, approvals, logs })
+    const last = projects.find((p) => p.exists)
+    if (last) await get().openProject(last.id)
+    set({ ready: true })
+  },
+  async setSettings(patch) {
+    set({ settings: { ...get().settings, ...patch } })
+    try {
+      set({ settings: await api('settings:set', patch) })
+    } catch (error) {
+      set({ settings: await api('settings:get') })
+      get().notify('error', errorText(error))
+    }
+  },
+  setLayout(patch) {
+    const layout = { ...get().settings.layout, ...patch }
+    set({ settings: { ...get().settings, layout } })
+    clearTimeout(layoutTimer)
+    layoutTimer = setTimeout(() => void api('settings:set', { layout: get().settings.layout }), 300)
+  },
+  async openProject(id) {
+    if (get().project?.id === id) return
+    if (useDocs.getState().dirtyPaths().length > 0) {
+      get().notify('warn', 'Save or close your unsaved files before switching projects.')
+      return
+    }
+    try {
+      const project = await api('projects:open', id)
+      const conversations = await api('conversations:list', id)
+      useDocs.getState().reset()
+      set({ project, conversations, git: null, files: [], problems: [], projects: await api('projects:list'), ...restoreTabs(id, conversations) })
+      void get().refreshGit()
+      void api('files:index', id).then((files) => { if (get().project?.id === id) set({ files }) }).catch(() => {})
+    } catch (error) {
+      get().notify('error', errorText(error))
+    }
+  },
+  async pickProject() {
+    try {
+      const picked = await api('projects:pick')
+      if (picked) await get().openProject(picked.id)
+    } catch (error) {
+      get().notify('error', errorText(error))
+    }
+  },
+  open(tab) {
+    const { tabs, activeTab } = get()
+    if (!tabs.some((t) => t.id === tab.id)) {
+      const at = tabs.findIndex((t) => t.id === activeTab)
+      set({ tabs: tabs.toSpliced(at + 1, 0, tab) })
+    }
+    set({ activeTab: tab.id })
+  },
+  openPage: (page) => get().open({ id: `page:${page}`, type: 'page', page }),
+  openFile(path, line) {
+    if (line) useDocs.getState().revealLine(path, line)
+    get().open({ id: `file:${path}`, type: 'file', path })
+  },
+  openChat: (conversationId) => get().open({ id: `chat:${conversationId}`, type: 'chat', conversationId }),
+  closeTab(id) {
+    const { tabs, activeTab } = get()
+    const at = tabs.findIndex((t) => t.id === id)
+    if (at < 0) return
+    const tab = tabs[at]!
+    if (tab.type === 'file') useDocs.getState().close(tab.path)
+    const next = tabs.toSpliced(at, 1)
+    if (next.length === 0) next.push(HOME)
+    set({ tabs: next, ...(activeTab === id ? { activeTab: next[Math.min(at, next.length - 1)]!.id } : {}) })
+  },
+  async newConversation(agentId, draft) {
+    const { project, settings, agents } = get()
+    if (!project) {
+      get().notify('info', 'Open a project first.')
+      return null
+    }
+    const wanted = agentId ?? settings.defaultAgent
+    const agent = agents.some((a) => a.id === wanted) ? wanted : 'claude'
+    try {
+      let conversation = await api('conversations:create', project.id, agent)
+      if (draft) conversation = await api('conversations:update', conversation.id, { draft })
+      set({ conversations: [conversation, ...get().conversations.filter((c) => c.id !== conversation.id)] })
+      get().openChat(conversation.id)
+      return conversation
+    } catch (error) {
+      get().notify('error', errorText(error))
+      return null
+    }
+  },
+  async patchConversation(id, patch) {
+    try {
+      const next = await api('conversations:update', id, patch)
+      set({ conversations: get().conversations.map((c) => (c.id === id ? next : c)) })
+    } catch (error) {
+      get().notify('error', errorText(error))
+    }
+  },
+  async deleteConversation(id) {
+    try {
+      await api('conversations:delete', id)
+      get().closeTab(`chat:${id}`)
+      set({ conversations: get().conversations.filter((c) => c.id !== id) })
+    } catch (error) {
+      get().notify('error', errorText(error))
+    }
+  },
+  async refreshGit() {
+    const { project } = get()
+    if (!project) return
+    const git = await api('git:status', project.id).catch(() => null)
+    if (get().project?.id === project.id) set({ git })
+  },
+  notify(level, text) {
+    const notice: Notice = { id: ++noticeId, level, text, time: Date.now() }
+    set({ toasts: [...get().toasts.slice(-3), notice], notices: [notice, ...get().notices].slice(0, 60), unread: get().unread + 1 })
+    setTimeout(() => get().dismiss(notice.id), level === 'error' ? 9000 : 5000)
+  },
+  dismiss: (id) => set({ toasts: get().toasts.filter((t) => t.id !== id) })
+}))
+
+useApp.subscribe((s, prev) => {
+  if (s.project && s.ready && (s.tabs !== prev.tabs || s.activeTab !== prev.activeTab) && s.project === prev.project) {
+    localStorage.setItem(tabsKey(s.project.id), JSON.stringify({ tabs: s.tabs, activeTab: s.activeTab }))
+  }
+})
+
+let gitTimer: ReturnType<typeof setTimeout> | undefined
+const listeners = new Set<(paths: string[]) => void>()
+/** Lets the file tree refresh the folders that changed. */
+export const onFilesChanged = (fn: (paths: string[]) => void): (() => void) => {
+  listeners.add(fn)
+  return () => listeners.delete(fn)
+}
+
+export function subscribeToMain(): void {
+  const { getState: get, setState: set } = useApp
+  on('agents:updated', (agents) => set({ agents }))
+  on('approval:request', (request) => {
+    set({ approvals: [...get().approvals, request] })
+    const active = get().tabs.find((t) => t.id === get().activeTab)
+    if (active?.type !== 'chat' || active.conversationId !== request.conversationId) get().notify('warn', `Waiting for your approval: ${request.title}`)
+  })
+  on('approval:resolved', ({ id }) => set({ approvals: get().approvals.filter((a) => a.id !== id) }))
+  on('conversation:upsert', (c) => {
+    if (c.projectId === get().project?.id) set({ conversations: [c, ...get().conversations.filter((x) => x.id !== c.id)] })
+  })
+  on('notice', ({ level, text }) => get().notify(level, text))
+  on('log', (entry) => set({ logs: [...get().logs.slice(-999), entry] }))
+  on('files:changed', ({ projectId, paths }) => {
+    if (projectId !== get().project?.id) return
+    useDocs.getState().externalChange(paths)
+    for (const fn of listeners) fn(paths)
+    clearTimeout(gitTimer)
+    gitTimer = setTimeout(() => {
+      void get().refreshGit()
+      void api('files:index', projectId).then((files) => { if (get().project?.id === projectId) set({ files }) }).catch(() => {})
+    }, 400)
+  })
+}
+
+export const useActiveTab = (): Tab | undefined => useApp((s) => s.tabs.find((t) => t.id === s.activeTab))
+export function useActiveConversation(): Conversation | null {
+  return useApp((s) => {
+    const tab = s.tabs.find((t) => t.id === s.activeTab)
+    return tab?.type === 'chat' ? (s.conversations.find((c) => c.id === tab.conversationId) ?? null) : null
+  })
+}
+/** The agent whose identity the interface currently wears. */
+export const selectActiveAgent = (s: AppState): string => {
+  const tab = s.tabs.find((t) => t.id === s.activeTab)
+  const c = tab?.type === 'chat' ? s.conversations.find((x) => x.id === tab.conversationId) : undefined
+  return c?.agentId ?? s.settings.defaultAgent
+}
+export const tabTitle = (tab: Tab, conversations: Conversation[]): string => {
+  if (tab.type === 'chat') return conversations.find((c) => c.id === tab.conversationId)?.title ?? 'Conversation'
+  if (tab.type === 'file') return basename(tab.path)
+  if (tab.type === 'diff') return tab.title
+  return { home: 'Home', agents: 'Agents', memory: 'Shared memory', tasks: 'Tasks', timeline: 'History', settings: 'Settings' }[tab.page]
+}
