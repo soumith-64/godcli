@@ -9,7 +9,7 @@
 </div>
 
 > [!NOTE]
-> **This is an early build (0.1.0).** It works on Linux, where it is developed and tested. On a Mac with an Apple chip it installs and starts, but it hasn't been tried out fully there. It has not been run on Windows, and no answer from a real AI account or key has been seen yet. [What works today](#what-works-today) has the honest list.
+> **This is an early build (0.1.0).** It works on Linux, where it is developed and tested. On a Mac with an Apple chip it installs, starts and has answered a short message using a real Google key. Real coding tasks, other companies' keys and accounts, and Windows have not been tried yet. [What works today](#what-works-today) has the honest list.
 
 ## See it work
 
@@ -266,10 +266,10 @@ The project is private until its owner opens it. You need to be invited before y
 | Shared memory, tasks, history, handover between agents | Works |
 | Comparing agents, roles, rules, extensions, split view | Works |
 | Documents, text from pictures, speech to text | Works |
-| Gemini, Claude, OpenAI, Grok and local models used directly | Built. A real Google key connects, but no answer from a real model has been seen yet |
+| Gemini, Claude, OpenAI, Grok and local models used directly | Built. Gemini has answered a short message with a real key. Real coding tasks and the others are not tried yet |
 | GitHub Copilot and Antigravity | Built. Not tried with a real account |
 | Taking screenshots | Built. Not tried on a real screen |
-| macOS | Installs and starts on an Apple chip. Not tried out fully yet |
+| macOS | Installs, starts and answers a message on an Apple chip. Not tried out fully yet |
 | Windows | Built for. Not run yet |
 | Ready-made installers and updates | Not yet |
 
