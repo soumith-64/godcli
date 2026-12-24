@@ -40,9 +40,14 @@ const setup = (file: string): Promise<void> => new Promise((done, failed) => {
 })
 
 async function windows(file: string): Promise<void> {
-  const signed = await run('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', '$s = Get-AuthenticodeSignature -LiteralPath $env:LINKIT_FILE; "$($s.Status)|$($s.SignerCertificate.Subject)"'], { env: { ...process.env, LINKIT_FILE: file }, timeout: 120_000 })
+  // Started from PowerShell 7, this would inherit that version's modules, which Windows PowerShell cannot load.
+  const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => name.toLowerCase() !== 'psmodulepath'))
+  const signed = await run('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', '$s = Get-AuthenticodeSignature -LiteralPath $env:LINKIT_FILE; "$($s.Status)|$($s.SignerCertificate.Subject)"'], { env: { ...env, LINKIT_FILE: file }, timeout: 120_000 })
   const [status, subject = ''] = signed.stdout.trim().split('|')
-  if (status !== 'Valid' || !/(^|, )O=Ollama Inc\.(,|$)/.test(subject)) throw new Error(NOT_GENUINE)
+  if (status !== 'Valid' || !/(^|, )O=Ollama Inc\.(,|$)/.test(subject)) {
+    log.error('ollama', `Signature: ${status || 'not read'}, ${subject || 'no signer'}. ${signed.stderr.trim().slice(0, 500)}`)
+    throw new Error(status ? NOT_GENUINE : 'Windows could not check the signature of the Ollama installer, so it was not run. Get Ollama from ollama.com instead.')
+  }
   // Tells Ollama to start without opening its window.
   const marker = join(process.env.LOCALAPPDATA ?? join(homedir(), 'AppData/Local'), 'Ollama')
   await mkdir(marker, { recursive: true })
