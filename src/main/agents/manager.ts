@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { extname, join, relative, sep } from 'node:path'
+import { extname, join, relative, resolve, sep } from 'node:path'
 import type {
   ActivityEvent, AgentInfo, ApplyResult, ApprovalDecision, ApprovalRequest, Attachment, Conversation, CopyChange, DiffContent, FileChange, Handover, McpServer,
   Message, PendingAttachment, PushEvent, PushEvents, Role, RunningProcess, Settings
@@ -434,7 +434,7 @@ export class AgentManager {
         }, 1000)
         break
       case 'tool-start': {
-        const files = event.detail.files?.map((f) => (isInside(turn.root, f) ? relative(turn.root, f).replaceAll('\\', '/') || '.' : f))
+        const files = event.detail.files?.map((f) => (isInside(turn.root, f) ? relative(turn.root, resolve(turn.root, f)).replaceAll('\\', '/') || '.' : f))
         const existing = turn.events.get(event.callId)
         if (existing) break
         turn.answerFrom = turn.message.content.length

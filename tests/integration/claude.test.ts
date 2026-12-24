@@ -36,7 +36,7 @@ describe.skipIf(!which('claude'))('Claude Code', () => {
     await setup([])
     const file = join(h.project, 'hello.txt')
     await server.close()
-    server = await anthropicServer([{ tool: 'Write', input: { file_path: file, content: 'hello\n' } }, { text: 'I created hello.txt for you.' }])
+    server = await anthropicServer([{ tool: 'Write', input: { file_path: 'hello.txt', content: 'hello\n' } }, { text: 'I created hello.txt for you.' }])
     process.env.ANTHROPIC_BASE_URL = server.url
     const c = h.conversation('claude', 'manual')
     await h.manager.send(c.id, 'Create hello.txt', [])

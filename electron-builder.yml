@@ -22,7 +22,10 @@ afterPack: scripts/fix-pty.mjs
 publish: null
 mac:
   category: public.app-category.developer-tools
-  target: [{ target: dmg, arch: [arm64, x64] }]
+  target: dmg
+  # Signed for this computer only. Without any signature, Apple silicon refuses to start the app.
+  # Sharing it needs the owner's Developer ID certificate and notarisation instead.
+  identity: "-"
   hardenedRuntime: true
   extendInfo:
     NSMicrophoneUsageDescription: NeuroDesk AI turns what you say into text on this Mac while you hold a recording open.
