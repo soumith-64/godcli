@@ -2,6 +2,22 @@
 
 Newest first. Update after every milestone.
 
+## 2026-12-24: every phase built
+
+**State.** Phases 2 to 6 are built and phase 7 is ready for a first try on a Mac. [ROADMAP.md](ROADMAP.md) lists what is open.
+
+**Checked on Linux**
+- 97 unit and integration tests, type check and lint (warnings only).
+- The end-to-end run, both from source and against the packaged app. It now also covers comparing two agents in separate copies, breaking down a goal, documents, text in images, speech with the real Whisper model, split view, extensions, and an accessibility check of every main page.
+
+**Not checked**
+- macOS and Windows. Any real account, key or local model. Antigravity.
+- Capturing a screenshot, the microphone prompt on macOS, extensions through the real Gemini CLI, and the GitHub workflow.
+
+**Next**
+1. Install on the owner's Mac (`npm install && npm run dist:mac -- --arm64`), then try a real Google AI Studio key.
+2. Fix what that finds, then signing if the owner wants it.
+
 ## 2026-12-24: first working version
 
 **State.** Phase 1 is complete on Linux, with most of phases 2 and 3 and parts of 4 to 7. [ROADMAP.md](ROADMAP.md) lists what is missing.

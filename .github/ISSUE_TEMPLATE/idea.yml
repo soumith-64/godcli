@@ -1,0 +1,9 @@
+name: Idea
+description: Suggest a change
+labels: [idea]
+body:
+  - type: textarea
+    attributes: { label: What are you trying to do, description: The problem matters more than the solution. }
+    validations: { required: true }
+  - type: textarea
+    attributes: { label: What would help }

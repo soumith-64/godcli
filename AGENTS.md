@@ -11,7 +11,7 @@ Local-first Electron app that puts installed coding agents in one window with sh
 | `npm test` | Unit and integration tests |
 | `npm run e2e` | Build, then drive the real app |
 
-Integration and end-to-end tests run the real `claude`, `codex` and `gemini` programs from PATH against scripted local model servers. No account or tokens are used. Tests for a program that is not installed are skipped; `npm run e2e` needs both `claude` and `codex`. On a machine without a display, use `xvfb-run -a npm run e2e`. Set `E2E_SHOTS=<existing folder>` for screenshots.
+Integration and end-to-end tests run the real `claude`, `codex` and `gemini` programs from PATH against scripted local model servers. No account or tokens are used. Tests for a program that is not installed are skipped; `npm run e2e` needs both `claude` and `codex`. On a machine without a display, use `xvfb-run -a npm run e2e`. Set `E2E_SHOTS=<existing folder>` for screenshots, `E2E_APP=<program>` to test a packaged app, and `E2E_SPEECH=<unpacked sherpa-onnx-whisper-base folder>` to test speech with the real model.
 
 ## Rules from the owner
 
@@ -32,11 +32,13 @@ Integration and end-to-end tests run the real `claude`, `codex` and `gemini` pro
 - Every file path from the window goes through `resolveInside`.
 - Colours come from tokens in `src/shared/themes.ts`; `tests/unit/appearance.test.ts` checks their contrast.
 - Interface text is plain and short, in British spelling. No provider logos: agents get a letter and a colour.
+- A Zustand selector must not build a new array or object, or the page renders forever.
 - An effect must not return `scrollIntoView(...)`: Chromium now returns a promise from it and React treats it as a cleanup function.
 
 ## Provider facts worth keeping
 
 - Anthropic does not allow third-party apps to offer Claude.ai login. NeuroDesk runs the user's own unmodified `claude`, which handles its own sign-in, or takes an API key. Never bundle the Claude program (`electron-builder.yml` excludes it).
 - Claude Code gives newer models its task tools only with `CLAUDE_CODE_ENABLE_TODO_TOOLS=1`. The plan panel depends on it.
+- Since 18 June 2026 Gemini CLI refuses personal Google accounts. It needs an API key or a business licence.
 - Codex types can be regenerated with `codex app-server generate-ts`.
 - node-pty ships its macOS helper without the executable bit; `scripts/fix-pty.mjs` corrects it on install and when packaging.

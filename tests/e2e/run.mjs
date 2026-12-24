@@ -51,7 +51,8 @@ const microphone = speech ? ['--use-fake-device-for-media-stream', `--use-file-f
 
 const errors = []
 async function launch() {
-  const app = await electron.launch({ args: [resolve('.'), ...microphone, ...(process.getuid?.() === 0 ? ['--no-sandbox'] : [])], env })
+  const packaged = process.env.E2E_APP
+  const app = await electron.launch({ ...(packaged && { executablePath: resolve(packaged) }), args: [packaged ? `--user-data-dir=${join(dir, 'data')}` : resolve('.'), ...microphone, ...(process.getuid?.() === 0 ? ['--no-sandbox'] : [])], env })
   await app.evaluate(({ dialog }, path) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [path] }) }, project)
   const page = await app.firstWindow()
   page.setDefaultTimeout(20_000)
