@@ -39,7 +39,7 @@ export function turnMemory(prompt: string, answer: string, changes: FileChange[]
   if (changes.length === 0 && commands.length === 0) return null
   const failed = commands.filter((e) => e.status === 'failed')
   const parts = [`Request: ${clip(prompt.trim(), 500)}`]
-  if (answer) parts.push(`Outcome reported by the agent: ${clip(answer.split(/\n{2,}/).filter(Boolean).at(-1) ?? '', 700)}`)
+  if (answer) parts.push(`Outcome reported by the agent: ${clip(answer, 700)}`)
   if (changes.length) parts.push(`Files: ${clip(changes.map((c) => `${c.path} (${c.kind})`).join(', '), 800)}`)
   if (commands.length) parts.push(`Commands: ${clip(commands.map((e) => `${e.detail.command ?? e.title}${e.status === 'failed' ? ' (failed)' : ''}`).join('; '), 500)}`)
   return {

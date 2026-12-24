@@ -152,7 +152,7 @@ function Logs() {
   const logs = useApp((s) => s.logs)
   const [scope, setScope] = useState('')
   const end = useRef<HTMLDivElement>(null)
-  useEffect(() => end.current?.scrollIntoView({ block: 'nearest' }), [logs.length])
+  useEffect(() => { end.current?.scrollIntoView({ block: 'nearest' }) }, [logs.length])
   const shown = logs.filter((l) => !scope || l.scope === scope).slice(-400)
   return (
     <div className="flex h-full flex-col">

@@ -41,7 +41,12 @@ class Boundary extends Component<{ children: ReactNode }, { error: Error | null 
   }
 }
 
+/** Catches anything outside the panels' own boundaries, so a fault never leaves a blank window. */
 export default function App() {
+  return <Boundary><Root /></Boundary>
+}
+
+function Root() {
   useApplyTheme()
   const ready = useApp((s) => s.ready)
   const onboarded = useApp((s) => s.settings.onboarded)
@@ -114,7 +119,7 @@ function Tabs() {
   const { tabs, activeTab, conversations } = useApp()
   const docs = useDocs((s) => s.docs)
   const list = useRef<HTMLDivElement>(null)
-  useEffect(() => list.current?.querySelector('[aria-selected=true]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }), [activeTab])
+  useEffect(() => { list.current?.querySelector('[aria-selected=true]')?.parentElement?.scrollIntoView({ block: 'nearest', inline: 'nearest' }) }, [activeTab])
   const icon = (t: Tab): ReactNode => {
     if (t.type === 'chat') return <AgentGlyph id={conversations.find((c) => c.id === t.conversationId)?.agentId ?? ''} size={15} />
     if (t.type === 'file' || t.type === 'diff') return <FileGlyph path={t.type === 'file' ? t.path : t.title} />

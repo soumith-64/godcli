@@ -25,7 +25,10 @@ git('commit', '-qm', 'Start')
 
 const target = join(project, 'src/routes/health.ts')
 const claude = await anthropicServer([
-  { tool: 'TodoWrite', input: { todos: [{ content: 'Read the server', status: 'completed', activeForm: 'Reading' }, { content: 'Add a health route', status: 'in_progress', activeForm: 'Adding' }] } },
+{ tool: 'TaskCreate', input: { subject: 'Read the server', description: 'Find where routes are handled' } },
+  { tool: 'TaskCreate', input: { subject: 'Add a health route', description: 'Return ok' } },
+  { tool: 'TaskUpdate', input: { taskId: '1', status: 'completed' } },
+  { tool: 'TaskUpdate', input: { taskId: '2', status: 'in_progress' } },
   { tool: 'Read', input: { file_path: join(project, 'src/server.ts') } },
   { tool: 'Write', input: { file_path: target, content: "import type { ServerResponse } from 'node:http'\n\nexport function health(res: ServerResponse) {\n  res.end(JSON.stringify({ ok: true }))\n}\n" } },
   { text: 'I added a health route in `src/routes/health.ts`. It returns:\n\n```json\n{ "ok": true }\n```\n\nThe server does not call it yet:\n\n1. Import `health` in `src/server.ts`.\n2. Return it for `/health`.' }
@@ -43,7 +46,7 @@ async function launch() {
   await app.evaluate(({ dialog }, path) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [path] }) }, project)
   const page = await app.firstWindow()
   page.setDefaultTimeout(20_000)
-  page.on('pageerror', (e) => errors.push(e.message))
+  page.on('pageerror', (e) => errors.push(e.stack ?? e.message))
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()) })
   return { app, page }
 }
@@ -108,6 +111,7 @@ try {
   await page.getByRole('region', { name: 'Approval needed' }).waitFor()
   await page.waitForTimeout(700)
   await shot('06-approval')
+  await page.getByText('Plan, 1 of 2 done').waitFor()
   assert.equal(existsSync(target), false, 'nothing is written before approval')
   await button('Approve once').click()
   await page.getByText('The server does not call it yet').waitFor()

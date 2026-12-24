@@ -302,7 +302,7 @@ export const ANTIGRAVITY: AcpLaunch = {
   description: 'Runs the Antigravity CLI you have installed, through the Agent Client Protocol.',
   bin: 'agy',
   args: ['acp'],
-  installHelp: { command: 'agy acp --help', url: 'https://antigravity.google/docs/cli/acp/' },
+  installHelp: { command: process.platform === 'win32' ? 'irm https://antigravity.google/cli/install.ps1 | iex' : 'curl -fsSL https://antigravity.google/cli/install.sh | bash', url: 'https://antigravity.google/docs/cli/acp/' },
   loginCommand: 'agy acp --login',
   apiKeyEnv: null,
   notice: null

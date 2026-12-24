@@ -54,7 +54,7 @@ export default function Tasks() {
         <input aria-label="New task" className="field" placeholder="Add a task" value={title} onChange={(e) => setTitle(e.target.value)} /><Button type="submit" disabled={!title.trim()}><Plus size={14} />Add</Button>
       </form>
       {tasks && (board
-        ? <div className="flex gap-3 overflow-x-auto pb-3">{columns.map((s) => <section key={s} aria-label={TASK_LABELS[s]} onDragOver={(e) => e.preventDefault()} onDrop={drop(s)} className="flex min-h-56 w-64 shrink-0 flex-col gap-2 rounded-lg bg-text/[0.035] p-2"><h2 className="px-1 text-xs font-semibold text-text-2">{TASK_LABELS[s]} <span className="font-normal text-text-3 tabular-nums">{tasks.filter((t) => t.status === s).length}</span></h2>{tasks.filter((t) => t.status === s).map(card)}</section>)}</div>
+        ? <div className="flex gap-3 overflow-x-auto pb-3">{columns.map((s) => <section key={s} aria-label={TASK_LABELS[s]} onDragOver={(e) => e.preventDefault()} onDrop={drop(s)} className="flex min-h-56 min-w-52 flex-1 flex-col gap-2 rounded-lg bg-text/[0.035] p-2"><h2 className="px-1 text-xs font-semibold text-text-2">{TASK_LABELS[s]} <span className="font-normal text-text-3 tabular-nums">{tasks.filter((t) => t.status === s).length}</span></h2>{tasks.filter((t) => t.status === s).map(card)}</section>)}</div>
         : tasks.length === 0 ? <Empty icon={null} title="No tasks yet" /> : tasks.map(card))}
       {editing && <Edit task={editing} onClose={() => setEditing(null)} onSave={(patch) => { update(editing.id, patch); setEditing(null) }} />}
     </Page>

@@ -476,3 +476,6 @@ export interface PushEvents {
   menu: { command: string }
 }
 export type PushEvent = keyof PushEvents
+
+/** Sent when the person hands a task over and asks the next agent to carry on. */
+export const CONTINUE_PROMPT = 'Continue this task from where the previous agent stopped.'

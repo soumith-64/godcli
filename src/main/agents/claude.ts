@@ -1,5 +1,5 @@
 import { query, type CanUseTool, type Options, type Query, type SDKMessage, type SDKUserMessage } from '@anthropic-ai/claude-agent-sdk'
-import type { ActivityDetail, ActivityKind, AgentModel } from '@shared/types'
+import type { ActivityDetail, ActivityKind, AgentModel, PlanStep } from '@shared/types'
 import { run } from '../services/exec'
 import type { ProposedAction } from '../services/policy'
 import {
@@ -8,6 +8,9 @@ import {
 } from './types'
 
 const WRITE_TOOLS = ['Edit', 'Write', 'MultiEdit', 'NotebookEdit']
+/** Claude Code tracks its plan with the Task tools; versions before them used TodoWrite. */
+const PLAN_TOOLS = ['TodoWrite', 'TaskCreate', 'TaskUpdate']
+const planStatus = (status: string): PlanStep['status'] => (status === 'completed' ? 'done' : status === 'in_progress' ? 'running' : 'pending')
 type Input = Record<string, unknown>
 const str = (value: unknown): string => (typeof value === 'string' ? value : '')
 
@@ -28,6 +31,7 @@ export function describeTool(name: string, input: Input): { kind: ActivityKind; 
     const target = str(input.url) || str(input.query)
     return { kind: 'web', title: `${name === 'WebFetch' ? 'Open' : 'Search the web for'} ${target}`, detail: { text: target }, action: { kind: 'network' } }
   }
+  if (PLAN_TOOLS.includes(name)) return { kind: 'tool', title: name === 'TaskCreate' ? `Plan: ${str(input.subject)}` : 'Update plan', detail: { text: '' }, action: { kind: 'tool' } }
   return { kind: 'tool', title: name.replace(/^mcp__(.+?)__/, '$1: '), detail: { text: JSON.stringify(input).slice(0, 2000) }, action: { kind: 'tool' } }
 }
 
@@ -72,6 +76,8 @@ class ClaudeSession implements AgentSession {
   private limited = false
   private dead: string | null = null
   private readonly sessionTools = new Set<string>()
+  private readonly plan = new Map<string, PlanStep>()
+  private readonly planCalls = new Map<string, { name: string; input: Input }>()
 
   constructor(executable: string, env: NodeJS.ProcessEnv, options: SessionOptions, private readonly host: SessionHost) {
     this.providerSessionId = options.resumeId
@@ -149,12 +155,7 @@ class ClaudeSession implements AgentSession {
         for (const block of message.message.content) {
           if (block.type === 'tool_use') {
             const input = block.input as Input
-            if (block.name === 'TodoWrite' && Array.isArray(input.todos)) {
-              const steps = (input.todos as { content: string; status: string }[]).map((t) => ({
-                text: t.content, status: t.status === 'completed' ? ('done' as const) : t.status === 'in_progress' ? ('running' as const) : ('pending' as const)
-              }))
-              this.host.emit({ type: 'plan', steps })
-            }
+            if (PLAN_TOOLS.includes(block.name)) this.planCalls.set(block.id, { name: block.name, input })
             const { kind, title, detail } = describeTool(block.name, input)
             this.host.emit({ type: 'tool-start', callId: block.id, kind, title, detail })
           } else if (block.type === 'text' && message.parent_tool_use_id === null) {
@@ -167,7 +168,11 @@ class ClaudeSession implements AgentSession {
         if (Array.isArray(message.message.content)) {
           for (const block of message.message.content) {
             if (block.type !== 'tool_result') continue
-            this.host.emit({ type: 'tool-end', callId: block.tool_use_id, ok: !block.is_error, detail: { output: resultText(block.content).slice(0, 60_000) } })
+            const plan = this.planCalls.get(block.tool_use_id)
+            this.planCalls.delete(block.tool_use_id)
+            if (plan && !block.is_error) this.updatePlan(plan.name, plan.input, message.tool_use_result)
+            const output = resultText(block.content).replace(/^<tool_use_error>|<\/tool_use_error>$/g, '')
+            this.host.emit({ type: 'tool-end', callId: block.tool_use_id, ok: !block.is_error, detail: { output: output.slice(0, 60_000) } })
           }
         }
         break
@@ -197,6 +202,24 @@ class ClaudeSession implements AgentSession {
         break
       }
     }
+  }
+
+  /** Applied only once Claude Code confirms the call, so a plan never shows steps that were refused. */
+  private updatePlan(name: string, input: Input, result: unknown): void {
+    if (name === 'TodoWrite') {
+      this.plan.clear()
+      for (const [i, t] of ((input.todos ?? []) as { content: string; status: string }[]).entries()) this.plan.set(String(i), { text: t.content, status: planStatus(t.status) })
+    } else if (name === 'TaskCreate') {
+      const task = (result as { task?: { id: string } } | undefined)?.task
+      if (!task) return
+      this.plan.set(task.id, { text: str(input.subject), status: 'pending' })
+    } else {
+      const step = this.plan.get(str(input.taskId))
+      if (!step) return
+      if (input.status === 'deleted') this.plan.delete(str(input.taskId))
+      else this.plan.set(str(input.taskId), { text: str(input.subject) || step.text, status: input.status ? planStatus(str(input.status)) : step.status })
+    }
+    this.host.emit({ type: 'plan', steps: [...this.plan.values()] })
   }
 
   private finish(outcome: TurnOutcome): void {
@@ -244,7 +267,8 @@ function editPreview(input: Input): string {
 export function claudeAdapter(ctx: AdapterContext): AgentAdapter {
   const id = 'claude'
   const apiKeyEnv = 'ANTHROPIC_API_KEY'
-  const env = (): NodeJS.ProcessEnv => ({ ...ctx.env(id, apiKeyEnv), CLAUDE_AGENT_SDK_CLIENT_APP: `neurodesk-ai/${ctx.version}` })
+  // The plan panel needs the task tools, which newer models only get when asked for.
+  const env = (): NodeJS.ProcessEnv => ({ CLAUDE_CODE_ENABLE_TODO_TOOLS: '1', ...ctx.env(id, apiKeyEnv), CLAUDE_AGENT_SDK_CLIENT_APP: `neurodesk-ai/${ctx.version}` })
   const exe = (): string => {
     const found = ctx.executable(id, 'claude')
     if (!found) throw new Error('Claude Code is not installed')
@@ -255,7 +279,7 @@ export function claudeAdapter(ctx: AdapterContext): AgentAdapter {
     try {
       const status = JSON.parse(stdout) as { loggedIn: boolean; authMethod?: string; subscriptionType?: string }
       if (!status.loggedIn) return { auth: 'signed-out', authDetail: null }
-      return { auth: 'signed-in', authDetail: status.subscriptionType ? `Claude ${status.subscriptionType} plan` : (status.authMethod ?? null) }
+      return { auth: 'signed-in', authDetail: status.subscriptionType ? `Claude ${status.subscriptionType} plan` : (/key/i.test(status.authMethod ?? '') ? 'API key' : (status.authMethod ?? null)) }
     } catch {
       return { auth: 'unknown', authDetail: 'This version of Claude Code does not report its sign-in status' }
     }

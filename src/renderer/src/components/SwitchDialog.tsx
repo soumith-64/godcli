@@ -1,3 +1,4 @@
+import { CONTINUE_PROMPT } from '@shared/types'
 import { ArrowRight } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { api, errorText } from '@/lib/api'
@@ -23,7 +24,7 @@ function Open({ conversationId, agentId }: { conversationId: string; agentId: st
     try {
       const next = await api('agents:switch', conversationId, agentId, handover)
       useApp.setState((s) => ({ conversations: s.conversations.map((c) => (c.id === conversationId ? next : c)), switching: null }))
-      if (start) await useChats.getState().send(conversationId, 'Continue this task from where the previous agent stopped.', [])
+      if (start) await useChats.getState().send(conversationId, CONTINUE_PROMPT, [])
     } catch (e) {
       fail(e)
     }
