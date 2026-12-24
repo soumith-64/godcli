@@ -72,7 +72,7 @@ const permissionRules = z.object({
   folders: z.array(path.refine((p) => isAbsolute(p) && parse(p).root !== p, 'must be a folder, not a whole disk')).max(50)
 })
 const settings = z.object({
-  onboarded: z.boolean(), colorMode: z.enum(['dark', 'light']), theme: z.union([z.literal('auto'), themeId]), environmentEffects: z.boolean(), chatEffect: z.enum(['snow', 'particles', 'off']),
+  onboarded: z.boolean(), colorMode: z.enum(['dark', 'light']), theme: z.union([z.literal('auto'), themeId]), environmentEffects: z.boolean(), chatEffect: z.enum(['snow', 'particles', 'off']), followAgent: z.boolean(),
   season: z.enum(['auto', 'none', 'winter', 'spring', 'summer', 'autumn', 'monsoon']), region: z.string().max(10), timeLighting: z.boolean(),
   animationIntensity: z.number().min(0).max(1), reducedMotion: z.enum(['system', 'on', 'off']), batterySaver: z.boolean(), transparency: z.boolean(),
   highContrast: z.boolean(), uiScale: z.number().min(0.8).max(1.5), editorFontSize: z.number().min(9).max(28), editorMinimap: z.boolean(),

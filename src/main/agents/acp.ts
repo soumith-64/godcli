@@ -190,6 +190,7 @@ class AcpSession implements AgentSession {
         const { kind } = KIND[u.kind ?? 'other']
         const detail: ActivityDetail = { files: filesOf(u.locations, u.content) }
         if (kind === 'command') detail.command = commandOf(u.rawInput, u.title)
+        if (kind === 'edit' && u.content?.some((c) => c.type === 'diff')) detail.change = { text: contentText(u.content), whole: false }
         this.host.emit({ type: 'tool-start', callId: u.toolCallId, kind, title: u.title, detail })
         this.settle(u.toolCallId, u.status, u.content, u.locations)
         break

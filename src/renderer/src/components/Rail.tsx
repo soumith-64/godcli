@@ -1,4 +1,4 @@
-import { Blocks, Bot, Brain, ChevronsLeft, ChevronsRight, Columns3, Files, GitCompare, History, House, ListTodo, MessagesSquare, Search, Settings } from 'lucide-react'
+import { Blocks, Bot, Brain, ChevronsLeft, ChevronsRight, Columns3, Files, GitCompare, History, House, ListTodo, MessagesSquare, Search, Settings, SquareTerminal } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { cn } from '@/lib/utils'
 import { useApp, type PageId, type SidebarView } from '@/state/app'
@@ -20,6 +20,7 @@ export function Rail() {
   const active = useApp((s) => s.activeTab)
   const changes = useApp((s) => new Set(s.git?.files.map((f) => f.path)).size)
   const waiting = useApp((s) => s.approvals.length)
+  const terminal = useApp((s) => s.settings.layout.bottom && s.bottomView === 'terminal')
   const show = (next: SidebarView): void => {
     const { sidebarView, settings, setLayout } = useApp.getState()
     const isOpen = settings.layout.sidebar && sidebarView === next
@@ -41,6 +42,10 @@ export function Rail() {
     <nav aria-label="Main" className={cn('flex shrink-0 flex-col items-center gap-1 overflow-y-auto py-1 [scrollbar-width:none]', open ? 'w-44 px-1.5' : 'w-12')}>
       {page('home', 'Home', <House size={18} />)}
       {VIEWS.map(([id, label, icon]) => item(label, icon, view === id, () => show(id), id === 'git' ? changes : id === 'conversations' ? waiting : 0))}
+      {item('Terminal', <SquareTerminal size={18} />, terminal, () => {
+        useApp.setState({ bottomView: 'terminal' })
+        useApp.getState().setLayout({ bottom: !terminal })
+      })}
       <span className={cn('my-1 h-px shrink-0 bg-line', open ? 'w-full' : 'w-5')} />
       {PAGES.map(([id, label, icon]) => page(id, label, icon))}
       <span className="flex-1" />

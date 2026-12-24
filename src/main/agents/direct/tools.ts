@@ -113,7 +113,7 @@ function prepare(root: string, name: ToolName, raw: unknown): Prepared {
       const input = SCHEMAS.write_file.input.parse(raw)
       const { file, paths } = at(input.path)
       return {
-        kind: 'edit', title: 'Write file', detail: { files: paths }, action: { kind: 'edit', paths }, preview: input.content.slice(0, 20_000),
+        kind: 'edit', title: 'Write file', detail: { files: paths, change: { text: input.content, whole: true } }, action: { kind: 'edit', paths }, preview: input.content.slice(0, 20_000),
         run: async () => {
           await mkdir(dirname(file), { recursive: true })
           await writeFile(file, input.content)
@@ -125,7 +125,7 @@ function prepare(root: string, name: ToolName, raw: unknown): Prepared {
       const input = SCHEMAS.edit_file.input.parse(raw)
       const { file, paths } = at(input.path)
       return {
-        kind: 'edit', title: 'Edit file', detail: { files: paths }, action: { kind: 'edit', paths }, preview: `${lines(input.old_text, '-')}\n${lines(input.new_text, '+')}`.slice(0, 20_000),
+        kind: 'edit', title: 'Edit file', detail: { files: paths, change: { text: `${lines(input.old_text, '-')}\n${lines(input.new_text, '+')}`, whole: false } }, action: { kind: 'edit', paths }, preview: `${lines(input.old_text, '-')}\n${lines(input.new_text, '+')}`.slice(0, 20_000),
         run: async () => {
           const text = await readText(file, input.path)
           const parts = text.split(input.old_text)

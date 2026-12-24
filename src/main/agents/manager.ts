@@ -48,6 +48,8 @@ interface Turn {
   events: Map<string, ActivityEvent>
   startedAt: number
   saveTimer: NodeJS.Timeout | null
+  /** Steps whose latest output is about to be sent to the window. */
+  outputTimers: Set<string>
   /** Where the text after the latest step begins: the agent's closing answer. */
   answerFrom: number
   cancelled: boolean
@@ -273,7 +275,7 @@ export class AgentManager {
     const turnId = randomUUID()
     const now = Date.now()
     const turn: Turn = {
-      id: turnId, conversation: underRole(conversation, role), root, events: new Map(), startedAt: now, saveTimer: null, answerFrom: 0, cancelled: false, before: Promise.resolve(null),
+      id: turnId, conversation: underRole(conversation, role), root, events: new Map(), startedAt: now, saveTimer: null, answerFrom: 0, cancelled: false, outputTimers: new Set(), before: Promise.resolve(null),
       message: { id: randomUUID(), conversationId, turnId, role: 'assistant', agentId: adapter.id, content: '', status: 'streaming', createdAt: now + 1, attachments: [] }
     }
     // Reserved before the first await so a second click cannot start a second turn.
@@ -514,7 +516,14 @@ export class AgentManager {
         const e = turn.events.get(event.callId)
         if (!e) break
         e.detail = { ...e.detail, output: ((e.detail.output ?? '') + event.text).slice(-60_000) }
-        this.push('activity:upsert', { ...e, detail: { ...e.detail, output: redact(e.detail.output!) } })
+        // A busy command prints hundreds of times a second; the window needs far fewer updates.
+        if (turn.outputTimers.has(event.callId)) break
+        turn.outputTimers.add(event.callId)
+        setTimeout(() => {
+          turn.outputTimers.delete(event.callId)
+          const now = turn.events.get(event.callId)
+          if (now?.status === 'running') this.push('activity:upsert', { ...now, detail: { ...now.detail, output: redact(now.detail.output ?? '') } })
+        }, 80)
         break
       }
       case 'tool-end': {
@@ -551,6 +560,7 @@ export class AgentManager {
   private saveEvent(e: ActivityEvent, turn?: Turn, key?: string): void {
     const detail = { ...e.detail }
     for (const field of ['output', 'command', 'text'] as const) if (detail[field]) detail[field] = redact(detail[field])
+    if (detail.change) detail.change = { ...detail.change, text: redact(detail.change.text.length > 60_000 ? `${detail.change.text.slice(0, 60_000)}\n[Cut here]` : detail.change.text) }
     const safe = { ...e, title: redact(e.title).slice(0, 300), detail }
     if (turn && key) turn.events.set(key, safe)
     this.store.saveEvent(safe)
@@ -730,7 +740,7 @@ export class AgentManager {
       this.push('turn:changes', { conversationId, changes: this.store.changes(conversationId) })
       this.push('files:changed', { projectId: project.id, paths: result.files })
       const messages = this.store.messages(conversationId, null, 200)
-      const record: Turn = { id: turnId, conversation, root: project.path, events: new Map(), startedAt: now, saveTimer: null, answerFrom: 0, cancelled: false, before: Promise.resolve(null), message: messages.at(-1)! }
+      const record: Turn = { id: turnId, conversation, root: project.path, events: new Map(), startedAt: now, saveTimer: null, answerFrom: 0, cancelled: false, outputTimers: new Set(), before: Promise.resolve(null), message: messages.at(-1)! }
       this.event(record, { kind: 'edit', title: `Applied ${changes.length} ${changes.length === 1 ? 'file' : 'files'} from a separate copy`, status: 'done', endedAt: Date.now(), detail: { files: result.files } })
       const ask = messages.findLast((m) => m.role === 'user')
       if (ask && this.store.settings().automaticMemory) {
