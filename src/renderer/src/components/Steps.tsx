@@ -8,6 +8,8 @@ const ICONS: Record<ActivityKind, ReactNode> = {
   prompt: <MessageSquare size={14} />, read: <Eye size={14} />, edit: <FilePen size={14} />, search: <Search size={14} />, command: <SquareTerminal size={14} />, web: <Globe size={14} />, tool: <Wrench size={14} />,
   approval: <Hand size={14} />, error: <CircleAlert size={14} />, switch: <RefreshCcwDot size={14} />, memory: <Brain size={14} />, checkpoint: <GitCommitHorizontal size={14} />, git: <GitCommitHorizontal size={14} />, turn: <Bot size={14} />
 }
+/** Recorded in one moment, so a duration would say nothing. */
+const INSTANT: ActivityKind[] = ['prompt', 'memory', 'switch', 'checkpoint', 'error']
 export const KindIcon = ({ kind }: { kind: ActivityKind }) => ICONS[kind]
 
 /** Re-renders every second while something is running, for live durations. */
@@ -39,7 +41,7 @@ export const Step = memo(function Step({ event: e }: { event: ActivityEvent }) {
         {files.slice(0, 2).map((f) => <button key={f} type="button" className="max-w-56 truncate font-mono text-xs text-accent-text hover:underline" onClick={() => useApp.getState().openFile(f)}>{f}</button>)}
         {files.length > 2 && <span className="text-xs text-text-3">+{files.length - 2}</span>}
         <span className="w-14 shrink-0 text-right text-xs text-text-3 tabular-nums">
-          {e.status === 'waiting' ? 'waiting' : e.status === 'cancelled' ? 'stopped' : e.status === 'failed' && e.detail.exitCode ? `exit ${e.detail.exitCode}` : duration((e.endedAt ?? now) - e.startedAt)}
+          {e.status === 'waiting' ? 'waiting' : e.status === 'cancelled' ? 'stopped' : e.status === 'failed' && e.detail.exitCode ? `exit ${e.detail.exitCode}` : e.endedAt === e.startedAt || INSTANT.includes(e.kind) ? '' : duration((e.endedAt ?? now) - e.startedAt)}
         </span>
         <span className="w-3.5 shrink-0" aria-label={e.status}>{e.status === 'done' ? <Check size={13} className="text-ok" /> : e.status === 'failed' ? <CircleAlert size={13} className="text-danger" /> : e.status === 'cancelled' ? <Minus size={13} className="text-text-3" /> : null}</span>
       </div>
@@ -59,7 +61,7 @@ export function Steps({ events, running }: { events: ActivityEvent[]; running: b
     <div className="mb-3">
       <button type="button" aria-expanded={expanded} onClick={() => setOpen(!expanded)} className="flex h-7 items-center gap-1.5 text-text-3 hover:text-text">
         <ChevronRight size={13} className={cn('transition-transform', expanded && 'rotate-90')} />
-        {shown.length} {shown.length === 1 ? 'step' : 'steps'}{failed > 0 && <span className="text-danger">, {failed} failed</span>}
+        <span>{shown.length} {shown.length === 1 ? 'step' : 'steps'}{failed > 0 && <span className="text-danger">, {failed} failed</span>}</span>
       </button>
       {expanded && <div className="mt-0.5 border-l border-line pl-4">{shown.map((e) => <Step key={e.id} event={e} />)}</div>}
     </div>

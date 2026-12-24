@@ -62,7 +62,7 @@ export default function Timeline() {
             return (
               <div key={e.id}>
                 {starts && <button type="button" disabled={!e.conversationId} className="mt-3 mb-0.5 flex items-center gap-2 text-text-2 enabled:hover:text-text" onClick={() => useApp.getState().openChat(e.conversationId!)}>{e.agentId && <AgentGlyph id={e.agentId} size={16} />}<span className="truncate">{title(e.conversationId)}</span></button>}
-                <div className="flex gap-3 [content-visibility:auto] [contain-intrinsic-size:auto_28px]"><time className="w-12 shrink-0 pt-1 text-xs text-text-3 tabular-nums">{new Date(e.startedAt).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}</time><div className="min-w-0 flex-1"><Step event={e} /></div></div>
+                <div className="flex gap-3 [content-visibility:auto] [contain-intrinsic-size:auto_28px]"><time className="w-16 shrink-0 pt-1 text-xs text-text-3 tabular-nums">{new Date(e.startedAt).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}</time><div className="min-w-0 flex-1"><Step event={e} /></div></div>
               </div>
             )
           })}

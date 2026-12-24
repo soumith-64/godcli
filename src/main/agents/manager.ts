@@ -1,11 +1,12 @@
 import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
-import { extname, join, relative } from 'node:path'
+import { extname, join, relative, sep } from 'node:path'
 import type {
   ActivityEvent, AgentInfo, ApprovalDecision, ApprovalRequest, Attachment, Conversation, FileChange, Handover, Message, PendingAttachment,
   PushEvent, PushEvents, Settings
 } from '@shared/types'
+import { CONTINUE_PROMPT } from '@shared/types'
 import type { Store } from '../db/store'
 import type { Checkpoints } from '../services/checkpoints'
 import type { Credentials } from '../services/credentials'
@@ -35,6 +36,8 @@ interface Turn {
   events: Map<string, ActivityEvent>
   startedAt: number
   saveTimer: NodeJS.Timeout | null
+  /** Where the text after the latest step begins: the agent's closing answer. */
+  answerFrom: number
   cancelled: boolean
 }
 
@@ -173,7 +176,7 @@ export class AgentManager {
     const turnId = randomUUID()
     const now = Date.now()
     const turn: Turn = {
-      id: turnId, conversation, root: project.path, events: new Map(), startedAt: now, saveTimer: null, cancelled: false,
+      id: turnId, conversation, root: project.path, events: new Map(), startedAt: now, saveTimer: null, answerFrom: 0, cancelled: false,
       message: { id: randomUUID(), conversationId, turnId, role: 'assistant', agentId: adapter.id, content: '', status: 'streaming', createdAt: now + 1, attachments: [] }
     }
     // Reserved before the first await so a second click cannot start a second turn.
@@ -237,13 +240,14 @@ export class AgentManager {
         log.error(adapter.id, error)
         this.event(turn, { kind: 'error', title: outcome.limit ? `${adapter.name} reached a usage limit` : `${adapter.name} stopped with an error`, status: 'failed', endedAt: now, detail: { output: error } })
       }
+      const answer = turn.message.content.slice(turn.answerFrom).trim()
       turn.message = { ...turn.message, content: turn.message.content.trim(), status: outcome.status }
       this.store.saveMessage(turn.message)
       this.push('message:upsert', turn.message)
 
       const changes = before ? await this.recordChanges(turn, before) : []
       if (settings.automaticMemory && outcome.status === 'complete') {
-        const memory = turnMemory(prompt, turn.message.content, changes, [...turn.events.values()])
+        const memory = turnMemory(prompt === CONTINUE_PROMPT ? turn.conversation.title : prompt, answer, changes, [...turn.events.values()])
         if (memory) {
           this.store.createMemory(turn.conversation.projectId, memory, 'automatic', adapter.id, conversationId)
           this.event(turn, { kind: 'memory', title: `Remembered: ${memory.title}`, status: 'done', endedAt: Date.now(), detail: { text: memory.content } })
@@ -332,6 +336,7 @@ export class AgentManager {
         const files = event.detail.files?.map((f) => (isInside(turn.root, f) ? relative(turn.root, f).replaceAll('\\', '/') || '.' : f))
         const existing = turn.events.get(event.callId)
         if (existing) break
+        turn.answerFrom = turn.message.content.length
         this.event(turn, { kind: event.kind, title: event.title, status: 'running', endedAt: null, detail: { ...event.detail, ...(files ? { files } : {}) } }, event.callId)
         break
       }
@@ -384,6 +389,7 @@ export class AgentManager {
   private approve(conversationId: string, agentId: string, ask: ApprovalAsk): Promise<ApprovalDecision> {
     const turn = this.turns.get(conversationId)
     if (!turn || turn.cancelled) return Promise.resolve('cancel')
+    ask = { ...ask, title: ask.title.replaceAll(turn.root + sep, '') }
     const verdict = evaluate(turn.conversation.permission, ask, turn.root)
     if (verdict.action === 'allow') return Promise.resolve('once')
     if (verdict.action === 'deny') {

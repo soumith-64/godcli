@@ -155,7 +155,7 @@ function Changes({ changes }: { changes: FileChange[] }) {
           <button type="button" className="flex h-8 min-w-0 flex-1 items-center gap-2 pl-3 text-left" onClick={() => useApp.getState().open({ id: `diff:${c.id}`, type: 'diff', title: basename(c.path), source: { change: c.id } })}>
             <FileGlyph path={c.path} /><span className={c.reverted ? 'shrink-0 text-text-3 line-through' : 'shrink-0'}>{basename(c.path)}</span><span className="min-w-0 flex-1 truncate text-xs text-text-3">{dirname(c.path)}</span>
             <span className="text-xs text-text-3">{c.reverted ? 'undone' : c.kind === 'modified' ? '' : c.kind}</span>
-            <span className="font-mono text-xs text-ok tabular-nums">+{c.additions}</span><span className="font-mono text-xs text-danger tabular-nums">-{c.deletions}</span>
+            <span className="font-mono text-xs text-ok tabular-nums">+{c.additions}</span>{c.deletions > 0 && <span className="font-mono text-xs text-danger tabular-nums">-{c.deletions}</span>}
           </button>
           <IconButton label="Undo this change" disabled={c.reverted} onClick={() => void revert(c)} className="ml-1.5 opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 disabled:opacity-0"><Undo2 size={13} /></IconButton>
         </div>

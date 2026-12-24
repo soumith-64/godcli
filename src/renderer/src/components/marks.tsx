@@ -17,23 +17,27 @@ export function Logo({ size = 20, className }: { size?: number; className?: stri
 
 /**
  * NeuroDesk's own glyph for an agent. Provider logos are trademarks, so agents are told apart by
- * a letter and their theme colour instead.
+ * letters and their theme colour instead.
  */
 export function AgentGlyph({ id, size = 18, className }: { id: string; size?: number; className?: string }) {
   const agents = useApp((s) => s.agents)
   const customAgents = useApp((s) => s.settings.customAgents)
   const p = paletteFor(id, { theme: 'auto', customAgents }, agents)
+  const light = useApp((s) => s.settings.colorMode === 'light')
   const name = agents.find((a) => a.id === id)?.name ?? id
   return (
-    <span aria-hidden="true" className={cn('grid shrink-0 place-items-center rounded-[28%] font-semibold', className)} style={{ width: size, height: size, fontSize: size * 0.56, lineHeight: 1, color: p.accent, background: `color-mix(in srgb, ${p.primary} 24%, transparent)`, boxShadow: `inset 0 0 0 1px color-mix(in srgb, ${p.primary} 45%, transparent)` }}>
-      {name[0]?.toUpperCase()}
+    <span aria-hidden="true" className={cn('grid shrink-0 place-items-center rounded-[28%] font-semibold', className)} style={{ width: size, height: size, fontSize: size * (name in LETTERS ? 0.47 : 0.56), lineHeight: 1, letterSpacing: '-0.03em', color: light ? `color-mix(in srgb, ${p.primary} 55%, black)` : p.accent, background: `color-mix(in srgb, ${p.primary} 24%, transparent)`, boxShadow: `inset 0 0 0 1px color-mix(in srgb, ${p.primary} 45%, transparent)` }}>
+      {LETTERS[name] ?? name[0]?.toUpperCase()}
     </span>
   )
 }
 
+/** Claude Code and Codex share a first letter. */
+const LETTERS: Record<string, string> = { 'Claude Code': 'Cl', Codex: 'Cx' }
+
 export type AgentState = 'idle' | 'working' | 'waiting' | 'error' | 'done' | 'offline'
 const STATE: Record<AgentState, string> = {
-  idle: 'bg-primary animate-breathe', working: 'bg-accent animate-pulse', waiting: 'bg-warn animate-pulse', error: 'bg-danger', done: 'bg-ok animate-[ping-once_700ms_ease-out]', offline: 'bg-text-3/50'
+  idle: 'bg-ok animate-breathe', working: 'bg-accent animate-pulse', waiting: 'bg-warn animate-pulse', error: 'bg-danger', done: 'bg-ok animate-[ping-once_700ms_ease-out]', offline: 'bg-text-3/50'
 }
 export const StateDot = ({ state, className }: { state: AgentState; className?: string }) => <span aria-hidden="true" className={cn('size-2 shrink-0 rounded-full', STATE[state], className)} />
 

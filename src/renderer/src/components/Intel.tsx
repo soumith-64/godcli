@@ -49,11 +49,11 @@ export function Intel() {
       {running && <Section title="Now"><p className="flex items-center gap-2"><span className="text-accent-text">{current ? <KindIcon kind={current.kind} /> : <LoaderCircle size={14} className="animate-spin" />}</span><span className="truncate">{current?.title ?? 'Waiting for the model'}</span></p></Section>}
       {chat.plan.length > 0 && (
         <Section title={`Plan, ${chat.plan.filter((p) => p.status === 'done').length} of ${chat.plan.length} done`}>
-          <ol className="space-y-1.5">{chat.plan.map((p, i) => <li key={i} className={cn('flex gap-2', p.status === 'done' && 'text-text-3')}><span className="mt-[3px] shrink-0">{p.status === 'done' ? <Check size={13} className="text-ok" /> : p.status === 'running' ? <LoaderCircle size={13} className="animate-spin text-accent-text" /> : <Circle size={13} className="text-text-3" />}</span>{p.text}</li>)}</ol>
+          <ol className="space-y-1.5">{chat.plan.map((p, i) => <li key={i} className={cn('flex gap-2', p.status === 'done' && 'text-text-3')}><span className="mt-[3px] shrink-0">{p.status === 'done' ? <Check size={13} className="text-ok" /> : p.status === 'running' && running ? <LoaderCircle size={13} className="animate-spin text-accent-text" /> : <Circle size={13} className="text-text-3" />}</span>{p.text}</li>)}</ol>
         </Section>
       )}
-      {touched.length > 0 && <Section title="Files being changed">{touched.slice(0, 12).map((f) => <button key={f} type="button" className="row min-h-6 px-1 text-xs" onClick={() => useApp.getState().openFile(f)}><FileGlyph path={f} /><span className="truncate" title={f}>{f}</span></button>)}</Section>}
-      {errors.length > 0 && <Section title="Problems">{errors.slice(-5).map((e) => <p key={e.id} className="truncate text-danger" title={e.detail.output}>{e.title}</p>)}</Section>}
+      {touched.length > 0 && <Section title={running ? 'Files being changed' : 'Files changed'}>{touched.slice(0, 12).map((f) => <button key={f} type="button" className="row min-h-6 px-1 text-xs" onClick={() => useApp.getState().openFile(f)}><FileGlyph path={f} /><span className="truncate" title={f}>{f}</span></button>)}</Section>}
+      {errors.length > 0 && <Section title="Problems">{errors.slice(-5).map((e) => <p key={e.id} className="truncate text-danger" title={e.detail.output}>{e.title}{e.detail.output && <span className="block truncate text-xs text-text-3">{e.detail.output.split('\n')[0]}</span>}</p>)}</Section>}
       {done.length > 0 && <Section title={`Completed, ${done.length}`}>{done.slice(-6).map((e) => <p key={e.id} className="flex items-center gap-2 py-0.5 text-text-2"><span className="text-text-3"><KindIcon kind={e.kind} /></span><span className="truncate">{e.title}</span></p>)}</Section>}
       {memories.length > 0 && <Section title="Memories shared this turn">{memories.map((m, i) => <p key={i} className="truncate text-text-2">{m}</p>)}</Section>}
       {u && (
