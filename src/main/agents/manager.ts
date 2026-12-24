@@ -26,7 +26,7 @@ import { codexAdapter } from './codex'
 import { directAdapters, type Kept } from './direct'
 import { McpTools } from './direct/mcp'
 import { FreeQuota } from './direct/quota'
-import { isGreeting, isQuick } from './direct/route'
+import { isBrief, isGreeting, isQuick } from './direct/route'
 import type { AdapterContext, AgentAdapter, AgentEvent, AgentSession, ApprovalAsk, McpLaunch, SessionHost, TurnOutcome } from './types'
 
 export type Push = <E extends PushEvent>(event: E, payload: PushEvents[E]) => void
@@ -313,7 +313,7 @@ export class AgentManager {
         const prompt = [roleNote, handover, memoryBlock(memories, guide), text, ...documents].filter(Boolean).join('\n\n')
         if (live) live.role = roleText
         const plain = !role && !handover && images.length === 0 && documents.length === 0
-        outcome = await session.send({ text: prompt, images, quick: plain && isQuick(text), greeting: plain && greeting })
+        outcome = await session.send({ text: prompt, images, quick: plain && isQuick(text), brief: plain && isBrief(text), greeting: plain && greeting })
         if (session.providerSessionId && outcome.status !== 'error') {
           this.store.saveSession(conversationId, adapter.id, session.providerSessionId, [...(known?.sentMemories ?? []), ...memoryIds])
           if (handover) this.store.setPendingHandover(conversationId, null)

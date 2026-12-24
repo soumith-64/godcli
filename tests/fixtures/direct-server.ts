@@ -2,7 +2,7 @@ import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import type { ModelServer, Step } from './model-servers'
 
-export type DirectStep = Step | { status: number; body: unknown } | { silent: true }
+export type DirectStep = Step | { tools: Extract<Step, { tool: string }>[] } | { status: number; body: unknown } | { silent: true }
 type Data = Record<string, unknown>
 
 /** Speaks the four interfaces NeuroDesk calls directly, so its own agent loop runs without an account. */
@@ -44,6 +44,11 @@ export async function directServer(steps: DirectStep[], google = ['gemini-flash-
     const step = steps[turn++] ?? { text: 'Done.' }
     if ('silent' in step) return
     if ('status' in step) return json(step.body, step.status)
+    if ('tools' in step) {
+      // Several calls in one reply, in Google's format.
+      const parts = step.tools.map((t) => ({ functionCall: { name: t.tool, args: t.input } }))
+      return void res.writeHead(200, { 'content-type': 'text/event-stream' }).end(`data: ${JSON.stringify({ candidates: [{ content: { role: 'model', parts }, finishReason: 'STOP' }] })}\n\n`)
+    }
     const words = 'text' in step ? step.text.split(/(?<= )/) : []
     const event = (value: Data): void => void res.write(`data: ${JSON.stringify(value)}\n\n`)
     if (url === '/api/chat') {

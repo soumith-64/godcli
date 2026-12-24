@@ -56,7 +56,7 @@ export interface Provider {
   models(): Promise<AgentModel[]>
   pickDefault(models: AgentModel[]): string | null
   /** The models to use when the person leaves the choice to NeuroDesk, best first. */
-  route?(models: AgentModel[], quick: boolean): Choice[]
+  route?(models: AgentModel[], quick: boolean, brief: boolean): Choice[]
   wire(options: WireOptions, previous: Wire | null): Wire
 }
 

@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { PATIENCE } from '../../src/main/agents/direct'
 import { FreeQuota, nextDay, pacificDay } from '../../src/main/agents/direct/quota'
-import { isGreeting, isQuick } from '../../src/main/agents/direct/route'
+import { isBrief, isGreeting, isQuick } from '../../src/main/agents/direct/route'
 import { directServer, type DirectStep } from '../fixtures/direct-server'
 import { harness, type Harness } from '../fixtures/harness'
 
@@ -175,6 +175,31 @@ describe('models called directly', () => {
     expect(server.requests[1]!.contents).toHaveLength(1)
     expect(h.store.changes(c.id)).toMatchObject([{ path: 'a.txt', kind: 'added' }])
   })
+  it('starts small work with little thinking, and thinks as usual for hard work or after a failure', async () => {
+    await setup([{ text: 'Made.' }, { text: 'Fixed.' }, { tool: 'run_command', input: { command: 'exit 1' } }, { text: 'It failed.' }], {}, GOOGLE)
+    const c = h.conversation('gemini-api', 'manual')
+    await h.manager.send(c.id, 'Create a page with a heading', [])
+    await h.manager.send(c.id, 'Fix the login bug', [])
+    await h.manager.send(c.id, 'Run the counter script', [])
+    const levels = server.requests.map((r) => (r.generationConfig as { thinkingConfig: { thinkingLevel: string } } | undefined)?.thinkingConfig.thinkingLevel ?? null)
+    expect(levels).toEqual(['LOW', null, 'LOW', null])
+  })
+  it('knows the files from the start, and runs several calls from one reply in order', async () => {
+    await setup([
+      { tools: [
+        { tool: 'read_file', input: { path: 'README.md' } }, { tool: 'read_file', input: { path: 'missing.txt' } }, { tool: 'write_file', input: { path: 'a.txt', content: 'made' } }, { tool: 'run_command', input: { command: 'cat a.txt' } },
+        { tool: 'edit_file', input: { path: 'a.txt', old_text: 'nowhere', new_text: 'x' } }, { tool: 'run_command', input: { command: 'touch late.txt' } }
+      ] }, { text: 'Done.' }
+    ], {}, GOOGLE)
+    await h.manager.send(h.conversation('gemini-api', 'manual').id, 'Create a.txt', [])
+    expect(JSON.stringify(server.requests[0]!.systemInstruction)).toContain('README.md')
+    const { parts } = (server.requests[1]!.contents as { parts: { functionResponse: { response: { output?: string; error?: string } } }[] }[]).at(-1)!
+    expect(parts.map((p) => p.functionResponse.response.output ?? `failed: ${p.functionResponse.response.error}`)).toEqual([
+      expect.stringContaining('# Sample'), expect.stringContaining('failed: missing.txt does not exist'), 'Wrote a.txt.', 'made', expect.stringContaining('failed: old_text was not found'), expect.stringContaining('failed: Not run')
+    ])
+    // A file that could not be read does not hold back the command; an edit that failed does.
+    expect(existsSync(join(h.project, 'late.txt'))).toBe(false)
+  })
   it('moves on from a silent or busy model, and does not go back to it at once', async () => {
     const patience = { ...PATIENCE }
     Object.assign(PATIENCE, { quick: 200, full: 200 })
@@ -264,6 +289,10 @@ describe('choosing and counting', () => {
   it('tells conversation from work', () => {
     for (const text of ['hi', 'Thanks!', 'What is a closure?', 'Why is the sky blue?', 'Explain how this project works']) expect(isQuick(text), text).toBe(true)
     for (const text of ['Fix the login bug', 'What does server.ts do?', 'add dark mode', 'Refactor `parse()`', 'word '.repeat(60)]) expect(isQuick(text), text).toBe(false)
+  })
+  it('tells small work from hard work', () => {
+    for (const text of ['Create a file palindrome.cpp that checks a sentence', 'add a button to index.html']) expect(isBrief(text), text).toBe(true)
+    for (const text of ['fix the login bug', 'why does this fail', 'Refactor the store', 'review my project', 'x'.repeat(301)]) expect(isBrief(text), text).toBe(false)
   })
   it('knows a greeting from an answer that may mean go ahead', () => {
     for (const text of ['hi', 'Hiii!', 'hey there', 'Hello, how are you?', 'thanks a lot!', 'Good morning', 'what’s up']) expect(isGreeting(text), text).toBe(true)
