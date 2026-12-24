@@ -14,7 +14,7 @@ import { buildMenu } from './menu'
 import { Checkpoints } from './services/checkpoints'
 import { Credentials } from './services/credentials'
 import { loadShellEnv } from './services/exec'
-import { ProjectWatcher } from './services/files'
+import { askForFolder, ProjectWatcher } from './services/files'
 import { log } from './services/logger'
 import { MediaWorker, Speech } from './services/media'
 import { isInside } from './services/policy'
@@ -143,7 +143,7 @@ async function main(): Promise<void> {
   const settings = store.settings()
   if (settings.retentionDays > 0) {
     store.purgeOlderThan(settings.retentionDays)
-    memory.purgeHistory(settings.retentionDays)
+    void memory.purgeHistory(settings.retentionDays, (path) => askForFolder(path, () => {}))
   }
   nativeTheme.themeSource = settings.colorMode
 

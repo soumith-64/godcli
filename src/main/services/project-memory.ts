@@ -397,10 +397,12 @@ export class ProjectMemory {
   clearHistory(): void {
     for (const p of this.present()) rmSync(resolveInside(p.path, HISTORY), { recursive: true, force: true })
   }
-  purgeHistory(days: number): void {
+  /** `ask` settles when the folder may be read, which can take until the person has answered the system's question. */
+  async purgeHistory(days: number, ask: (path: string) => Promise<void>): Promise<void> {
     const cutoff = Date.now() - days * 86_400_000
     for (const p of this.present()) {
       try {
+        await ask(p.path)
         const folder = resolveInside(p.path, HISTORY)
         if (!existsSync(folder)) continue
         for (const name of readdirSync(folder)) if (name.endsWith('.md') && statSync(join(folder, name)).mtimeMs < cutoff) rmSync(join(folder, name))
