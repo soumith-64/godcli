@@ -546,7 +546,7 @@ export const DEFAULT_SETTINGS: Settings = {
   permissionRules: { allow: [], block: [], folders: [] },
   bookmarks: [],
   embeddingModel: '',
-  layout: { railOpen: false, sidebar: true, sidebarWidth: 264, intel: true, intelWidth: 288, bottom: false, bottomHeight: 240 }
+  layout: { railOpen: true, sidebar: true, sidebarWidth: 264, intel: true, intelWidth: 288, bottom: false, bottomHeight: 240 }
 }
 
 export interface Handover {

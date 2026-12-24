@@ -248,6 +248,7 @@ try {
   step('add a Google key, move on from a silent model, and stop at the free limit')
   // This machine has no system key store, so the test provides one.
   await app.evaluate(({ safeStorage }) => Object.assign(safeStorage, { isEncryptionAvailable: () => true, encryptString: (s) => Buffer.from(s, 'utf8').reverse(), decryptString: (b) => Buffer.from(b).reverse().toString('utf8') }))
+  await button('Hide names').click()
   await button('Show names').click()
   await go('Agents')
   await page.locator('article', { hasText: 'called directly with a Google AI Studio key' }).getByRole('button', { name: 'Add key' }).click()
@@ -274,8 +275,6 @@ try {
   await shot('20-free-limit')
   await button('I have added balance').click()
   await page.getByText('The free limit is off').waitFor()
-  await button('Hide names').click()
-
   step('memory, tasks, history, agents and settings')
   for (const [name, text] of [['Shared memory', 'Add a health check route'], ['Tasks', 'To do'], ['History', 'Switched from Claude Code to Codex'], ['Agents', 'Claude Code'], ['Settings', 'Follow agent']]) {
     await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name, exact: true }).click()
