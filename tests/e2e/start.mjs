@@ -10,7 +10,7 @@ const windows = process.platform === 'win32'
 const port = 9400 + (process.pid % 500)
 // E2E_APP opens an installed or packaged app instead.
 const packaged = process.env.E2E_APP
-const flags = `--remote-debugging-port=${port}${process.env.CI && process.platform === 'linux' ? ' --no-sandbox' : ''}`
+const flags = `--remote-debugging-port=${port}${process.env.CI && process.platform === 'linux' && !process.env.E2E_SANDBOX ? ' --no-sandbox' : ''}`
 const child = spawn(packaged ? `"${packaged}" ${flags}` : `npm start -- -- ${flags}`, {
   shell: true, detached: !windows, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, LINKIT_DATA_DIR: mkdtempSync(join(tmpdir(), 'linkit-start-')) }
 })

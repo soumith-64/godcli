@@ -10,6 +10,7 @@ Local-first Electron app that puts installed coding agents in one window with sh
 | `npm run typecheck`, `npm run lint` | Check types and lint |
 | `npm test` | Unit and integration tests |
 | `npm run e2e` | Build, then drive the real app |
+| `npm run dist:mac`, `dist:win`, `dist:linux` | Make the installer on that system |
 
 Integration and end-to-end tests run the real `claude`, `codex` and `gemini` programs from PATH against scripted local model servers. No account or tokens are used. Tests for a program that is not installed are skipped; `npm run e2e` needs both `claude` and `codex`. On a machine without a display, use `xvfb-run -a npm run e2e`. Set `E2E_SHOTS=<existing folder>` for screenshots, `E2E_APP=<program>` to test a packaged app, and `E2E_SPEECH=<unpacked sherpa-onnx-whisper-base folder>` to test speech with the real model.
 
