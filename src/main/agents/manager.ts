@@ -226,10 +226,11 @@ export class AgentManager {
     this.expected.add(id)
     void (async () => {
       const until = Date.now() + 10 * 60_000
+      let mustStart = false
       while (Date.now() < until && !this.closing && !this.info.get(id)?.connected) {
         // Some agents only show whether they are signed in by being started, which is done less often.
         const known = this.info.get(id)
-        await new Promise((r) => setTimeout(r, known?.installed && known.auth === 'unknown' ? 15_000 : 4_000))
+        await new Promise((r) => setTimeout(r, known?.installed && (mustStart || known.auth === 'unknown') ? 15_000 : 4_000))
         const adapter = this.adapters.get(id)
         if (!adapter || this.closing) return
         // An installer may have put the program in a folder that was not searched before.
@@ -237,7 +238,9 @@ export class AgentManager {
         const found = await adapter.detect().catch(() => null)
         if (!found) continue
         const before = this.info.get(id)
-        if (before?.installed !== found.installed || before.auth !== found.auth) this.patchInfo(id, { ...found, error: found.error ?? null })
+        mustStart = found.installed && found.auth === 'unknown'
+        // What starting it has shown stays on the page until the next start shows something else.
+        if (before?.installed !== found.installed || (before.auth !== found.auth && !mustStart)) this.patchInfo(id, { ...found, error: found.error ?? null })
         if (!found.installed || found.auth === 'signed-out') continue
         await this.connect(id, true)
         // It is signed in, so trying again would only fail the same way. The Agents page shows why.
@@ -276,7 +279,7 @@ export class AgentManager {
       await this.credentials.unlock([id])
       const probe = await adapter.probe()
       this.patchInfo(id, { ...probe, installed: true, connected: probe.auth !== 'signed-out', error: null })
-      log.info(id, `Connected, ${probe.models?.length ?? 0} models reported`)
+      log.info(id, probe.auth === 'signed-out' ? 'Signed out' : `Connected, ${probe.models?.length ?? 0} models reported`)
     } catch (error) {
       log.error(id, error)
       this.patchInfo(id, { connected: false, error: problem(redact((error as Error).message), adapter.name).text })
