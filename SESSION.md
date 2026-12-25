@@ -2,6 +2,11 @@
 
 Newest first. Update after every milestone.
 
+## 2026-12-25: the README leads to the downloads
+
+- The install section starts with the five downloads and how to open them on each system. Running from the code is now a folded part at its end. The tour page has the same steps.
+- The names of the files are given by their endings, because the version in them changes with each release.
+
 ## 2026-12-25: links and copying in the terminal (0.8.3)
 
 **Asked for by the owner**, who could not open or copy a sign-in link.

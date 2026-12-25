@@ -149,16 +149,11 @@ footer{border-top:1px solid var(--line);padding:28px 0 48px;font-size:15px;color
 
 <section class="band start" style="padding-top:0"><div class="wrap">
   <h2>Try it</h2>
-  <p>This is an early version. It works on Linux. On a Mac with an Apple chip it installs, starts and has answered short messages using a real Google key. On Windows, GitHub’s automatic checks install it and open the first page, but nobody has clicked through it there yet. Tasks that change files, and Orchestra mode, have only been tried with scripted AI replies.</p>
-  <p><b>On Windows</b>, <a href="https://github.com/soumith-64/godcli/releases/latest">download the installer</a> and open it. It isn’t signed with a paid certificate, so Windows may warn you first. Install <a href="https://git-scm.com/download/win">Git</a> too.</p>
-  <p><b>On a Mac</b>, or to run it from the code:</p>
+  <p>This is an early version. It works on Linux. On a Mac with an Apple chip it installs, starts and has answered short messages using a real Google key. GitHub’s automatic checks install every download and open its first page, but nobody has clicked through the app on Windows yet. Tasks that change files, and Orchestra mode, have only been tried with scripted AI replies.</p>
   <ol>
-    <li><b>Install two free tools</b><p><a href="https://nodejs.org">Node.js</a> 22.12 or higher, and <a href="https://git-scm.com/downloads">Git</a>. Check with <code>node --version</code>.</p></li>
+    <li><b>Download it</b><p><a href="https://github.com/soumith-64/godcli/releases/latest">Open the download page</a> and choose the file that ends in <code>windows-x64.exe</code> for Windows, <code>mac-arm64.dmg</code> for a Mac with an Apple chip, <code>mac-x64.dmg</code> for an Intel Mac, or <code>linux-x64.deb</code> for Ubuntu and Debian. Other Linux systems use <code>linux-x64.AppImage</code>.</p></li>
+    <li><b>Open it</b><p>The files aren’t signed with a paid certificate, so you are warned the first time. If you trust this project, choose <b>More info</b> and <b>Run anyway</b> on Windows. On a Mac, choose <b>Open Anyway</b> in System Settings, under Privacy &amp; Security. Install <a href="https://git-scm.com/downloads">Git</a> too.</p></li>
     <li><b>Choose one AI</b><p>A key from <a href="https://aistudio.google.com/apikey">Google AI Studio</a> is the quickest start. If you already pay for Claude or ChatGPT, sign in to Claude Code or Codex from the app’s Agents page.</p></li>
-    <li><b>Paste these into a terminal</b><pre>git clone https://github.com/soumith-64/godcli.git
-cd godcli
-npm install
-npm start</pre><p><code>npm install</code> downloads a little over 100 MB, so it can take a few minutes.</p></li>
   </ol>
   <p>The <a href="https://github.com/soumith-64/godcli#install-it-step-by-step">full guide</a> explains every step for beginners.</p>
 </div></section>
