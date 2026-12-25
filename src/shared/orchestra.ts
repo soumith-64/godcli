@@ -38,7 +38,7 @@ export const withOwn = <T extends { id: string }>(ready: T[], own: T[]): T[] => 
 
 const usable = (a: AgentInfo): boolean => a.installed && a.auth !== 'signed-out' && (a.connected || a.setup === 'program')
 /** Stronger agents first; models on this computer last, because they are the slowest. */
-const ORDER = ['claude', 'codex', 'claude-api', 'openai-api', 'gemini-api', 'antigravity', 'copilot', 'xai-api', 'openrouter-api', 'groq-api']
+const ORDER = ['claude', 'codex', 'claude-api', 'openai-api', 'gemini-api', 'antigravity', 'copilot', 'muse', 'xai-api', 'openrouter-api', 'groq-api']
 const rank = (a: AgentInfo): number => (a.id === 'ollama' ? 99 : (ORDER.indexOf(a.id) + 50) % 50)
 export const readyAgents = (agents: AgentInfo[]): AgentInfo[] => agents.filter(usable).toSorted((a, b) => Number(b.connected) - Number(a.connected) || rank(a) - rank(b))
 

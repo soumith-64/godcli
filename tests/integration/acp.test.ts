@@ -26,6 +26,14 @@ describe('Agent Client Protocol', () => {
     process.env.ACP_TEST_SIGNED_OUT = '1'
     expect((await h.manager.connect(ID)).find((a) => a.id === ID)).toMatchObject({ connected: false, auth: 'signed-out' })
   })
+  it('explains a saved command that only installs a program, and never runs it', async () => {
+    h = harness()
+    h.store.setSettings({ customAgents: [{ id: ID, name: 'Fixture', command: 'curl', args: ['-fsSL', 'https://localhost:1/install.sh', '|', 'bash'], palette: null }] })
+    h.manager.loadAdapters()
+    const info = (await h.manager.connect(ID)).find((a) => a.id === ID)!
+    expect(info.connected).toBe(false)
+    expect(info.error).toContain('run that line in the terminal')
+  })
   it('asks once for a write it then performs, and records it', async () => {
     setup()
     const c = h.conversation(ID, 'manual')

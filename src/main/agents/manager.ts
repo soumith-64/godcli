@@ -26,7 +26,7 @@ import { redact } from '../services/redact'
 import { LocalModels } from '../services/local-models'
 import { Servers } from '../services/servers'
 import type { Workspaces } from '../services/workspaces'
-import { acpAdapter, ANTIGRAVITY, COPILOT, GEMINI } from './acp'
+import { acpAdapter, ANTIGRAVITY, COPILOT, GEMINI, MUSE } from './acp'
 import { claudeAdapter } from './claude'
 import { codexAdapter } from './codex'
 import { directAdapters, ollamaProgram, type Kept } from './direct'
@@ -148,7 +148,7 @@ export class AgentManager {
   }
   loadAdapters(): void {
     const ctx = this.context()
-    const list = [claudeAdapter(ctx), codexAdapter(ctx), ...directAdapters(ctx, this.keptWires, this.store.settings().customProviders), acpAdapter(ctx, GEMINI), acpAdapter(ctx, ANTIGRAVITY), acpAdapter(ctx, COPILOT)]
+    const list = [claudeAdapter(ctx), codexAdapter(ctx), ...directAdapters(ctx, this.keptWires, this.store.settings().customProviders), acpAdapter(ctx, GEMINI), acpAdapter(ctx, ANTIGRAVITY), acpAdapter(ctx, COPILOT), acpAdapter(ctx, MUSE)]
     for (const c of this.store.settings().customAgents) {
       list.push(acpAdapter(ctx, {
         id: c.id, name: c.name, provider: 'Custom', theme: 'neurodesk', description: `Agent Client Protocol: ${c.command} ${c.args.join(' ')}`.trim(),

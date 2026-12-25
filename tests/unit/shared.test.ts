@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { readNvidia, readWindows } from '../../src/main/services/hardware'
+import { isInstallLine, splitCommand } from '../../src/shared/commands'
 import { bestLocalModel, fits, LOCAL_MODELS, type Hardware } from '../../src/shared/local-models'
 import { cast, readPlan, RULE_SETS, TEAMS, wantsFix, withOwn } from '../../src/shared/orchestra'
 import { plainText, problem } from '../../src/shared/problems'
@@ -26,6 +27,13 @@ describe('problems in plain words', () => {
   it('keeps a sentence that is already plain', () => {
     expect(problem('The project folder is missing')).toEqual({ kind: 'told', text: 'The project folder is missing' })
     expect(plainText('SqliteError: SQLITE_BUSY at foo (/a/b.js:1:2)')).toBe('That did not work. Please try again.')
+  })
+})
+
+describe('the command of an added agent', () => {
+  it('tells a line that installs a program from one that starts an agent', () => {
+    for (const line of ['curl -fsSL https://dev.meta.ai/install.sh | bash', 'irm https://x.dev/install.ps1 | iex', 'npm install -g opencode-ai', 'brew install opencode', 'cd app && agent acp']) expect(isInstallLine(splitCommand(line)), line).toBe(true)
+    for (const line of ['muse acp', 'opencode acp', 'npx -y some-agent --acp', '"/Applications/My Agent/agent" acp', 'agent --url "https://x.dev/?a=1&b=2"', '']) expect(isInstallLine(splitCommand(line)), line).toBe(false)
   })
 })
 

@@ -1,11 +1,13 @@
 import { Check, Copy, Download, ExternalLink, KeyRound, Plus, RefreshCw, SquareTerminal, Star, Trash2 } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
+import { isInstallLine, splitCommand } from '@shared/commands'
 import type { AgentCapabilities, AgentInfo, CustomAgent } from '@shared/types'
 import { api, errorText } from '@/lib/api'
 import { install, signIn } from '@/lib/connect'
 import { cn } from '@/lib/utils'
 import { useApp } from '@/state/app'
 import { AgentGlyph, missingText, StateDot } from '@/components/marks'
+import { openTerminal } from '@/components/Bottom'
 import { LocalModels } from '@/components/LocalModels'
 import { Button, Dialog, IconButton, Page, useConfirm } from '@/components/ui'
 
@@ -188,9 +190,9 @@ function AddAgent({ onClose }: { onClose: () => void }) {
   const [name, setName] = useState('')
   const [command, setCommand] = useState('')
   const [palette, setPalette] = useState(DEFAULT_COLORS)
+  const installs = isInstallLine(splitCommand(command))
   const save = async (): Promise<void> => {
-    // Splits on spaces but keeps quoted parts together.
-    const [bin = '', ...args] = (command.match(/"[^"]*"|'[^']*'|\S+/g) ?? []).map((p) => p.replace(/^(['"])(.*)\1$/, '$2'))
+    const [bin = '', ...args] = splitCommand(command)
     const agent: CustomAgent = { id: `custom:${crypto.randomUUID()}`, name: name.trim(), command: bin, args, palette }
     await useApp.getState().setSettings({ customAgents: [...settings.customAgents, agent] })
     onClose()
@@ -200,10 +202,16 @@ function AddAgent({ onClose }: { onClose: () => void }) {
       <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); void save() }}>
         <label className="block"><span className="mb-1 block text-text-2">Name</span><input autoFocus className="field" value={name} onChange={(e) => setName(e.target.value)} placeholder="OpenCode" /></label>
         <label className="block"><span className="mb-1 block text-text-2">Command that starts it in protocol mode</span><input className="field font-mono" value={command} onChange={(e) => setCommand(e.target.value)} placeholder="opencode acp" /></label>
+        {installs && (
+          <div role="alert" className="flex items-center gap-3 rounded-md border border-warn/40 bg-warn/10 p-2.5 text-xs">
+            <span className="flex-1">This line installs a program. Run it in the terminal first, then add the command that starts the agent.</span>
+            <Button onClick={() => { onClose(); void openTerminal(command.trim(), true) }}><SquareTerminal size={13} />Run in terminal</Button>
+          </div>
+        )}
         <fieldset><legend className="mb-1 text-text-2">Colours</legend>
           <div className="flex gap-4">{(Object.keys(palette) as (keyof typeof palette)[]).map((k) => <label key={k} className="flex items-center gap-1.5 text-xs text-text-2 capitalize"><input type="color" value={palette[k]} onChange={(e) => setPalette({ ...palette, [k]: e.target.value })} className={cn('size-7 rounded border border-line bg-transparent')} />{k}</label>)}</div>
         </fieldset>
-        <div className="flex justify-end gap-2 pt-1"><Button onClick={onClose}>Cancel</Button><Button type="submit" variant="primary" disabled={!name.trim() || !command.trim()}>Add agent</Button></div>
+        <div className="flex justify-end gap-2 pt-1"><Button onClick={onClose}>Cancel</Button><Button type="submit" variant="primary" disabled={!name.trim() || !command.trim() || installs}>Add agent</Button></div>
       </form>
     </Dialog>
   )
