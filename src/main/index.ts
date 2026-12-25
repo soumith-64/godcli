@@ -50,6 +50,13 @@ function guard(w: BrowserWindow, zoom: () => number): void {
     if (/^https:\/\//i.test(url)) void shell.openExternal(url)
     return { action: 'deny' }
   })
+  w.webContents.on('context-menu', (_event, { isEditable, selectionText, editFlags }) => {
+    if (!isEditable && !selectionText.trim()) return
+    Menu.buildFromTemplate([
+      ...(isEditable ? [{ role: 'cut', enabled: editFlags.canCut } as const] : []), { role: 'copy', enabled: editFlags.canCopy },
+      ...(isEditable ? [{ role: 'paste', enabled: editFlags.canPaste } as const] : []), { type: 'separator' }, { role: 'selectAll' }
+    ]).popup({ window: w })
+  })
   w.webContents.on('will-navigate', (event, url) => { if (!isTrustedUrl(url)) event.preventDefault() })
   w.webContents.on('will-attach-webview', (event) => event.preventDefault())
   w.webContents.on('render-process-gone', (_e, details) => {
@@ -123,7 +130,8 @@ async function main(): Promise<void> {
     headers.set('Content-Security-Policy', CSP)
     return new Response(response.body, { status: response.status, headers })
   })
-  // The microphone, and only the sound, may be used in the seconds after the person presses the button. Nothing else is allowed.
+  // The microphone, and only the sound, may be used in the seconds after the person presses the button.
+  // The app's own pages may also put text on the clipboard, for its Copy buttons. Nothing else is allowed, and nothing may read it.
   let microphoneUntil = 0
   const armMicrophone = async (): Promise<boolean> => {
     if (process.platform === 'darwin' && !(await systemPreferences.askForMediaAccess('microphone'))) return false
@@ -132,9 +140,9 @@ async function main(): Promise<void> {
   }
   session.defaultSession.setPermissionRequestHandler((_contents, permission, callback, details) => {
     const types = 'mediaTypes' in details ? (details.mediaTypes ?? []) : []
-    callback(permission === 'media' && types.length === 1 && types[0] === 'audio' && Date.now() < microphoneUntil && isTrustedUrl(details.requestingUrl))
+    callback((permission === 'clipboard-sanitized-write' && isTrustedUrl(details.requestingUrl)) || permission === 'media' && types.length === 1 && types[0] === 'audio' && Date.now() < microphoneUntil && isTrustedUrl(details.requestingUrl))
   })
-  session.defaultSession.setPermissionCheckHandler((_contents, permission, _origin, details) => permission === 'media' && details.mediaType === 'audio' && Date.now() < microphoneUntil)
+  session.defaultSession.setPermissionCheckHandler((_contents, permission, origin, details) => (permission === 'clipboard-sanitized-write' && isTrustedUrl(`${origin.replace(/\/$/, '')}/`)) || permission === 'media' && details.mediaType === 'audio' && Date.now() < microphoneUntil)
 
   const { db, recoveredFrom } = openDatabase(join(dataDir, DATABASE))
   const store = new Store(db)
