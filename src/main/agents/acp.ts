@@ -5,6 +5,7 @@ import type {
   InitializeResponse, NewSessionResponse, PermissionOption, PromptResponse, RequestPermissionRequest, SessionUpdate, ToolCallContent,
   ToolCallLocation, ToolKind
 } from '@agentclientprotocol/sdk'
+import { isInstallLine } from '@shared/commands'
 import type { ActivityDetail, ActivityKind, AgentModel, ApprovalDecision, ThemeId } from '@shared/types'
 import { run } from '../services/exec'
 import type { ProposedAction } from '../services/policy'
@@ -81,6 +82,7 @@ export function modelsFrom(session: SessionResponse, images: boolean): { models:
 const isAuthError = (error: unknown): boolean => error instanceof RpcError && (error.code === -32000 || /auth|api key|sign.?in|log.?in|credential/i.test(error.message))
 
 async function start(ctx: AdapterContext, launch: AcpLaunch, cwd: string, log: (line: string) => void): Promise<{ rpc: RpcProcess; init: InitializeResponse }> {
+  if (isInstallLine([launch.bin, ...launch.args])) throw new Error(`The command saved for ${launch.name} installs a program instead of starting one. Remove this agent, run that line in the terminal, then add the agent with the command that starts it.`)
   const executable = ctx.executable(launch.id, launch.bin)
   if (!executable) throw new Error(`${launch.name} is not installed`)
   const rpc = new RpcProcess(executable, launch.args, { cwd, env: ctx.env(launch.id, launch.apiKeyEnv), log })
@@ -315,6 +317,19 @@ export const ANTIGRAVITY: AcpLaunch = {
   loginCommand: 'agy acp --login',
   apiKeyEnv: null,
   notice: null
+}
+export const MUSE: AcpLaunch = {
+  id: 'muse',
+  name: 'Muse Code',
+  provider: 'Meta',
+  theme: 'muse',
+  description: 'Runs the Muse Code you have installed, through the Agent Client Protocol.',
+  bin: 'muse',
+  args: ['acp'],
+  installHelp: { command: process.platform === 'win32' ? 'irm https://dev.meta.ai/install.ps1 | iex' : 'curl -fsSL https://dev.meta.ai/install.sh | bash', url: 'https://dev.meta.ai/docs/muse-code' },
+  loginCommand: 'muse login',
+  apiKeyEnv: 'META_API_KEY',
+  notice: 'Needs a Muse subscription or an API key from Meta. You sign in inside Muse Code itself.'
 }
 export const COPILOT: AcpLaunch = {
   id: 'copilot',

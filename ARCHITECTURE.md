@@ -1,7 +1,7 @@
 # Architecture
 
 ```
-Window (React)  <- typed, allowlisted IPC ->  Main process  <- stdio ->  claude / codex / gemini / copilot / agy
+Window (React)  <- typed, allowlisted IPC ->  Main process  <- stdio ->  claude / codex / gemini / copilot / agy / muse
 src/renderer        src/preload, src/shared     src/main
                                                  |- HTTPS -> models used with a key, Ollama
                                                  |- worker thread: documents, text in images, speech
@@ -20,7 +20,7 @@ The window is sandboxed with no Node access. It is served from `app://linkit` wi
 
 - `ipc.ts` checks the sender and validates every argument before calling a service.
 - `agents/manager.ts` runs turns: checkpoint, open or resume the provider session, add handover and memories, stream events, compare files, save.
-- `agents/claude.ts`, `codex.ts` and `acp.ts` translate each provider into the events in `agents/types.ts`. `acp.ts` serves Gemini CLI, Copilot, Antigravity and custom agents. `rpc.ts` is the JSON-RPC client that Codex and ACP share.
+- `agents/claude.ts`, `codex.ts` and `acp.ts` translate each provider into the events in `agents/types.ts`. `acp.ts` serves Gemini CLI, Copilot, Antigravity, Muse Code and custom agents. `rpc.ts` is the JSON-RPC client that Codex and ACP share.
 - `agents/direct/` runs models that have only an API key, or run in Ollama. It has its own tool loop (read, search, edit, run), and every tool call goes through the same policy. `direct/mcp.ts` adds extensions; the other agents are given the extension list and start them themselves.
 - `agents/direct/route.ts` decides, without asking a model, whether a message is conversation or work, and each provider lists its models for both. `agents/direct/index.ts` tries them in turn. When a quick model wants to change something, its reply is dropped and the full model decides. `agents/direct/quota.ts` counts requests on a free Google key.
 - `agents/orchestra.ts` runs a team: plan, steps, review, at most one round of fixes. Every step is an ordinary turn in one conversation, so permissions, memory and undo work as usual.

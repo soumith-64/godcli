@@ -1,7 +1,7 @@
 import type { Hardware } from './local-models'
 import type { ProblemKind } from './problems'
 
-export type ThemeId = 'claude' | 'codex' | 'gemini' | 'copilot' | 'ollama' | 'neurodesk'
+export type ThemeId = 'claude' | 'codex' | 'gemini' | 'copilot' | 'muse' | 'ollama' | 'neurodesk'
 
 /** Built-in agents have fixed ids; user-defined ACP agents use `custom:<slug>`. */
 export type AgentId = string

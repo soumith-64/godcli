@@ -2,6 +2,13 @@
 
 Newest first. Update after every milestone.
 
+## 2026-12-25: Muse Code, and install lines typed as a command (0.8.4)
+
+**Prompted by the owner**, who installed Meta's Muse Code and added its install line as an agent.
+
+- Muse Code is on the Agents page with install, sign-in and key. Linkit starts it with `muse acp`. Not tried with the real program: the build machine cannot reach Meta's site.
+- The form for adding an agent recognises a line that installs a program and offers to run it in the terminal. An agent already saved with such a line says what is wrong and no longer runs it.
+
 ## 2026-12-25: the README leads to the downloads
 
 - The install section starts with the five downloads and how to open them on each system. Running from the code is now a folded part at its end. The tour page has the same steps.

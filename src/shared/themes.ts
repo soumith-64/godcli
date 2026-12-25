@@ -13,6 +13,7 @@ export const PALETTES: Record<ThemeId, Palette & { name: string }> = {
   codex: { name: 'Codex', primary: '#10A37F', accent: '#34D399', secondary: '#0D9488', background: '#090F0E' },
   gemini: { name: 'Gemini', primary: '#4285F4', accent: '#60A5FA', secondary: '#8B5CF6', background: '#090D18' },
   copilot: { name: 'Copilot', primary: '#8957E5', accent: '#A78BFA', secondary: '#5B5BD6', background: '#0E0B16' },
+  muse: { name: 'Muse', primary: '#D6549A', accent: '#F28ABF', secondary: '#A8409A', background: '#110B10' },
   ollama: { name: 'Local', primary: '#D4D4D8', accent: '#94A3B8', secondary: '#71717A', background: '#0B0B0D' }
 }
 

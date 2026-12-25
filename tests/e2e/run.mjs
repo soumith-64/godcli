@@ -45,7 +45,7 @@ const patch = "*** Begin Patch\n*** Update File: src/server.ts\n@@\n import { sa
 const codex = await openaiServer([{ tool: 'apply_patch', input: { patch } }, { text: 'The server now answers `/health`.' }, { text: 'The README could list the `/satellites` route and what it returns.' }, { text: 'OK. The guide says what was asked and matches the code.' }])
 writeFileSync(join(home, '.codex/config.toml'), `model = "gpt-6.3-astra"\nmodel_provider = "local"\n[model_providers.local]\nname = "local"\nbase_url = "${codex.url}/v1"\nwire_api = "responses"\n`)
 
-const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(CLAUDE|ANTHROPIC|OPENAI|XAI|OLLAMA|COPILOT|CODEX|GEMINI|GOOGLE|ELECTRON)/.test(k)))
+const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(CLAUDE|ANTHROPIC|OPENAI|XAI|OLLAMA|COPILOT|CODEX|GEMINI|META|GOOGLE|ELECTRON)/.test(k)))
 Object.assign(env, { HOME: home, SHELL: '/bin/bash', LINKIT_DATA_DIR: join(dir, 'data'), CODEX_HOME: join(home, '.codex'), ANTHROPIC_BASE_URL: claude.url, ANTHROPIC_API_KEY: 'test-key-for-local-server', NO_PROXY: '127.0.0.1', DISABLE_AUTOUPDATER: '1', CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1', TZ: 'Asia/Kolkata' })
 
 // A free Google key: its quickest model is silent, as Google's were when this was reported.
@@ -459,6 +459,17 @@ try {
   await shot('39-signing-in')
   assert.equal(readFileSync(join(dir, 'installed.txt'), 'utf8').trim(), 'done')
   await tell({})
+  // The install line of an agent is not the command that starts it.
+  await button('Add agent').click()
+  await page.getByLabel('Name', { exact: true }).fill('Muse')
+  await page.getByLabel('Command that starts it in protocol mode').fill(`echo ran > ${join(dir, 'added.txt')} && echo done`)
+  await page.getByRole('alert').getByText('This line installs a program.').waitFor()
+  assert.equal(await page.getByRole('dialog').getByRole('button', { name: 'Add agent' }).isDisabled(), true)
+  await accessible('Install line typed as a command')
+  await shot('40-install-line')
+  await button('Run in terminal').click()
+  for (let i = 0; i < 50 && !existsSync(join(dir, 'added.txt')); i++) await page.waitForTimeout(100)
+  assert.equal(readFileSync(join(dir, 'added.txt'), 'utf8').trim(), 'ran')
   await page.getByRole('region', { name: 'Free to use' }).getByText('OpenRouter allows 50 requests a day').waitFor()
   await page.waitForTimeout(400)
   await shot('29-free')
