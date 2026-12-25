@@ -1,5 +1,6 @@
 import { FitAddon } from '@xterm/addon-fit'
 import { SearchAddon } from '@xterm/addon-search'
+import { WebLinksAddon } from '@xterm/addon-web-links'
 import { Terminal } from '@xterm/xterm'
 import '@xterm/xterm/css/xterm.css'
 import { CircleAlert, Columns2, Eraser, Plus, Search, Sparkles, SquareTerminal, TriangleAlert, X } from 'lucide-react'
@@ -37,15 +38,51 @@ on('terminal:exit', ({ id, exitCode }) => {
   useTerms.setState((s) => ({ list: s.list.map((t) => (t.id === id ? { ...t, exited: true } : t)) }))
 })
 
+/** Opens an address printed in a terminal: in the browser, or in the preview when it is a server on this computer. */
+function openLink(xterm: Terminal, address: string): void {
+  // Dragging over an address selects it.
+  if (xterm.hasSelection()) return
+  const local = localUrl(`${address} `)
+  if (local) openPreview(local)
+  else if (address.startsWith('https://')) void api('app:openExternal', address).catch((e: unknown) => useApp.getState().notify('error', errorText(e)))
+  else useApp.getState().notify('info', 'Only https addresses are opened. Select it and copy it to open it yourself.')
+}
+function copySelection(xterm: Terminal): void {
+  navigator.clipboard.writeText(xterm.getSelection()).catch((e: unknown) => useApp.getState().notify('error', `That could not be copied: ${errorText(e)}`))
+}
+const isMac = navigator.userAgent.includes('Mac')
+/** Copy and paste with the keys people know. Control and C still stops a program when nothing is selected. */
+function clipboardKeys(xterm: Terminal, e: KeyboardEvent): boolean {
+  if (e.type !== 'keydown' || e.altKey || (isMac ? !e.metaKey || e.ctrlKey : !e.ctrlKey || e.metaKey)) return true
+  const key = e.key.toLowerCase()
+  if (key === 'c' && xterm.hasSelection()) {
+    e.preventDefault()
+    copySelection(xterm)
+    if (!isMac) xterm.clearSelection()
+    return false
+  }
+  if (key === 'c' && e.shiftKey) {
+    e.preventDefault()
+    return false
+  }
+  // Left to the window, which pastes into the terminal.
+  return key !== 'v'
+}
+
 export async function openTerminal(command?: string, run = false): Promise<void> {
   const { project, settings, notify, setLayout } = useApp.getState()
   useApp.setState({ bottomView: 'terminal', focusMode: false })
   setLayout({ bottom: true })
-  const xterm = new Terminal({ fontFamily: "'JetBrains Mono Variable', monospace", fontSize: settings.terminalFontSize, lineHeight: 1.25, cursorBlink: true, allowTransparency: true, scrollback: 10_000, macOptionIsMeta: true })
+  const xterm = new Terminal({ fontFamily: "'JetBrains Mono Variable', monospace", fontSize: settings.terminalFontSize, lineHeight: 1.25, cursorBlink: true, allowTransparency: true, scrollback: 10_000, macOptionIsMeta: true, macOptionClickForcesSelection: true })
   const fit = new FitAddon()
   const search = new SearchAddon()
   xterm.loadAddon(fit)
   xterm.loadAddon(search)
+  // The address is shown while pointing at it, because the text of a link can name another one.
+  const hover = { hover: (_: MouseEvent, address: string) => { if (xterm.element) xterm.element.title = address }, leave: () => { if (xterm.element) xterm.element.title = '' } }
+  xterm.loadAddon(new WebLinksAddon((_, address) => openLink(xterm, address), hover))
+  xterm.options.linkHandler = { activate: (_, address) => openLink(xterm, address), ...hover }
+  xterm.attachCustomKeyEventHandler((e) => clipboardKeys(xterm, e))
   try {
     const info = await api('terminal:create', project?.id ?? null, 100, 24)
     const element = document.createElement('div')

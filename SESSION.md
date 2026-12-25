@@ -2,6 +2,14 @@
 
 Newest first. Update after every milestone.
 
+## 2026-12-25: links and copying in the terminal (0.8.3)
+
+**Asked for by the owner**, who could not open or copy a sign-in link.
+
+- The app's own permission rule refused every write to the clipboard, so no Copy button worked anywhere. The app's pages may now write to it, and still not read it.
+- A click opens an `https` link in the browser and a server on this computer in the preview, also when the address takes several lines. Pointing at a link shows its real address.
+- Cmd+C, or Ctrl+C with something selected, copies. A right click offers copy and paste in every text field.
+
 ## 2026-12-24: Mac and Linux downloads with each release (0.8.2)
 
 **Asked for by the owner.** `installers.yml` replaces `windows.yml`. It builds the Windows `.exe`, a `.dmg` each for Apple and Intel Macs, and a `.deb` and an AppImage for Linux on Intel and AMD processors. Each is installed and opened on GitHub's machines, and a release is only published when all of them open.

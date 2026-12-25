@@ -130,6 +130,28 @@ try {
   await page.keyboard.type('echo $((6*7)) > terminal.txt\n')
   for (let i = 0; i < 40 && !existsSync(join(project, 'terminal.txt')); i++) await page.waitForTimeout(100)
   assert.equal(readFileSync(join(project, 'terminal.txt'), 'utf8').trim(), '42')
+
+  step('open and copy a link printed in the terminal')
+  await app.evaluate(({ shell, clipboard }) => {
+    globalThis.opened = []
+    shell.openExternal = async (url) => void globalThis.opened.push(url)
+    clipboard.writeText('before')
+  })
+  const link = `https://example.com/device/?code=ABCD-EFGH&long=${'x'.repeat(150)}`
+  // Pieces, so that the address is only in the output and not in the command.
+  await page.keyboard.type(`clear; printf '%s%s\\n' 'https:' '${link.slice(6)}'\n`)
+  await page.waitForTimeout(900)
+  const screen = await page.locator('.xterm-screen').boundingBox()
+  const line = await page.locator('.xterm-rows > div').first().boundingBox()
+  await page.mouse.move(screen.x + 60, screen.y + line.height / 2, { steps: 4 })
+  await page.waitForTimeout(200)
+  await page.mouse.click(screen.x + 60, screen.y + line.height / 2)
+  await page.waitForTimeout(300)
+  assert.deepEqual(await app.evaluate(() => globalThis.opened), [link], 'a click opens the whole address, also when it takes two lines')
+  await page.mouse.click(screen.x + 60, screen.y + line.height / 2, { clickCount: 3 })
+  await page.keyboard.press(process.platform === 'darwin' ? 'Meta+c' : 'Control+c')
+  await page.waitForTimeout(300)
+  assert.match(await app.evaluate(({ clipboard }) => clipboard.readText()), /code=ABCD-EFGH/, 'the selection is copied')
   await page.getByRole('tree').getByRole('button', { name: 'src', exact: true }).click()
   await page.getByRole('tree').getByRole('button', { name: 'server.ts', exact: true }).click()
   await page.locator('.view-lines', { hasText: 'createServer' }).waitFor()
