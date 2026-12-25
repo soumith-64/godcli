@@ -6,14 +6,14 @@
 
 [Watch the film](#watch-the-film) · [Shared memory](#one-memory-for-every-ai) · [Orchestra mode](#orchestra-mode-a-whole-team-on-one-task) · [Agents together](#many-agents-one-window) · [Security](#security) · [Architecture](#architecture) · [Install it](#install-it-step-by-step)
 
-**[⬇ Download for Windows](https://github.com/soumith-64/godcli/releases/latest)** · **[Set it up on a Mac](#on-a-mac-or-from-the-code)**
+**[⬇ Download for Windows, Mac or Linux](https://github.com/soumith-64/godcli/releases/latest)** · **[Which file do I need?](#1-download-it)**
 
 **New to AI?** Start with [what this is, in plain words](#what-is-this-in-plain-words).
 
 </div>
 
 > [!NOTE]
-> **This is an early version (0.7).** It works on Linux, where it is developed and tested. On a Mac with an Apple chip it installs, starts and has answered short messages using a real Google key. On Windows, GitHub's automatic checks install it and open the first page, but nobody has clicked through it there yet. Tasks that change files have only been tried with scripted AI replies, and so has Orchestra mode. [What works today](#what-works-today) has the honest list.
+> **This is an early version (0.8).** It works on Linux, where it is developed and tested. On a Mac with an Apple chip it installs, starts and has answered short messages using a real Google key. GitHub's automatic checks install every download and open its first page, but nobody has clicked through the app on Windows yet. Tasks that change files have only been tried with scripted AI replies, and so has Orchestra mode. [What works today](#what-works-today) has the honest list.
 
 ## Watch the film
 
@@ -91,7 +91,7 @@ Sending everything every time would be slow and would cost you more. So for each
 3. stops at a size limit, which you can change in Settings,
 4. leaves out notes this conversation already has.
 
-The agent is also told where the files are, so it can look up older work when you mention it. A simple "hello" gets no notes at all. If you use Ollama, you can switch on search by meaning, so "colours" also finds "palette".
+A new conversation also starts with one short summary of the latest work, so an agent knows what the last one did. It is told where the files are too, so it can look up older work when you mention it. A simple "hello" gets no notes at all. If you use Ollama, you can switch on search by meaning, so "colours" also finds "palette".
 </details>
 
 <details>
@@ -370,27 +370,100 @@ Notes you keep from the agents are stored there too, outside the project.
 
 ## Install it, step by step
 
-### On Windows: download it
+You don't need a terminal, and you don't need to know how to code.
 
-1. **[Open the download page](https://github.com/soumith-64/godcli/releases/latest)** and choose the file that ends in `windows-x64.exe`.
-2. Open the file. Windows may say *"Windows protected your PC"*, because it isn't signed with a paid certificate. If you trust this project, choose **More info**, then **Run anyway**.
-3. Install [Git](https://git-scm.com/download/win) as well. Linkit uses it to show and undo changes.
-4. [Choose how to connect an AI](#3-choose-how-to-connect-an-ai), then follow [your first five minutes](#5-your-first-five-minutes).
+### 1. Download it
 
-You don't need Node.js or a terminal for this.
+**[Open the download page](https://github.com/soumith-64/godcli/releases/latest)** and choose the file for your computer. The names also have a version number in them, so look at how they end:
 
-### On a Mac, or from the code
+| Your computer | The file ends in |
+| --- | --- |
+| Windows | `windows-x64.exe` |
+| Mac with an Apple chip (M1 or newer) | `mac-arm64.dmg` |
+| Mac with an Intel processor | `mac-x64.dmg` |
+| Ubuntu, Debian, Mint and similar | `linux-x64.deb` |
+| Other Linux | `linux-x64.AppImage` |
 
-There is no download for the Mac yet, so you build the app on your computer. It is mostly copy and paste.
+Not sure which Mac you have? Open the Apple menu and choose **About This Mac**. If it says **Chip**, choose `mac-arm64.dmg`. If it says **Processor**, choose `mac-x64.dmg`.
 
-### 1. Open a terminal
+Install [Git](https://git-scm.com/downloads) as well. Linkit uses it to show and undo changes.
+
+The files are not signed with a paid certificate, so Windows and macOS warn you the first time. This is how to open them if you trust this project:
+
+<details open>
+<summary><b>On Windows</b></summary>
+
+1. Open the file you downloaded.
+2. If it says *"Windows protected your PC"*, choose **More info**, then **Run anyway**.
+</details>
+
+<details open>
+<summary><b>On a Mac</b></summary>
+
+1. Open the file and drag Linkit AI into **Applications**.
+2. Open Linkit AI. macOS says that it could not check the app. Close that message.
+3. Open **System Settings**, then **Privacy & Security**. Scroll down and choose **Open Anyway**.
+
+You need to do this once for each new version. After an update, macOS may also ask again for your password and for permission to open your project's folder.
+</details>
+
+<details open>
+<summary><b>On Linux</b></summary>
+
+- **`.deb`:** open it with your software installer. Or run `sudo apt install ./` followed by the file name, in the folder where you saved it.
+- **`.AppImage`:** open the file's properties, allow it to run as a program, then open it.
+
+If your system can use the `.deb`, choose that. Some systems, such as Ubuntu 24.04, don't let an AppImage use Electron's sandbox, and there it runs without that protection.
+</details>
+
+### 2. Choose how to connect an AI
+
+Linkit does not contain an AI. It connects to one you choose. **You only need one of these.**
+
+| | Good if | What you do |
+| --- | --- | --- |
+| **A. A key** (easiest) | You want to start quickly | Get a key now and paste it into the app in step 3 |
+| **B. An account you already have** | You have a paid Claude plan or a ChatGPT account | On the **Agents** page, find Claude Code or Codex under **Sign in with your account**. One button installs it and opens its own sign-in |
+| **C. A local model** | You want privacy and have a strong computer, ideally with 16 GB of memory | On the **Agents** page, pick a model that fits your computer. Linkit downloads it and Ollama for you |
+
+An **API key** is a long password that lets a program use an AI service. Never share one or post it online. Each key works only for the company that gave it to you:
+
+| Key from | Gives you | Cost |
+| --- | --- | --- |
+| [Google AI Studio](https://aistudio.google.com/apikey) | Gemini models | Has a free tier with limits. On it, Google may use what you send to improve its products |
+| [Claude Console](https://platform.claude.com/settings/keys) | Claude models | Pay for what you use, separate from a Claude subscription |
+| [OpenAI Platform](https://platform.openai.com/api-keys) | OpenAI models | Pay for what you use, separate from a ChatGPT plan |
+| [xAI Console](https://console.x.ai) | Grok models | Pay for what you use |
+
+[OpenRouter](https://openrouter.ai/keys) and [Groq](https://console.groq.com/keys) have free keys too. You can also add Mistral, DeepSeek, LM Studio or any other service that uses the OpenAI format.
+
+### 3. Your first five minutes
+
+1. Follow the short setup. When it says **Choose your agents**, pick the company your key is from and paste the key. Agents you installed are found for you.
+2. Leave the permission setting on **Ask first**.
+3. Choose **Open folder** and pick a project. No project? Make an empty folder and pick that.
+4. Choose **New conversation** and try one of these:
+   - *"Explain what is in this folder as if I have never coded."*
+   - *"Make a simple web page about my favourite cricket team."*
+   - *"Find spelling mistakes in this project and fix them."*
+5. When it asks for approval, read what it wants to do, then choose **Approve once** or **Reject**.
+
+### Or run it from the code
+
+You only need this to change the app, or if there is no download for your computer.
+
+<details>
+<summary><b>Show the steps</b></summary>
+
+**1. Open a terminal**
 
 - **Mac:** press <kbd>⌘</kbd> <kbd>Space</kbd>, type `Terminal`, press <kbd>Return</kbd>.
 - **Windows:** press the <kbd>Windows</kbd> key, type `PowerShell`, press <kbd>Enter</kbd>.
+- **Linux:** open the app called Terminal.
 
 A window with a blinking cursor opens. You paste a line, press Enter, and wait for it to finish.
 
-### 2. Install two free tools
+**2. Install two free tools**
 
 - **[Node.js](https://nodejs.org)** runs the app's code. Download the version marked LTS and click through the installer.
 - **[Git](https://git-scm.com/downloads)** downloads the project and keeps track of changes.
@@ -412,28 +485,7 @@ winget install OpenJS.NodeJS.LTS
 
 Then open a new terminal and check again.
 
-### 3. Choose how to connect an AI
-
-Linkit does not contain an AI. It connects to one you choose. **You only need one of these.**
-
-| | Good if | What you do |
-| --- | --- | --- |
-| **A. A key** (easiest) | You want to start quickly | Get a key now and paste it into the app in step 5 |
-| **B. An account you already have** | You have a paid Claude plan or a ChatGPT account | On the **Agents** page, find Claude Code or Codex under **Sign in with your account**. One button installs it and opens its own sign-in |
-| **C. A local model** | You want privacy and have a strong computer, ideally with 16 GB of memory | On the **Agents** page, pick a model that fits your computer. Linkit downloads it and Ollama for you |
-
-An **API key** is a long password that lets a program use an AI service. Never share one or post it online. Each key works only for the company that gave it to you:
-
-| Key from | Gives you | Cost |
-| --- | --- | --- |
-| [Google AI Studio](https://aistudio.google.com/apikey) | Gemini models | Has a free tier with limits. On it, Google may use what you send to improve its products |
-| [Claude Console](https://platform.claude.com/settings/keys) | Claude models | Pay for what you use, separate from a Claude subscription |
-| [OpenAI Platform](https://platform.openai.com/api-keys) | OpenAI models | Pay for what you use, separate from a ChatGPT plan |
-| [xAI Console](https://console.x.ai) | Grok models | Pay for what you use |
-
-[OpenRouter](https://openrouter.ai/keys) and [Groq](https://console.groq.com/keys) have free keys too. You can also add Mistral, DeepSeek, LM Studio or any other service that uses the OpenAI format.
-
-### 4. Download and start Linkit AI
+**3. Download and start Linkit AI**
 
 Paste these one at a time. The third can take a few minutes.
 
@@ -449,17 +501,7 @@ npm start
 `npm start` prepares the app and opens the Linkit AI window.
 
 Next time you only need the `cd godcli` and `npm start` lines.
-
-### 5. Your first five minutes
-
-1. Follow the short setup. When it says **Choose your agents**, pick the company your key is from and paste the key. Agents you installed are found for you.
-2. Leave the permission setting on **Ask first**.
-3. Choose **Open folder** and pick a project. No project? Make an empty folder and pick that.
-4. Choose **New conversation** and try one of these:
-   - *"Explain what is in this folder as if I have never coded."*
-   - *"Make a simple web page about my favourite cricket team."*
-   - *"Find spelling mistakes in this project and fix them."*
-5. When it asks for approval, read what it wants to do, then choose **Approve once** or **Reject**.
+</details>
 
 ## If something goes wrong
 
@@ -493,7 +535,7 @@ npm start
 <details>
 <summary><b>The app can't find Claude Code or Codex</b></summary>
 
-Type `claude --version` or `codex --version` in the terminal. If you see a version number, open the **Agents** page in Linkit and choose **Look again**. If not, install it again from step 3.
+Type `claude --version` or `codex --version` in the terminal. If you see a version number, open the **Agents** page in Linkit and choose **Look again**. If not, use the install button next to it on that page.
 </details>
 
 <details>
@@ -529,12 +571,12 @@ Open the **Agents** page and choose **Sign in**, or run `claude` or `codex` in t
 | Comparing agents, roles, rules, extensions, split view | Works |
 | Documents, text from pictures, speech to text | Works |
 | Gemini, Claude, OpenAI, Grok and local models used directly | Built. Gemini has answered short messages with a real key. The others, and tasks that change files, are not tried yet |
-| Downloading Ollama and a model inside the app | Works in GitHub's automatic check on a Mac. Not tried on a person's computer yet |
+| Downloading Ollama and a model inside the app | Works in GitHub's automatic checks on Mac and Windows. Not tried on a person's computer yet |
 | GitHub Copilot and Antigravity | Built. Not tried with a real account |
 | Taking screenshots | Built. Not tried on a real screen |
 | macOS | Installs, starts and answers a message on an Apple chip. Not tried out fully yet |
 | Windows | Installs and opens its first page in GitHub's automatic checks. Not tried by a person yet |
-| Ready-made installers | [Windows](https://github.com/soumith-64/godcli/releases/latest), not signed. Not yet for the Mac |
+| Downloads | [Windows, Mac and Linux](https://github.com/soumith-64/godcli/releases/latest). GitHub installs and opens each one before it is published. None has a paid certificate |
 
 [ROADMAP.md](ROADMAP.md) has the full plan.
 
@@ -657,7 +699,7 @@ Electron, React, TypeScript, SQLite, Monaco and xterm.js. The window is sandboxe
 | `npm test` | Unit and integration tests |
 | `npm run typecheck`, `npm run lint` | Check types and lint |
 | `npm run e2e` | Build, then drive the real app. Needs `claude` and `codex` installed, but no account |
-| `npm run dist:mac`, `npm run dist:win` | Build an unsigned installer into `release/`. Nothing is uploaded |
+| `npm run dist:win`, `npm run dist:mac`, `npm run dist:linux` | Build unsigned installers into `release/`. Nothing is uploaded |
 
 Read [ARCHITECTURE.md](ARCHITECTURE.md) for how the parts fit together and [AGENTS.md](AGENTS.md) for the project's rules. The clips on this page are made by the scripts in [`docs/media/src`](docs/media/src), so they can be filmed again when the app changes.
 

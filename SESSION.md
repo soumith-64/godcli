@@ -2,6 +2,11 @@
 
 Newest first. Update after every milestone.
 
+## 2026-12-25: the README leads to the downloads
+
+- The install section starts with the five downloads and how to open them on each system. Running from the code is now a folded part at its end. The tour page has the same steps.
+- The names of the files are given by their endings, because the version in them changes with each release.
+
 ## 2026-12-24: Mac and Linux downloads with each release (0.8.2)
 
 **Asked for by the owner.** `installers.yml` replaces `windows.yml`. It builds the Windows `.exe`, a `.dmg` each for Apple and Intel Macs, and a `.deb` and an AppImage for Linux on Intel and AMD processors. Each is installed and opened on GitHub's machines, and a release is only published when all of them open.
